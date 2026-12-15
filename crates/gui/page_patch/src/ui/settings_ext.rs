@@ -157,7 +157,7 @@ impl PatchView<'_> {
                     return;
                 };
                 state.path = path.display().to_string();
-                native_transfer(&mut *self.ctx.settings, &state.path, &state.native_selected, false)
+                export_native(self.ctx.settings, &state.path, &state.native_selected)
             } else {
                 let Some(path) = (PATH_ACTIONS.pick)(&self.ctx.settings.pandora.output_dir) else {
                     return;
@@ -356,25 +356,55 @@ fn field(root: &Value, keys: &[&str]) -> Result<String, String> {
     sonic_rs::to_string(value).map_err(|e| e.to_string())
 }
 
+/// Resolve only keys present in the source. Deserializing a whole Settings
+/// first would make missing options appear selectable with default values.
+fn native_rows(document: &Value) -> Vec<Row> {
+    let patch = document.get("pages").and_then(|pages| pages.get("patch")).unwrap_or(document);
+    let flat = patch.get("behavior").is_none()
+        && patch.get("vfs").is_none()
+        && patch.get("manual").is_none()
+        && patch.get("view_state").is_none();
+    let mut probe = PatchSettings::default();
+    NATIVE_FIELDS
+        .iter()
+        .map(|f| {
+            let raw = match f.key {
+                "view_state" if patch.get("view_state").is_none() && flat => {
+                    let mut view = sonic_rs::Object::new();
+                    for key in ["sort_column", "sort_asc", "filter_text"] {
+                        if let Some(value) = patch.get(key) {
+                            view.insert(key, value.clone());
+                        }
+                    }
+                    if view.is_empty() {
+                        Err("Missing view_state".into())
+                    } else {
+                        sonic_rs::to_string(&view).map_err(|e| e.to_string())
+                    }
+                }
+                "view_state" if patch.get("view_state").is_none() => field(document, &["ui", "mod_list"]),
+                "vfs.skyrim_data_dir" if flat => field(patch, &["vfs_skyrim_data_dir"]),
+                "vfs.mod_list" if flat => field(patch, &["vfs_mod_list"]),
+                key if flat => field(patch, &[key.rsplit('.').next().unwrap_or(key)]),
+                key => field(patch, &key.split('.').collect::<Vec<_>>()),
+            };
+            Row {
+                key: f.key,
+                value: raw.and_then(|raw| {
+                    (f.write)(&mut probe, &raw)?;
+                    Ok(raw)
+                }),
+            }
+        })
+        .collect()
+}
+
 impl Preview {
     fn load(native: bool, path: &str) -> Self {
         let mut error = None;
         let rows = if native {
             match read_json(std::path::Path::new(path)) {
-                Ok(root) => {
-                    let root = root.get("pages").and_then(|p| p.get("patch")).unwrap_or(&root);
-                    let mut probe = PatchSettings::default();
-                    NATIVE_FIELDS
-                        .iter()
-                        .map(|f| Row {
-                            key: f.key,
-                            value: field(root, &f.key.split('.').collect::<Vec<_>>()).and_then(|raw| {
-                                (f.write)(&mut probe, &raw)?;
-                                Ok(raw)
-                            }),
-                        })
-                        .collect()
-                }
+                Ok(root) => native_rows(&root),
                 Err(err) => {
                     error = Some(err);
                     Vec::new()
@@ -475,39 +505,22 @@ fn version_box(ui: &mut egui::Ui, version: &mut PandoraVersion, hover: &str) {
     }
 }
 
-fn native_transfer(
-    settings: &mut gui_shared::settings::pages::patch::PatchSettings,
-    path: &str,
-    selected: &[bool; NATIVE_FIELDS.len()],
-    import: bool,
-) -> Result<(), String> {
-    use gui_shared::settings::pages::patch::PatchSettings;
-    let mut file: PatchSettings = if import || std::path::Path::new(path).exists() {
-        sonic_rs::from_str(&std::fs::read_to_string(path).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?
+fn export_native(settings: &PatchSettings, path: &str, selected: &[bool; NATIVE_FIELDS.len()]) -> Result<(), String> {
+    let mut file = if std::path::Path::new(path).exists() {
+        let root = read_json(std::path::Path::new(path))?;
+        if ["app_version", "pages", "ui", "log", "mode", "vfs_mod_list"].iter().any(|key| root.get(*key).is_some()) {
+            return Err("Choose a separate file for the patch export to preserve application settings.".into());
+        }
+        sonic_rs::from_value(&root).map_err(|e| e.to_string())?
     } else {
         PatchSettings::default()
     };
-    if import {
-        copy_selected(&file, settings, selected)?;
-    } else {
-        copy_selected(settings, &mut file, selected)?;
-        std::fs::write(path, sonic_rs::to_string_pretty(&file).map_err(|e| e.to_string())?)
-            .map_err(|e| e.to_string())?;
-    }
-    Ok(())
-}
-
-fn copy_selected(
-    src: &gui_shared::settings::pages::patch::PatchSettings,
-    dst: &mut gui_shared::settings::pages::patch::PatchSettings,
-    selected: &[bool; NATIVE_FIELDS.len()],
-) -> Result<(), String> {
     for (f, &checked) in NATIVE_FIELDS.iter().zip(selected) {
         if checked {
-            (f.write)(dst, &(f.read)(src)?)?;
+            (f.write)(&mut file, &(f.read)(settings)?)?;
         }
     }
-    Ok(())
+    std::fs::write(path, sonic_rs::to_string_pretty(&file).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
 }
 
 fn validate_path(raw: Result<String, String>) -> Result<String, String> {
@@ -519,4 +532,52 @@ fn validate_path(raw: Result<String, String>) -> Result<String, String> {
 fn validate_active_mods(raw: String) -> Result<String, String> {
     let _: Vec<PandoraActiveMod> = sonic_rs::from_str(&raw).map_err(|e| e.to_string())?;
     Ok(raw)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn import(json: &str) -> PatchSettings {
+        let rows = native_rows(&sonic_rs::from_str(json).unwrap());
+        let preview = Preview { native: true, path: String::new(), rows, error: None };
+        let mut patch = PatchSettings::default();
+        patch.behavior.apply_user_patch = false;
+        preview.apply(&mut patch, &[true; NATIVE_FIELDS.len()]).unwrap();
+        patch
+    }
+
+    #[test]
+    fn v2_import_reads_ui_sort_and_preserves_missing_options() {
+        let patch = import(
+            r#"{"app_version":"2.8.0","behavior":{"mode":"vfs","target_runtime":"SE","generate_fnis_esp":true},
+            "ui":{"mod_list":{"sort_column":"name","sort_asc":false}},
+            "vfs":{"skyrim_data_dir":"Skyrim/Data"},"manual":{"output_dir":"manual"}}"#,
+        );
+        assert!(patch.behavior.generate_fnis_esp);
+        assert!(!patch.behavior.apply_user_patch);
+        assert!(!patch.view_state.sort_asc);
+        assert_eq!(patch.vfs.skyrim_data_dir, "Skyrim/Data");
+        assert_eq!(patch.manual.output_dir, "manual");
+    }
+
+    #[test]
+    fn flat_settings_share_output_and_keep_separate_data_paths() {
+        let patch = import(
+            r#"{"auto_run":true,"output_dir":"out","vfs_skyrim_data_dir":"vfs","skyrim_data_dir":"manual","sort_asc":false}"#,
+        );
+        assert!(patch.behavior.auto_run);
+        assert!(!patch.view_state.sort_asc);
+        assert_eq!(patch.vfs.output_dir, "out");
+        assert_eq!(patch.manual.output_dir, "out");
+        assert_eq!(patch.vfs.skyrim_data_dir, "vfs");
+        assert_eq!(patch.manual.skyrim_data_dir, "manual");
+    }
+
+    #[test]
+    fn current_settings_and_patch_exports_use_the_same_fields() {
+        for json in [r#"{"pages":{"patch":{"behavior":{"auto_run":true}}}}"#, r#"{"behavior":{"auto_run":true}}"#] {
+            assert!(import(json).behavior.auto_run);
+        }
+    }
 }

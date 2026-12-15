@@ -178,6 +178,29 @@ mod tests {
     }
 
     #[test]
+    fn migrates_v2_paths_and_view_state() {
+        let settings = Settings::from_json(
+            r#"{
+            "app_version":"2.8.0",
+            "behavior":{"mode":"manual","target_runtime":"SE","parser_mode":"strict"},
+            "ui":{"mod_list":{"sort_column":"priority","sort_asc":false}},
+            "vfs":{"skyrim_data_dir":"game/Data","mod_list":[]},
+            "manual":{"output_dir":"manual"},
+            "pandora":{"import_path":"input","export_path":"output","version":"v4.4.0-beta"}
+        }"#,
+        )
+        .unwrap();
+        assert_eq!(settings.app_version, LAYOUT_VERSION);
+        let patch = settings.pages.patch;
+        assert_eq!(patch.behavior.mode, DataMode::Manual);
+        assert!(patch.behavior.apply_user_patch);
+        assert_eq!(patch.vfs.skyrim_data_dir, "game/Data");
+        assert_eq!(patch.manual.output_dir, "manual");
+        assert_eq!(patch.pandora.output_dir, "input");
+        assert!(!patch.view_state.sort_asc);
+    }
+
+    #[test]
     fn rejects_broken_json() {
         assert!(Settings::from_json(r#"{"app_version":"3.0.0","pages": "#).is_err());
     }
