@@ -1,0 +1,63 @@
+{
+  "app_version": "2.8.0",
+  "behavior": {
+    "mode": "vfs",
+    "target_runtime": "SE",
+    "auto_run": false,
+    "auto_remove_meshes": false,
+    "enable_debug_output": false,
+    "generate_fnis_esp": false,
+    "skeleton_arm_fix": false,
+    "parser_mode": "strict",
+    "template_dir": "./assets/templates"
+  },
+  "ui": {
+    "theme": "dark",
+    "custom_theme": {
+      "themes_dir": "./.d_merge/themes",
+      "selected_theme": null
+    },
+    "background_image": {
+      "enabled": false,
+      "path": ""
+    },
+    "font": {
+      "mode": "default",
+      "name": "",
+      "path": ""
+    },
+    "i18n_path": "",
+    "mod_list": {
+      "sort_column": "priority",
+      "sort_asc": true
+    },
+    "window": {
+      "pos_x": -7.2,
+      "pos_y": -7.2,
+      "width": 1550.3999,
+      "height": 830.4,
+      "maximized": true
+    }
+  },
+  "log": {
+    "dir_path": "./d_merge_output/.d_merge/logs",
+    "level": "debug",
+    "window": {
+      "pos_x": 100.0,
+      "pos_y": 100.0,
+      "width": 1280.0,
+      "height": 720.0,
+      "maximized": false
+    }
+  },
+  "vfs": {
+    "skyrim_data_dir": "D:\\SteamLibrary\\steamapps\\common\\Skyrim Special Edition\\Data",
+    "output_dir": "./d_merge_output",
+    "mod_list": []
+  },
+  "manual": {
+    "skyrim_data_dir": "",
+    "output_dir": "./d_merge_output",
+    "mod_list": []
+  }
+}

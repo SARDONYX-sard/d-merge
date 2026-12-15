@@ -102,25 +102,6 @@ pub(crate) mod v2 {
         pub window: ui::WindowGeometry,
     }
 
-    #[derive(Debug, Default, serde::Deserialize)]
-    #[serde(default)]
-    pub(super) struct Pandora {
-        output_dir: String,
-        import_path: String,
-        export_path: String,
-        version: crate::settings::pages::patch::support_pandora::PandoraVersion,
-    }
-
-    impl From<Pandora> for PandoraSupportSettings {
-        fn from(old: Pandora) -> Self {
-            let output_dir = [old.output_dir, old.import_path, old.export_path]
-                .into_iter()
-                .find(|path| !path.trim().is_empty())
-                .unwrap_or_default();
-            Self { output_dir, version: old.version }
-        }
-    }
-
     /// Frozen layout of 2.x (`app_version` present, flat structure).
     #[derive(serde::Deserialize, Default)]
     #[serde(default)]
@@ -129,7 +110,6 @@ pub(crate) mod v2 {
         pub(super) behavior: BehaviorSettings,
         pub(super) ui: UiSettings,
         pub(super) log: LogSettings,
-        pub(super) pandora: Pandora,
         pub(super) vfs: ModListSettings,
         pub(super) manual: ModListSettings,
     }
@@ -178,7 +158,6 @@ pub(crate) mod v2 {
                         maximized: old.window_maximized,
                     },
                 },
-                pandora: Pandora::default(),
                 log: LogSettings {
                     dir_path: format!("{}/.d_merge/logs", old.output_dir),
                     level: old.log_level,
@@ -218,7 +197,7 @@ impl From<v2::Settings> for Settings {
                 patch: PatchSettings {
                     behavior: old.behavior,
                     view_state: old.ui.mod_list,
-                    pandora: old.pandora.into(),
+                    pandora: PandoraSupportSettings::default(),
                     vfs: old.vfs,
                     manual: old.manual,
                 },

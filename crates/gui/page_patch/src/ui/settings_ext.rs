@@ -548,6 +548,14 @@ mod tests {
     }
 
     #[test]
+    fn preview_2_8_0_only_lacks_the_new_user_patch_option() {
+        let text = include_str!("../../../gui_shared/src/settings/fixtures/2.8.0.json");
+        let rows = native_rows(&sonic_rs::from_str(text).unwrap());
+        let missing: Vec<_> = rows.iter().filter(|row| row.value.is_err()).map(|row| row.key).collect();
+        assert_eq!(missing, ["behavior.apply_user_patch"]);
+    }
+
+    #[test]
     fn v2_import_reads_ui_sort_and_preserves_missing_options() {
         let patch = import(
             r#"{"app_version":"2.8.0","behavior":{"mode":"vfs","target_runtime":"SE","generate_fnis_esp":true},
