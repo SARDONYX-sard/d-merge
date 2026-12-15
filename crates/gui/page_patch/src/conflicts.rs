@@ -1579,7 +1579,7 @@ mod tests {
                 patch_json_only: true,
             },
             skyrim_data_dir_glob: None,
-            generate_fnis_esp: false,
+            generate_fnis_esp: false.into(),
             skeleton_arm_fix: false,
             hidden_patches: Default::default(),
         };

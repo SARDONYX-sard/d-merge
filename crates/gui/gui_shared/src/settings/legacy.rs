@@ -123,7 +123,7 @@ pub(crate) mod v2 {
                     auto_run: old.auto_run,
                     auto_remove_meshes: old.auto_remove_meshes,
                     enable_debug_output: old.enable_debug_output,
-                    generate_fnis_esp: old.generate_fnis_esp,
+                    generate_fnis_esp: old.generate_fnis_esp.into(),
                     template_dir: old.template_dir,
 
                     // added v2

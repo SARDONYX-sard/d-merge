@@ -64,7 +64,7 @@ pub(crate) fn fastest_config() -> Config {
         parser_mode: ParserMode::Strict,
         output_target: OutPutTarget::SkyrimSe,
         skyrim_data_dir_glob: Some("../../../dummy/fnis_test_mods/*".into()),
-        generate_fnis_esp: true,
+        generate_fnis_esp: config::FnisEsp::Esp,
         skeleton_arm_fix: true,
         hidden_patches: Default::default(),
     }
@@ -82,7 +82,7 @@ pub(crate) fn slow_debug_config() -> Config {
         debug: DebugOptions::enable_all(),
         output_target: OutPutTarget::SkyrimSe,
         skyrim_data_dir_glob: Some("../../../dummy/fnis_test_mods/*".into()),
-        generate_fnis_esp: true,
+        generate_fnis_esp: config::FnisEsp::Esp,
         skeleton_arm_fix: true,
         hidden_patches: Default::default(),
     }

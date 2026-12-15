@@ -7,7 +7,10 @@ use egui_widgets::{
 };
 use gui_shared::{
     i18n::I18nKey,
-    settings::{DataMode, pages::patch::behavior::ParserMode},
+    settings::{
+        DataMode,
+        pages::patch::behavior::{FnisEsp, ParserMode},
+    },
 };
 
 use super::PatchView;
@@ -130,17 +133,31 @@ impl PatchView<'_> {
                 I18nKey::AutoRemoveMeshes,
                 I18nKey::AutoRemoveMeshesHover,
             ),
-            (
-                &mut self.ctx.settings.behavior.generate_fnis_esp,
-                I18nKey::GenerateFnisEspLabel,
-                I18nKey::GenerateFnisEspHover,
-            ),
             (&mut self.ctx.settings.behavior.skeleton_arm_fix, I18nKey::ArmFixLabel, I18nKey::ArmFixHover),
             (&mut self.ctx.settings.behavior.apply_user_patch, I18nKey::UserPatchApply, I18nKey::UserPatchApplyHover),
             (&mut self.ctx.settings.behavior.auto_run, I18nKey::AutoRun, I18nKey::AutoRunHover),
         ] {
             ui.add(Checkbox::new(value, self.ctx.i18n.t(label))).on_hover_markdown(self.ctx.i18n.t(hover));
         }
+
+        ui.add(Label::new(self.ctx.i18n.t(I18nKey::GenerateFnisEspLabel)))
+            .on_hover_markdown(self.ctx.i18n.t(I18nKey::GenerateFnisEspHover));
+
+        const FORMATS: [(FnisEsp, &str); 3] = [(FnisEsp::None, "None"), (FnisEsp::Esp, "Esp"), (FnisEsp::Esl, "Esl")];
+        let behavior = &mut self.ctx.settings.behavior;
+        if behavior.generate_fnis_esp == FnisEsp::Esl && FORMATS.len() == 2 {
+            behavior.generate_fnis_esp = FnisEsp::Esp;
+        }
+
+        let mut index = FORMATS.iter().position(|(value, _)| *value == behavior.generate_fnis_esp).unwrap_or(0);
+        let response =
+            ComboBox::from_id_salt("fnis_esp_format")
+                .width(80.0)
+                .show_index(ui, &mut index, FORMATS.len(), |i| FORMATS[i].1);
+        if response.changed() {
+            behavior.generate_fnis_esp = FORMATS[index].0;
+        }
+        response.on_hover_markdown(self.ctx.i18n.t(I18nKey::GenerateFnisEspHover));
     }
 
     /// UI

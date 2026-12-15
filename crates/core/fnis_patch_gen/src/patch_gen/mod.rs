@@ -41,7 +41,7 @@ use crate::{
     adsf::AdsfPatch,
     asdsf::AsdsfPatch,
     collect::owned::OwnedFnisInjection,
-    config::{Config, ReportType, StatusReportCounter},
+    config::{Config, FnisEsp, ReportType, StatusReportCounter},
     errors::{Error, FailedParseFnisModListSnafu},
     patches::{BehaviorIndexMap, BehaviorIndexes, BehaviorPatchesMap, PatchCollection},
     template_key::{THREAD_PERSON_0_MASTER_KEY, THREAD_PERSON_MT_BEHAVIOR_KEY},
@@ -171,8 +171,12 @@ pub fn collect_borrowed_patches<'a>(
         errors.push(Error::Custom { msg: e.to_string() });
     }
 
-    if config.generate_fnis_esp
-        && let Err(e) = self::dummy_esp::save_dummy_esp(&config.output_dir, config.output_target)
+    if config.generate_fnis_esp != FnisEsp::None
+        && let Err(e) = self::dummy_esp::save_dummy_esp(
+            &config.output_dir,
+            config.output_target,
+            config.generate_fnis_esp == FnisEsp::Esl && matches!(config.output_target, crate::OutPutTarget::SkyrimSe),
+        )
     {
         errors.push(Error::FNISGenerateEspError { source: e });
     };

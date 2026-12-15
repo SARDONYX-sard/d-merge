@@ -6,6 +6,7 @@
 
 use std::borrow::Cow;
 
+pub use behavior_merge_types::config::FnisEsp;
 use skyrim_data_dir::Runtime;
 
 /// Options that control patch-generation behavior.
@@ -54,7 +55,7 @@ pub struct BehaviorSettings {
     ///
     /// Required by some mods that detect FNIS via the ESP rather than the
     /// behavior files.
-    pub generate_fnis_esp: bool,
+    pub generate_fnis_esp: FnisEsp,
 
     /// Read each `skeleton.xml` and use its bone information to apply bone extension patches to `defaultfemale.hkx`.
     ///
@@ -99,7 +100,7 @@ impl Default for BehaviorSettings {
             auto_run: false,
             auto_remove_meshes: false,
             enable_debug_output: false,
-            generate_fnis_esp: false,
+            generate_fnis_esp: FnisEsp::None,
             skeleton_arm_fix: false,
             apply_user_patch: apply_user_patch_default(),
             parser_mode: ParserMode::Strict,
@@ -143,4 +144,26 @@ pub enum ParserMode {
     /// the intended interpretation is unambiguous. Data that cannot be
     /// safely repaired is still rejected.
     Lenient,
+}
+
+#[cfg(test)]
+mod fnis_esp_tests {
+    use super::*;
+
+    #[test]
+    fn legacy_and_current_formats() {
+        for (input, expected) in [
+            ("false", FnisEsp::None),
+            ("true", FnisEsp::Esp),
+            (r#""None""#, FnisEsp::None),
+            (r#""Esp""#, FnisEsp::Esp),
+            (r#""Esl""#, FnisEsp::Esl),
+        ] {
+            let json = format!(r#"{{"generate_fnis_esp":{input}}}"#);
+            let settings: BehaviorSettings = sonic_rs::from_str(&json).unwrap();
+            assert_eq!(settings.generate_fnis_esp, expected);
+            let serialized = sonic_rs::to_string(&expected).unwrap();
+            assert_eq!(serialized, format!("\"{expected:?}\""));
+        }
+    }
 }

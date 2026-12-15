@@ -2301,6 +2301,7 @@ dependencies = [
 name = "gui_shared"
 version = "0.0.0"
 dependencies = [
+ "behavior_merge_types",
  "fast_hash",
  "gh_issue_link",
  "gui_shared_derive",

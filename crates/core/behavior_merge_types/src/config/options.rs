@@ -62,8 +62,8 @@ pub struct Config {
     ///   duplicate animation registrations and bugs.
     pub skyrim_data_dir_glob: Option<String>,
 
-    /// If true, generates a FNIS.esp(dummy ESP) file with the correct version and author information.
-    pub generate_fnis_esp: bool,
+    /// Format of the optional FNIS.esp stub.
+    pub generate_fnis_esp: FnisEsp,
 
     /// Read each `skeleton.xml` to determine the skeleton's bone count, then extend the corresponding character HKX with the missing bone data.
     ///
@@ -234,4 +234,57 @@ pub enum ParserMode {
     /// the intended interpretation is unambiguous. Data that cannot be
     /// safely repaired is still rejected.
     Lenient,
+}
+
+/// Format of the optional FNIS.esp stub. ESL retains the .esp extension.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(from = "FnisEspInput")]
+pub enum FnisEsp {
+    #[default]
+    None,
+    Esp,
+    Esl,
+}
+
+impl FnisEsp {
+    #[inline]
+    pub const fn as_str(&self) -> &'static str {
+        match self {
+            Self::None => "None",
+            Self::Esp => "Esp",
+            Self::Esl => "Esl",
+        }
+    }
+}
+
+/// To care legacy settings. internal serde
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum FnisEspInput {
+    Legacy(bool),
+    Format(FnisEspFormat),
+}
+
+#[derive(serde::Deserialize)]
+enum FnisEspFormat {
+    None,
+    Esp,
+    Esl,
+}
+
+impl From<bool> for FnisEsp {
+    fn from(value: bool) -> Self {
+        if value { Self::Esp } else { Self::None }
+    }
+}
+
+impl From<FnisEspInput> for FnisEsp {
+    fn from(value: FnisEspInput) -> Self {
+        match value {
+            FnisEspInput::Legacy(value) => value.into(),
+            FnisEspInput::Format(FnisEspFormat::None) => Self::None,
+            FnisEspInput::Format(FnisEspFormat::Esp) => Self::Esp,
+            FnisEspInput::Format(FnisEspFormat::Esl) => Self::Esl,
+        }
+    }
 }

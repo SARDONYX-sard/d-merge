@@ -131,7 +131,13 @@ impl PatchRun {
             hack_options: Some(behavior_merge::HackOptions::enable_all()),
             debug,
             skyrim_data_dir_glob: Some(skyrim_data_dir.clone()),
-            generate_fnis_esp: *generate_fnis_esp,
+            generate_fnis_esp: if *generate_fnis_esp == behavior_merge_types::config::FnisEsp::Esl
+                && !matches!(target_runtime, Runtime::Se)
+            {
+                behavior_merge_types::config::FnisEsp::Esp
+            } else {
+                *generate_fnis_esp
+            },
             skeleton_arm_fix: *skeleton_arm_fix,
             // A conflict check sees them, to tell what is hidden.
             hidden_patches: if settings.behavior.apply_user_patch && !debug_only {

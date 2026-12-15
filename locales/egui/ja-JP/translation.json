@@ -206,7 +206,7 @@
   "font_reload_hover": "選択したフォントを適用します。",
   "font_title_label": "フォント",
   "format_button": "整形",
-  "generate_fnis_esp_hover": "ダミーの`FNIS.esp`を生成します。\n\n# 注意\n- 一部のFNIS modは`FNIS.esp`の有無でhkxが生成済みかを判定します\n\n# 例\n- XPMSE\n- FNIS Sexy Move\n- EatingSleepingDrinking",
+  "generate_fnis_esp_hover": "ダミーの`FNIS.esp`を生成します。\n\n- None: 生成しません。\n- Esp: 通常のESPを生成します。\n- Esl: ESLフラグ付きESP(`FNIS.esp`)を生成します。\n\n# 注意\n- Skyrim LE / VRではESLを利用できないため、ESPが使用されます。\n- ESL化すると一部のFNIS依存MODの検証に失敗する可能性があります。(Nemesis issueで報告あり)\n- 一部のFNIS modは`FNIS.esp`の有無でhkxが生成済みかを判定します\n\n# 例\n- XPMSE\n- FNIS Sexy Move\n- EatingSleepingDrinking",
   "generate_fnis_esp_label": "FNIS.esp生成",
   "go_back": "戻る",
   "go_forward": "進む",
