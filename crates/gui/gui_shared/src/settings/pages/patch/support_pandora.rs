@@ -126,6 +126,56 @@ impl Pandora {
         pandora.save(root, version)
     }
 
+    /// # Errors
+    pub fn import_selected(
+        root: &str,
+        settings: &mut PatchSettings,
+        version: PandoraVersion,
+        selected: [bool; 3],
+    ) -> Result<Self, String> {
+        let mut incoming = Self::load(root, version)?;
+        if !selected[0] {
+            incoming.settings.games.skyrim_se.game_data_path = settings.vfs.skyrim_data_dir.clone();
+        }
+        if !selected[1] {
+            incoming.settings.games.skyrim_se.output_path = settings.vfs.output_dir.clone();
+        }
+        if selected[2] {
+            incoming.apply_to(settings)?;
+        } else {
+            settings.vfs.skyrim_data_dir = incoming.settings.games.skyrim_se.game_data_path.clone();
+            settings.vfs.output_dir = incoming.settings.games.skyrim_se.output_path.clone();
+        }
+        Ok(incoming)
+    }
+
+    /// # Errors
+    pub fn export_selected(
+        root: &str,
+        settings: &PatchSettings,
+        version: PandoraVersion,
+        selected: [bool; 3],
+    ) -> Result<(), String> {
+        let incoming = Self::from_settings(settings, version)?;
+        let mut existing = if Path::new(root).join(SETTINGS_FILE_NAME).exists()
+            || Path::new(root).join(PANDORA_ENGINE_DIR_NAME).join(ACTIVE_MODS_FILE_NAME).exists()
+        {
+            Self::load(root, version)?
+        } else {
+            Self::from_settings(&PatchSettings::default(), version)?
+        };
+        if selected[0] {
+            existing.settings.games.skyrim_se.game_data_path = incoming.settings.games.skyrim_se.game_data_path;
+        }
+        if selected[1] {
+            existing.settings.games.skyrim_se.output_path = incoming.settings.games.skyrim_se.output_path;
+        }
+        if selected[2] {
+            existing.active_mods = incoming.active_mods;
+        }
+        existing.save(root, version)
+    }
+
     fn load(root: impl AsRef<Path>, version: PandoraVersion) -> Result<Self, String> {
         match version {
             PandoraVersion::V4_4_0Beta => Self::load_v4_4_0_beta(root),

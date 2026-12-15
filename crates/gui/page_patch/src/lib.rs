@@ -96,8 +96,8 @@ pub struct PatchPage {
     resolve: Option<ResolveRequest>,
     /// See [`Self::take_user_patch_toggle`].
     user_patch_toggle: bool,
-    /// The window of `ui::pandora` is open.
-    pandora_open: bool,
+    /// The window of settings importer/exporter is open.
+    settings_extra_open: bool,
     /// Imported, and to be applied again once the VFS mod list is read: see [`Pandora::import_to`].
     pandora_import: Option<Pandora>,
 }
@@ -118,7 +118,7 @@ impl Default for PatchPage {
             is_background_scan: false,
             resolve: None,
             user_patch_toggle: false,
-            pandora_open: false,
+            settings_extra_open: false,
             pandora_import: None,
         }
     }

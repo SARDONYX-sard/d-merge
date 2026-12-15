@@ -54,7 +54,7 @@ impl PatchView<'_> {
                         );
                     }
                 });
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.pandora_button(ui));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.settings_extra_button(ui));
             });
         });
     }
