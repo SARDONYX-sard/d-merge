@@ -32,7 +32,7 @@ mod vars_panel;
 use egui_widgets::glass::{Icon, Label};
 use gui_shared::{
     i18n::{I18nKey, I18nMap},
-    settings::pages::patch_editor::PatchEditorSettings,
+    settings::pages::patch_editor::WorkspaceView,
 };
 
 use crate::patch::{
@@ -85,8 +85,10 @@ impl SideArea {
     }
 
     /// The first frame: what the settings kept. The behaviors are listed.
-    pub(in crate::patch) fn restore(&mut self, settings: &PatchEditorSettings) {
+    pub(in crate::patch) fn restore(&mut self, settings: &WorkspaceView) {
         self.bar.behaviors_open = true;
+        self.explorer = explorer::Explorer::default();
+        self.read_view(settings);
         self.explorer.trees = settings
             .tree_open
             .iter()
@@ -98,28 +100,27 @@ impl SideArea {
     }
 
     /// A tree or a list, as the settings have it.
-    pub(in crate::patch) const fn read_view(&mut self, settings: &PatchEditorSettings) {
+    pub(in crate::patch) const fn read_view(&mut self, settings: &WorkspaceView) {
         self.explorer.tree_view = settings.tree_view;
-    }
-
-    pub(in crate::patch) const fn write_view(&self, settings: &mut PatchEditorSettings) {
-        settings.tree_view = self.explorer.tree_view;
-    }
-
-    /// Only the changed objects, as the settings have it.
-    pub(in crate::patch) const fn read_filter(&mut self, settings: &PatchEditorSettings) {
         self.explorer.changed_only = settings.changed_only;
     }
 
-    /// The filter and what was opened or closed of the trees, into the settings.
-    pub(in crate::patch) fn write_settings(&mut self, settings: &mut PatchEditorSettings) {
+    pub(in crate::patch) const fn write_view(&self, settings: &mut WorkspaceView) {
+        settings.tree_view = self.explorer.tree_view;
         settings.changed_only = self.explorer.changed_only;
+    }
+
+    /// Collect only trees with pending changes.
+    pub(in crate::patch) fn write_trees(&mut self, settings: &mut WorkspaceView) -> bool {
+        let mut changed = false;
         for (path, tree) in &mut self.explorer.trees {
             if let Some(open) = tree.take_open_changes() {
                 let open = open.map(|(id, open)| (id.to_owned(), open)).collect();
+                changed |= settings.tree_open.get(path) != Some(&open);
                 settings.tree_open.insert(path.clone(), open);
             }
         }
+        changed
     }
 
     /// What the key bindings see of the side bar: `(it has the keyboard, "tree" or "list")`.

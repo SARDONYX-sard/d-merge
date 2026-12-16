@@ -58,7 +58,7 @@ impl App {
             &self.i18n,
             &mut self.notify,
             patch_paths(&self.settings.pages.patch),
-            (&mut self.settings.pages.patch_editor, &mut self.settings.ui.lsp),
+            &mut self.settings.ui.lsp,
             &mut self.keys,
         );
     }

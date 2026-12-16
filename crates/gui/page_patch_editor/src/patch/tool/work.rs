@@ -374,7 +374,9 @@ impl Work {
         let was_open = read_again.then(|| self.place_of(shown.sel)).flatten();
         self.save_now(shown, notify, i18n);
 
+        let view = read_again.then(|| self.workspace.view.take()).flatten();
         self.workspace = workspace;
+        self.workspace.view = view;
         self.place.mod_code.clone_from(&code);
         self.place.output.clone_from(&source);
         self.place.mod_dir = source;

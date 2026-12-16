@@ -35,6 +35,7 @@ use std::{
 };
 
 pub use ::mod_info::deps::VersionCheck;
+use gui_shared::settings::pages::patch_editor::WorkspaceView;
 use rayon::prelude::*;
 
 use self::{
@@ -58,6 +59,7 @@ pub fn cache_root_of(output_dir: &str) -> PathBuf {
 
 /// See [`WorkspaceFile`].
 const WORKSPACE_FILE: &str = "workspace.json";
+const VIEW_FILE: &str = "view.json";
 /// See [`history`].
 const HISTORY_FILE: &str = "history.json";
 /// See [`Workspace::resolutions`].
@@ -274,6 +276,8 @@ pub struct Workspace {
     pub scope: TemplateScope,
     /// What was open when it was saved. See [`Session`].
     pub session: Session,
+    /// Stored separately so changing the view never exports a user patch.
+    pub view: Option<WorkspaceView>,
     /// The files of the mod this work read or wrote, relative to the mod's root: what the next export
     /// replaces. e.g. `Nemesis_Engine/mod/para/0_master/#0106.txt`
     pub owned: std::collections::BTreeSet<String>,
@@ -427,6 +431,8 @@ impl Workspace {
         workspace.scope = file.template_scope.unwrap_or_else(|| TemplateScope::of(&workspace));
         workspace.ref_mods = file.ref_mods;
         workspace.session = file.session;
+        workspace.view =
+            std::fs::read_to_string(dir.join(VIEW_FILE)).ok().and_then(|text| sonic_rs::from_str(&text).ok());
         workspace.owned = file.owned;
         // A work kept before there was a history has none.
         let history = std::fs::read_to_string(dir.join(HISTORY_FILE)).unwrap_or_default();
@@ -439,6 +445,19 @@ impl Workspace {
             workspace.files_to_save(code)?.iter().map(|(path, text)| (path.clone(), text_hash(text))).collect();
         workspace.saved = Some(SavedFiles { dir, hashes });
         Ok(workspace)
+    }
+
+    /// Save only the view, leaving edits and temporary conflict resolutions alone.
+    /// New workspaces include the view in their first full save.
+    ///
+    /// # Errors
+    /// The view could not be serialized or written.
+    pub fn save_view(&mut self) -> Result<(), String> {
+        let (Some(saved), Some(view)) = (&mut self.saved, &self.view) else { return Ok(()) };
+        let text = sonic_rs::to_string_pretty(view).map_err(|e| e.to_string())?;
+        write(&saved.dir.join(VIEW_FILE), &text)?;
+        saved.hashes.insert(PathBuf::from(VIEW_FILE), text_hash(&text));
+        Ok(())
     }
 
     /// What the cache dir holds: file (relative to it) -> contents. See [`Self::save`].
@@ -457,6 +476,10 @@ impl Workspace {
         };
         let file = sonic_rs::to_string_pretty(&file).map_err(|e| e.to_string())?;
         files.insert(PathBuf::from(WORKSPACE_FILE), Cow::Owned(file));
+        if let Some(view) = &self.view {
+            let text = sonic_rs::to_string_pretty(view).map_err(|e| e.to_string())?;
+            files.insert(PathBuf::from(VIEW_FILE), Cow::Owned(text));
+        }
         if !self.history.revisions.is_empty() {
             let history = sonic_rs::to_string(&self.history).map_err(|e| e.to_string())?;
             files.insert(PathBuf::from(HISTORY_FILE), Cow::Owned(history));

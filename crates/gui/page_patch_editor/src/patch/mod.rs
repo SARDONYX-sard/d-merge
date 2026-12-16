@@ -44,7 +44,7 @@ use gui_shared::{
     i18n::{I18nKey, I18nMap},
     patch::ResolveRequest,
     settings::{
-        pages::patch_editor::{PatchEditorSettings, RecentWork},
+        pages::patch_editor::{PatchEditorSettings, RecentWork, WorkspaceView},
         ui::editor::LspOptions,
     },
 };
@@ -229,15 +229,13 @@ impl PatchTool {
                 return;
             }
             let tool = self.user_patch_tool_now(paths, notify, i18n);
-            tool.user_patch_ui(ui, i18n, notify, (settings, editor), keys);
+            tool.user_patch_ui(ui, i18n, notify, editor, keys);
             let written = tool.take_mod_written();
             self.work.user_patch_written |= written;
             return;
         }
-        self.read_view_settings(settings);
-        self.side.read_filter(settings);
-
         self.poll_job(ui.ctx(), notify, i18n);
+        self.migrate_view(settings, notify, i18n);
         let shown = self.editor.shown(&self.sel);
         self.work.sync_workspace(shown, notify, i18n);
         self.problems.diagnose(&self.work);
@@ -247,10 +245,11 @@ impl PatchTool {
         self.draw(ui, i18n, notify);
 
         self.editor.write_options(editor);
+        self.save_view(notify, i18n);
         self.write_settings(settings);
     }
 
-    /// The first frame: the work, the recent works and the trees as the settings kept them.
+    /// The first frame: the work and the recent works as the settings kept them.
     fn restore_settings(&mut self, settings: &PatchEditorSettings, notify: &mut Notification, i18n: &I18nMap) {
         self.work.restored = true;
         let place = &mut self.work.place;
@@ -273,10 +272,9 @@ impl PatchTool {
 
         // What is set once stays out of the way, unless it still has to be set.
         self.panels.project_open = false;
-        self.side.restore(settings);
     }
 
-    /// What the page keeps in the settings: the work, the recent works, what is shown.
+    /// What the page keeps in the settings: the work and the recent works.
     fn write_settings(&mut self, settings: &mut PatchEditorSettings) {
         let place = &self.work.place;
         if settings.mod_dir != place.mod_dir {
@@ -285,23 +283,57 @@ impl PatchTool {
         if settings.recent != self.work.recent {
             settings.recent.clone_from(&self.work.recent);
         }
-        self.write_view_settings(settings);
-        self.side.write_settings(settings);
         if settings.output != place.output || settings.mod_code != place.mod_code {
+            if settings.mod_code != place.mod_code {
+                settings.legacy_view = WorkspaceView::default();
+            }
             settings.output.clone_from(&place.output);
             settings.mod_code.clone_from(&place.mod_code);
         }
     }
 
-    /// What is shown of the editor, kept in the settings.
-    const fn read_view_settings(&mut self, settings: &PatchEditorSettings) {
-        self.editor.read_view(settings);
-        self.side.read_view(settings);
+    /// Old app settings only identified the last open work. Never seed a different work.
+    fn migrate_view(&mut self, settings: &mut PatchEditorSettings, notify: &mut Notification, i18n: &I18nMap) {
+        if settings.legacy_view.is_default() {
+            return;
+        }
+        let Some(code) = self.work.place.loaded_for.as_deref() else { return };
+        if code == settings.mod_code && self.work.workspace.view.is_none() {
+            let legacy = std::mem::take(&mut settings.legacy_view);
+            self.editor.read_view(&legacy);
+            self.side.restore(&legacy);
+            self.work.workspace.view = Some(legacy);
+            if let Err(err) = self.work.workspace.save_view() {
+                notify.error(format!("{}: {err}", i18n.t(I18nKey::WorkSaveFailed)));
+            }
+        } else {
+            settings.legacy_view = WorkspaceView::default();
+        }
     }
 
-    const fn write_view_settings(&self, settings: &mut PatchEditorSettings) {
-        self.editor.write_view(settings);
-        self.side.write_view(settings);
+    /// Only changed trees are collected. A view change never marks a patch as edited.
+    fn save_view(&mut self, notify: &mut Notification, i18n: &I18nMap) {
+        if !self.work.place.is_open() || self.work.job().is_some() {
+            return;
+        }
+        let workspace = &mut self.work.workspace;
+        let mut previous = workspace
+            .view
+            .take()
+            .unwrap_or_else(|| WorkspaceView { changed_only: self.work.user_patch, ..WorkspaceView::default() });
+        let mut view = WorkspaceView::default();
+        self.editor.write_view(&mut view);
+        self.side.write_view(&mut view);
+        let trees = std::mem::take(&mut previous.tree_open);
+        let changed = previous != view;
+        view.tree_open = trees;
+        let trees_changed = self.side.write_trees(&mut view);
+        workspace.view = Some(view);
+        if (changed || trees_changed)
+            && let Err(err) = workspace.save_view()
+        {
+            notify.error(format!("{}: {err}", i18n.t(I18nKey::WorkSaveFailed)));
+        }
     }
 
     /// The patch page's output directory may have changed: see [`tool::work_state::Work::set_patch_output`].
@@ -338,6 +370,10 @@ impl PatchTool {
         if matches!(reshow, Reshow::Place(_)) {
             self.panels.new_work = None;
         }
+        let default = WorkspaceView { changed_only: self.work.user_patch, ..WorkspaceView::default() };
+        let view = self.work.workspace.view.as_ref().unwrap_or(&default);
+        self.editor.read_view(view);
+        self.side.restore(view);
         self.editor.reshow(reshow, &mut self.work, &mut self.sel);
     }
 
@@ -633,7 +669,7 @@ impl PatchTool {
         i18n: &I18nMap,
         notify: &mut Notification,
         paths: PatchPaths<'_>,
-        (settings, editor): (&mut PatchEditorSettings, &mut LspOptions),
+        editor: &mut LspOptions,
         keys: &mut keybinding::Keybindings,
     ) {
         if !self.user_patch.open {
@@ -665,7 +701,7 @@ impl PatchTool {
                             bulk.mark_resolved(resolved.iter().map(|&at| &requests[at]));
                             bulk_written = true;
                         }
-                        tool.user_patch_ui(ui, i18n, notify, (settings, editor), keys);
+                        tool.user_patch_ui(ui, i18n, notify, editor, keys);
                     }
                     None => {
                         ui.colored_label(ui.visuals().warn_fg_color, i18n.t(I18nKey::WorkNeedPatchOutput));
@@ -689,11 +725,10 @@ impl PatchTool {
         ui: &mut egui::Ui,
         i18n: &I18nMap,
         notify: &mut Notification,
-        (settings, editor): (&mut PatchEditorSettings, &mut LspOptions),
+        editor: &mut LspOptions,
         keys: &mut keybinding::Keybindings,
     ) {
         self.editor.read_options(editor);
-        self.read_view_settings(settings);
         self.poll_job(ui.ctx(), notify, i18n);
         let shown = self.editor.shown(&self.sel);
         self.work.sync_workspace(shown, notify, i18n);
@@ -708,7 +743,7 @@ impl PatchTool {
         self.take_key_commands(ui.ctx(), Some(keys), i18n, notify);
         self.draw(ui, i18n, notify);
         self.editor.write_options(editor);
-        self.write_view_settings(settings);
+        self.save_view(notify, i18n);
     }
 }
 
@@ -812,7 +847,7 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../resource/assets/templates");
         let (workspace, code, _) = Workspace::import(Path::new(&selected), &root).unwrap();
         let mut tool = PatchTool::default();
-        tool.side.read_view(&PatchEditorSettings { tree_view: true, ..PatchEditorSettings::default() });
+        tool.side.read_view(&WorkspaceView { tree_view: true, ..WorkspaceView::default() });
         tool.work.place.loaded_for = Some(code.clone());
         (tool.work.workspace, tool.work.place.mod_code) = (workspace, code);
         let i18n = I18nMap::new();
@@ -908,6 +943,47 @@ mod work_tests {
         let shown = tool.editor.shown(&tool.sel);
         tool.panels.code_choice = tool.work.open_mod(shown, dir, notify, i18n);
         tool.wait_job(notify, i18n);
+    }
+
+    #[test]
+    fn legacy_view_moves_to_one_workspace_and_switches_with_it() {
+        let dir = std::env::temp_dir().join(format!("d_merge_work_view_{}", std::process::id()));
+        let (mut notify, i18n) = (Notification::default(), I18nMap::new());
+        let mut tool = tool_in(&dir);
+        let root = tool.work.place.cache_root.clone();
+        for code in ["aaaa", "bbbb"] {
+            Workspace::default().save(&root, code).unwrap();
+        }
+        let mut settings: PatchEditorSettings = sonic_rs::from_str(
+            r##"{"mod_code":"aaaa","inline_diff":false,"tree_view":true,"tree_open":{"master":{"#0001":true}}}"##,
+        )
+        .unwrap();
+        let mut expected = settings.legacy_view.clone();
+        assert!(!expected.inline_diff && expected.tree_view && expected.tree_open["master"]["#0001"]);
+        for code in ["aaaa", "bbbb", "aaaa"] {
+            tool.work.switch_work(tool.editor.shown(&tool.sel), (code, "", ""), &mut notify, &i18n);
+            sync(&mut tool, &mut notify, &i18n);
+            tool.migrate_view(&mut settings, &mut notify, &i18n);
+            let mut actual = WorkspaceView::default();
+            tool.editor.write_view(&mut actual);
+            tool.side.write_view(&mut actual);
+            if code == "aaaa" {
+                assert!(tool.side.tree("master").is_some());
+                actual.tree_open = tool.work.workspace.view.as_ref().unwrap().tree_open.clone();
+                assert_eq!(actual, expected);
+                expected.show_preview = false;
+                tool.editor.read_view(&expected);
+            } else {
+                assert!(tool.side.tree("master").is_none());
+                assert_eq!(actual, WorkspaceView::default());
+            }
+            tool.save_view(&mut notify, &i18n);
+            assert!(tool.work.change_mark().is_none());
+        }
+        let global = sonic_rs::to_string(&settings).unwrap();
+        assert!(!global.contains("inline_diff") && !global.contains("tree_open"));
+        assert_eq!(tool.work.workspace.view, Some(expected));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     /// A work is kept in the patch page's output, and another one can be made next to it.
@@ -1213,7 +1289,7 @@ mod user_patch_tests {
         let output = dir.display().to_string();
         let (mut notify, i18n) = (Notification::default(), I18nMap::new());
         let mut main = PatchTool::default();
-        let (mut settings, mut editor) = (PatchEditorSettings::default(), LspOptions::default());
+        let mut editor = LspOptions::default();
         main.toggle_user_patch();
 
         let ctx = egui::Context::default();
@@ -1221,14 +1297,7 @@ mod user_patch_tests {
             let mut drawn = ctx.run_ui(egui::RawInput::default(), |ui| {
                 let ctx = ui.ctx().clone();
                 let mut keys = keybinding::Keybindings::default();
-                main.user_patch_window(
-                    &ctx,
-                    &i18n,
-                    &mut notify,
-                    paths(&output),
-                    (&mut settings, &mut editor),
-                    &mut keys,
-                );
+                main.user_patch_window(&ctx, &i18n, &mut notify, paths(&output), &mut editor, &mut keys);
             });
             drawn.textures_delta.clear();
         }

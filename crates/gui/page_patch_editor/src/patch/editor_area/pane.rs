@@ -15,7 +15,7 @@ use std::{borrow::Cow, path::Path, rc::Rc, time::Instant};
 
 use egui_code_editor::{CodeEditorState, Diagnostic, InlineDiff};
 use gui_shared::settings::{
-    pages::patch_editor::PatchEditorSettings,
+    pages::patch_editor::WorkspaceView,
     ui::editor::{EditorMode, LspOptions},
 };
 
@@ -310,13 +310,13 @@ impl EditorPane {
     }
 
     /// What is shown beside the text, kept in the settings.
-    pub(super) const fn read_view(&mut self, settings: &PatchEditorSettings) {
+    pub(super) const fn read_view(&mut self, settings: &WorkspaceView) {
         self.show_inline_diff = settings.inline_diff;
         self.follow_preview = settings.follow_preview;
         self.show_preview = settings.show_preview;
     }
 
-    pub(super) const fn write_view(&self, settings: &mut PatchEditorSettings) {
+    pub(super) const fn write_view(&self, settings: &mut WorkspaceView) {
         settings.inline_diff = self.show_inline_diff;
         settings.show_preview = self.show_preview;
         settings.follow_preview = self.follow_preview;
