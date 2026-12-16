@@ -5,7 +5,7 @@
 //! ← →  [ Root ✖ ][ GetUpModList ● ][ #0106 (#2) ↔ (working) 🔒 ✖ ]        ⇆ ▲ ▼ 2/5  ▥
 //! ```
 
-use egui_widgets::shadcn::{Button, Icon};
+use egui_widgets::glass::{Button, Icon};
 use gui_shared::i18n::{I18nKey, I18nMap};
 
 use crate::patch::{
@@ -100,7 +100,7 @@ fn toggle(ui: &mut egui::Ui, on: &mut bool, icon: Icon, hover: &str) {
 /// A small icon button, drawn pressed while `on`. Returns whether it was clicked. `hover` can be
 /// Markdown.
 fn toggle_button(ui: &mut egui::Ui, on: bool, icon: Icon, hover: &str) -> bool {
-    let button = ui.add(Button::selectable(on, "").icon(icon).small());
+    let button = ui.add(Button::selectable(on, "").glyph(icon).small());
     egui_widgets::HoverMarkdown::on_hover_markdown(button, hover).clicked()
 }
 

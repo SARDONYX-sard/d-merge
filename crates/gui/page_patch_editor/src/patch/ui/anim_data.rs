@@ -27,8 +27,8 @@ use std::path::{Path, PathBuf};
 use egui_widgets::{
     HoverMarkdown as _,
     checklist::{Checklist, ChecklistLabels},
+    glass::{Button, Checkbox, ComboBox, NumberInput, TextEdit},
     notify::Notification,
-    shadcn::{Button, Checkbox, ComboBox, NumberInput, TextEdit},
 };
 use gui_shared::i18n::{I18nKey, I18nMap};
 
@@ -106,8 +106,8 @@ impl AnimDataDialog {
     /// Draws the window. Returns what was asked.
     pub(super) fn window(&mut self, ctx: &egui::Context, i18n: &I18nMap) -> Option<AnimDataAsk> {
         let mut open = true;
-        let window = egui_widgets::window_near_pointer(ctx, i18n.t(I18nKey::AnimDataOpen)).open(&mut open);
-        let part = window.default_width(560.0).show(ctx, |ui| dialog_ui(ui, i18n, self)).and_then(|shown| shown.inner);
+        let window = egui_widgets::glass::GlassWindow::new("AnimDataOpen", i18n.t(I18nKey::AnimDataOpen));
+        let part = window.size(560.0, 0.0).show(ctx, &mut open, |ui| dialog_ui(ui, i18n, self));
 
         match part.flatten() {
             Some(part) => Some(AnimDataAsk::Do(part)),
@@ -350,7 +350,7 @@ fn chosen_clip(row: &ClipRow) -> Option<(&ClipSource, HkxInfo)> {
 /// Below it, the annotations to write as triggers can be turned off.
 fn clip_row(ui: &mut egui::Ui, row: &mut ClipRow) {
     ui.horizontal(|ui| {
-        ui.add_enabled(row.info.is_ok(), egui::Checkbox::new(&mut row.checked, &row.clip.name));
+        ui.add_enabled(row.info.is_ok(), egui_widgets::glass::Checkbox::new(&mut row.checked, &row.clip.name));
         ui.weak(&row.clip.animation);
         match &row.info {
             Ok(info) => ui.label(format!("{:.2} s", info.duration)),
@@ -396,8 +396,8 @@ impl NewClipsForm {
     pub(super) fn window(&mut self, ctx: &egui::Context, i18n: &I18nMap) -> Option<FormAsk> {
         let mut open = !ctx.input(|i| i.key_pressed(egui::Key::Escape));
         let mut create = false;
-        let window = egui_widgets::window_near_pointer(ctx, i18n.t(I18nKey::AnimDataNewClips)).open(&mut open);
-        window.collapsible(false).show(ctx, |ui| {
+        let window = egui_widgets::glass::GlassWindow::new("AnimDataNewClips", i18n.t(I18nKey::AnimDataNewClips));
+        window.size(560.0, 0.0).show(ctx, &mut open, |ui| {
             self.fields(ui, i18n);
             create = ui.add_enabled(self.is_valid(), Button::new(i18n.t(I18nKey::CreateButton)).primary()).clicked();
         });
@@ -482,8 +482,8 @@ impl DuplicateForm {
     pub(super) fn window(&mut self, ctx: &egui::Context, i18n: &I18nMap) -> Option<FormAsk> {
         let mut open = !ctx.input(|i| i.key_pressed(egui::Key::Escape));
         let mut go = false;
-        let window = egui_widgets::window_near_pointer(ctx, i18n.t(I18nKey::DuplicateTo)).open(&mut open);
-        window.collapsible(false).resizable(false).show(ctx, |ui| {
+        let window = egui_widgets::glass::GlassWindow::new("DuplicateTo", i18n.t(I18nKey::DuplicateTo));
+        window.size(560.0, 0.0).show(ctx, &mut open, |ui| {
             ui.label(format!("{}: {}", i18n.t(I18nKey::AnimDataDuplicateFiles), self.files.len()))
                 .on_hover_text(self.files.join("\n"));
             ui.horizontal(|ui| {

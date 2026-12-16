@@ -17,7 +17,7 @@ use std::path::Path;
 
 use egui_widgets::{
     HoverMarkdown as _,
-    shadcn::{Button, Icon, TextEdit},
+    glass::{Button, Icon, TextEdit},
 };
 use gui_shared::i18n::{I18nKey, I18nMap};
 
@@ -39,14 +39,15 @@ pub(in crate::patch) fn ref_mods_row(ui: &mut egui::Ui, i18n: &I18nMap, workspac
     ui.horizontal(|ui| {
         let count = workspace.ref_mods.len();
         let chevron = if open { Icon::ChevronDown } else { Icon::ChevronRight };
-        if count > 0 && ui.add(Button::new("").icon(chevron).small()).clicked() {
+        if count > 0 && ui.add(Button::new("").glyph(chevron).small()).clicked() {
             open = !open;
             ui.data_mut(|data| data.insert_persisted(id, open));
         }
         ui.label(format!("{} {count}", i18n.t(I18nKey::RefModsLabel))).on_hover_markdown(i18n.t(I18nKey::RefModsHover));
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let add = ui.add(Button::new("").icon(Icon::Plus).small()).on_hover_markdown(i18n.t(I18nKey::RefModsHover));
+            let add =
+                ui.add(Button::new("").glyph(Icon::Plus).small()).on_hover_markdown(i18n.t(I18nKey::RefModsHover));
             if add.clicked()
                 && let Some(dir) = gui_shared::rfd::FileDialog::new().pick_folder()
             {
@@ -105,7 +106,7 @@ fn ref_mod(ui: &mut egui::Ui, i18n: &I18nMap, workspace: &mut Workspace, at: usi
     if let Some(problem) = workspace.ref_check(at).and_then(|(check, version)| version_problem(i18n, check, version)) {
         ui.colored_label(ui.visuals().warn_fg_color, problem);
     }
-    let removed = ui.add(Button::new("").icon(Icon::X).small()).on_hover_text(&workspace.ref_mods[at]).clicked();
+    let removed = ui.add(Button::new("").glyph(Icon::X).small()).on_hover_text(&workspace.ref_mods[at]).clicked();
 
     if removed { Some(BarAsk::RemoveRef(at)) } else { edited.then_some(BarAsk::Edited) }
 }

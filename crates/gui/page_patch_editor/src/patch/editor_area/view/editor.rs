@@ -121,7 +121,11 @@ impl EditorArea {
                 requests: &requests,
                 user_patch: work.user_patch,
             };
-            if self.pane.show_graph && super::graph::can_show(behavior, &names.graph, id) {
+            let graph_view = self.pane.show_graph && super::graph::can_show(behavior, &names.graph, id);
+            if !behavior.is_anim_data() {
+                self.pane.crumbs_row(ui, &names.graph, id, graph_view, &mut result);
+            }
+            if graph_view {
                 self.pane.graph_ui(ui, i18n, (behavior, &names.graph), id, &mut result);
             } else {
                 self.pane.code_editor(ui, i18n, input, &mut result);
@@ -280,25 +284,11 @@ struct EditorInput<'a> {
 }
 
 impl EditorPane {
-    /// The path to the cursor line (`#0100 hkbStateMachine › states › ...`); a click puts the
-    /// cursor at the start of that tag.
-    fn crumbs_row(&mut self, ui: &mut egui::Ui) {
-        self.refresh_crumbs();
-        let crumbs = self.crumbs.as_ref().map_or(&[][..], |(_, crumbs)| crumbs.as_slice());
-        if let Some(crumb) = egui_code_editor::Breadcrumbs::new(crumbs).show(ui) {
-            let at = egui_code_editor::text_pos::LinePos { line: crumb.line, column: crumb.column };
-            self.focus = Some(FocusAt::At(at));
-        }
-    }
-
     /// The editor itself, of object `id`, and what it asked for into `result`.
     fn code_editor(&mut self, ui: &mut egui::Ui, i18n: &I18nMap, input: EditorInput<'_>, result: &mut EditorResult) {
         let EditorInput { behavior: (index, behavior), id, names, keymap, key_ui, requests, user_patch } = input;
         let values = self.field_values(index, behavior);
         let is_pandora_doc = id == PANDORA_DOC;
-        if !behavior.is_anim_data() {
-            self.crumbs_row(ui); // above the editor, of the cursor line of last frame
-        }
 
         // The class (and fields) around the cursor line of last frame: field names, hover.
         let context = if is_pandora_doc {

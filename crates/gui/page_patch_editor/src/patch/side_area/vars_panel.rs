@@ -15,7 +15,7 @@
 
 use egui_widgets::{
     HoverMarkdown as _,
-    shadcn::{Button, ComboBox, Icon, TextEdit},
+    glass::{Button, ComboBox, Icon, TextEdit},
 };
 use gui_shared::i18n::{I18nKey, I18nMap};
 use nemesis_diff::vars::VariableType;
@@ -261,10 +261,10 @@ fn name_row(
         return opened.then_some(RowAsk::Open(index));
     }
     let hover = if is_variable { I18nKey::VarsEdit } else { I18nKey::VarsRename };
-    if ui.add(Button::new("").icon(Icon::Pencil).small()).on_hover_markdown(i18n.t(hover)).clicked() {
+    if ui.add(Button::new("").glyph(Icon::Pencil).small()).on_hover_markdown(i18n.t(hover)).clicked() {
         *editing = Some(Editing { is_variable, index, name: names[index].clone(), value, kind, focus: true });
     }
-    if ui.add(Button::new("").icon(Icon::X).small()).clicked() {
+    if ui.add(Button::new("").glyph(Icon::X).small()).clicked() {
         let action = if is_variable { Action::RemoveVariable(index) } else { Action::RemoveEvent(index) };
         return Some(RowAsk::Change(action));
     }
@@ -309,8 +309,8 @@ fn edit_fields(ui: &mut egui::Ui, i18n: &I18nMap, editing: &mut Option<Editing>)
         fields[0].request_focus();
     }
 
-    let apply = ui.add(Button::new("").icon(Icon::Check).small()).on_hover_text(i18n.t(I18nKey::ApplyButton));
-    let cancel = ui.add(Button::new("").icon(Icon::X).small()).on_hover_text(i18n.t(I18nKey::CancelButton));
+    let apply = ui.add(Button::new("").glyph(Icon::Check).small()).on_hover_text(i18n.t(I18nKey::ApplyButton));
+    let cancel = ui.add(Button::new("").glyph(Icon::X).small()).on_hover_text(i18n.t(I18nKey::CancelButton));
     if cancel.clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
         *editing = None;
         return None;

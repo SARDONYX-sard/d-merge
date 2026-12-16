@@ -140,7 +140,8 @@ Workspace crates only (`crates/core/*`: the merge, `crates/gui/*`: the app and w
 
 ```txt
 d_merge (GPL-3.0-or-later)                          <- crates/gui
-├── egui_widgets (MIT)                              <- crates/gui
+├── egui_glass (MIT OR Apache-2.0)                  <- SARDONYX-sard/egui_widgets
+├── egui_widgets (MIT)
 ├── gui_shared (MIT OR Apache-2.0)                  <- crates/gui
 │   ├── gh_issue_link (MIT OR Apache-2.0)
 │   │   └── skyrim_data_dir (MIT OR Apache-2.0)

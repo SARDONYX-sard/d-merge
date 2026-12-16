@@ -14,7 +14,7 @@ mod title;
 
 use egui_widgets::{
     HoverMarkdown as _,
-    shadcn::{Icon, MenuItem, TextEdit},
+    glass::{Icon, MenuItem, TextEdit},
 };
 use gui_shared::i18n::{I18nKey, I18nMap};
 use nemesis_diff::is_existing_mod_code;
@@ -78,6 +78,14 @@ impl SideArea {
         let projects = if anim { work.anim_projects(sel.active) } else { Vec::new() };
         let behavior = &work.workspace.behaviors[sel.active];
         let uncommitted = Uncommitted { behavior: &behavior.meshes_path, changes: &self.scm.pending.changes };
+
+        if !anim {
+            egui_widgets::glass::frost::paint_surface(
+                ui.painter(),
+                ui.available_rect_before_wrap(),
+                egui::CornerRadius::ZERO,
+            );
+        }
 
         // A tree from the root container, unless filtering: a filter wants the flat list.
         let output = if anim {
@@ -160,6 +168,7 @@ impl SideArea {
     fn apply_title(&mut self, (work, sel): (&mut Work, &mut Selection), asked: title::TitleAsk) -> Option<SideAsk> {
         use title::TitleAsk;
         match asked {
+            TitleAsk::Locate => self.explorer.reveal = true,
             TitleAsk::ToggleTreeView => self.explorer.tree_view = !self.explorer.tree_view,
             TitleAsk::ExpandAll => self.explorer.anim_tree.expand_all = true,
             TitleAsk::CollapseAll => self.explorer.anim_tree.open.clear(),
@@ -221,7 +230,9 @@ pub(super) const REVEAL_LABEL: I18nKey = gui_shared::i18n::REVEAL_IN_FILE_MANAGE
 /// `Keep Open / New / Duplicate / Repeat / Copy id / Copy path / Reveal in File Explorer / Revert (or Delete for a new object)`, for the flat list and
 /// the tree alike.
 pub(super) fn row_menu(ui: &mut egui::Ui, i18n: &I18nMap, is_new: bool, changed: bool) -> Option<RowAction> {
-    let item = |ui: &mut egui::Ui, label: I18nKey, icon: Icon| ui.add(MenuItem::new(i18n.t(label)).icon(icon));
+    let item = |ui: &mut egui::Ui, label: I18nKey, icon: Icon| {
+        ui.add(MenuItem::new(i18n.t(label)).glyph(icon).close_on_click(true))
+    };
     let keep_open = item(ui, I18nKey::KeepOpen, Icon::Lock).clicked();
     ui.separator();
     let new = item(ui, I18nKey::ObjectNew, Icon::FilePlus).clicked();
@@ -235,7 +246,7 @@ pub(super) fn row_menu(ui: &mut egui::Ui, i18n: &I18nMap, is_new: bool, changed:
         ui.separator();
         let (label, icon) =
             if is_new { (I18nKey::DeleteButton, Icon::Trash) } else { (I18nKey::RevertButton, Icon::Undo2) };
-        ui.add(MenuItem::new(i18n.t(label)).icon(icon).destructive()).clicked()
+        ui.add(MenuItem::new(i18n.t(label)).glyph(icon).close_on_click(true).danger()).clicked()
     };
     [
         (keep_open, RowAction::KeepOpen),

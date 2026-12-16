@@ -7,7 +7,7 @@
 
 use egui_widgets::{
     HoverMarkdown as _,
-    shadcn::{Button, Checkbox, ComboBox, TextEdit},
+    glass::{Button, ComboBox, Switch, TextEdit},
 };
 use gui_shared::{i18n::I18nKey, settings::pages::convert::OutputFormat};
 
@@ -17,7 +17,7 @@ impl HkannoPage {
     /// `Output: [path]  Format: [HKX SE (64-bit) ▼]`
     pub(crate) fn file_bar(&mut self, ui: &mut egui::Ui, ctx: &HkannoPageCtx<'_>) {
         let Some(tab) = self.active_tab() else { return };
-        egui_widgets::shadcn::field_row(ui, |ui| {
+        egui_widgets::glass::field_row(ui, |ui| {
             ui.label(ctx.i18n.t(I18nKey::OutputLabel));
 
             // Right-to-left: the format box takes its width first, the path gets the rest.
@@ -45,7 +45,7 @@ impl HkannoPage {
             if ui.add(Button::new(i18n.t(I18nKey::SaveButton)).primary()).clicked() {
                 self.save_active(ctx);
             }
-            ui.add(Checkbox::new(&mut ctx.settings.backup, i18n.t(I18nKey::HkannoBackupLabel)))
+            ui.add(Switch::new(&mut ctx.settings.backup, i18n.t(I18nKey::HkannoBackupLabel)))
                 .on_hover_markdown(i18n.t(I18nKey::HkannoBackupHover));
 
             let dirty = self.tabs.get(self.active).is_some_and(|tab| tab.dirty);
@@ -133,7 +133,7 @@ impl HkannoPage {
             return;
         };
 
-        let modal = egui::Modal::new(egui::Id::unique("hkanno_revert")).show(egui_ctx, |ui| {
+        let modal = egui_widgets::glass::GlassWindow::prompt(egui_ctx, egui::Id::unique("hkanno_revert"), |ui| {
             ui.set_max_width(640.0);
             ui.label(i18n.t(I18nKey::HkannoRevertConfirm));
             ui.add_space(4.0);
@@ -146,7 +146,7 @@ impl HkannoPage {
 
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                if ui.add(Button::new(i18n.t(I18nKey::ApplyButton)).destructive()).clicked() {
+                if ui.add(Button::new(i18n.t(I18nKey::ApplyButton)).danger()).clicked() {
                     tab.revert();
                     ui.close();
                 }
@@ -179,6 +179,6 @@ pub(super) fn lsp_options(
         (&mut lsp.signature_help, I18nKey::LspSignatureHelp, I18nKey::LspSignatureHelpHover),
     ];
     for (value, label, hover) in options {
-        ui.add(Checkbox::new(value, i18n.t(label))).on_hover_text(i18n.t(hover));
+        ui.add(Switch::new(value, i18n.t(label))).on_hover_text(i18n.t(hover));
     }
 }

@@ -13,7 +13,7 @@ pub(super) fn check(
     width: f32,
     conflicts: &mut RowConflicts<'_>,
 ) -> Option<CheckClick> {
-    let response = ui.add_sized([width, ROW_HEIGHT], egui::Checkbox::without_text(&mut item.enabled));
+    let response = ui.add_sized([width, ROW_HEIGHT], egui_widgets::glass::Checkbox::without_text(&mut item.enabled));
     conflicts.menu(&response, &item.id);
 
     if !response.clicked() {

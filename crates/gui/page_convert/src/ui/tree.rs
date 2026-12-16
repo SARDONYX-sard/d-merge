@@ -1,6 +1,6 @@
 //! Draws the checkbox tree. The check state model is in [`crate::tree`].
 
-use egui_widgets::shadcn::Checkbox;
+use egui_widgets::glass::Checkbox;
 use fast_hash::{HashMap, HashSet};
 use serde_hkx_for_gui::{DirEntry, status::Status};
 
@@ -77,9 +77,9 @@ fn directory_row(ui: &mut egui::Ui, entry: &DirEntry, state: &mut NodeState) {
         });
     }
     // Right click: open / close this directory and everything below it.
-    ui.label(&entry.name).context_menu(|ui| {
+    ui.label(&entry.name).context_menu(egui_widgets::glass::frost::menu_contents(|ui| {
         for (open, label) in [(true, "⊞ Expand all below"), (false, "⊟ Collapse all below")] {
-            if ui.button(label).clicked() {
+            if ui.add(egui_widgets::glass::MenuItem::new(label)).clicked() {
                 for_each_dir(entry, &mut |dir| {
                     if open {
                         state.expanded.insert(dir.path.clone());
@@ -89,7 +89,7 @@ fn directory_row(ui: &mut egui::Ui, entry: &DirEntry, state: &mut NodeState) {
                 });
             }
         }
-    });
+    }));
 }
 
 /// `[✔] (status) name`

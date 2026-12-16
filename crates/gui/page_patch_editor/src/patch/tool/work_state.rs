@@ -52,8 +52,10 @@ pub(in crate::patch) struct Work {
     pub(super) pandora_edited: Vec<String>,
     /// The projects of the clip data template, read once. See [`crate::patch::anim::data::template_projects`].
     pub(super) template_projects: Option<Vec<String>>,
-    /// This is the user patch's work, in its window: see [`crate::patch::user_patch`].
+    /// Shared user patch work for the page and window: see [`crate::patch::user_patch`].
     pub(in crate::patch) user_patch: bool,
+    /// Never export an empty workspace over a user patch that failed to load.
+    pub(in crate::patch) user_patch_error: Option<String>,
     /// What `Edit...` proposed, until it is edited. See [`Draft`].
     pub(in crate::patch) draft: Option<Draft>,
     /// The value of a conflict `Edit...` asked for, taken in on the next frame: see

@@ -144,13 +144,10 @@ impl JsonEditor {
             && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::W));
         let mut open = true;
         let size = ctx.content_rect().size() * egui::vec2(0.7, 0.75);
-        egui::Window::new(title)
-            .id(egui::Id::NULL.with(EDITOR_SALT))
-            .open(&mut open)
-            .default_size(size)
-            .resizable(true)
-            .collapsible(false)
-            .show(ctx, |ui| {
+        egui_widgets::glass::GlassWindow::new(EDITOR_SALT, title).size(size.x, size.y).close_on_escape(false).show(
+            ctx,
+            &mut open,
+            |ui| {
                 egui::Panel::bottom("keybindings_json_status").show(ui, |ui| {
                     egui_code_editor::status_line(ui, &self.state, keymap, &self.text);
                 });
@@ -179,7 +176,8 @@ impl JsonEditor {
                 }
                 save |= command == Some(EditorCommand::Save);
                 close |= command == Some(EditorCommand::CloseTab);
-            });
+            },
+        );
         let closed = !open || close;
         self.asking |= closed && self.dirty;
         let answer = if self.asking { ask(ctx, texts) } else { None };
@@ -207,23 +205,23 @@ impl JsonEditor {
 /// asks. `None` while it waits.
 fn ask(ctx: &egui::Context, texts: &RecorderTexts<'_>) -> Option<Answer> {
     let mut answer = None;
-    let modal = egui::Modal::new(egui::Id::NULL.with("keybindings_json_unsaved")).show(ctx, |ui| {
+    let modal = egui_widgets::glass::GlassWindow::prompt(ctx, egui::Id::NULL.with("keybindings_json_unsaved"), |ui| {
         ui.set_max_width(420.0);
         ui.label(texts.unsaved);
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             // `Save` first, as VS Code: `Enter` takes it.
-            let save = ui.button(texts.save);
+            let save = ui.add(egui_widgets::glass::Button::new(texts.save).primary());
             if ui.memory(|m| m.focused().is_none()) {
                 save.request_focus();
             }
             if save.clicked() {
                 answer = Some(Answer::Save);
             }
-            if ui.button(texts.dont_save).clicked() {
+            if ui.add(egui_widgets::glass::Button::new(texts.dont_save)).clicked() {
                 answer = Some(Answer::DontSave);
             }
-            if ui.button(texts.cancel).clicked() {
+            if ui.add(egui_widgets::glass::Button::new(texts.cancel)).clicked() {
                 answer = Some(Answer::Cancel);
             }
         });

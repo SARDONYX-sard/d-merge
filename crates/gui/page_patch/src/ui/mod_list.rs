@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use egui_widgets::{
     HoverMarkdown as _,
-    shadcn::{Button, Checkbox, ComboBox, Icon, TableHead, TextEdit, theme::ShadcnTheme},
+    glass::{Button, Checkbox, ComboBox, Icon, Palette, TableHead, TextEdit},
 };
 use gui_shared::{
     i18n::I18nKey,
@@ -53,9 +53,10 @@ impl PatchView<'_> {
     }
 
     fn render_toolbar(&mut self, ui: &mut egui::Ui, locked: bool) {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.set_row_height(40.0);
             let heading = egui::RichText::new(self.ctx.i18n.t(I18nKey::ModsListTitle))
-                .color(ShadcnTheme::get(ui.ctx()).foreground)
+                .color(Palette::get(ui.ctx()).text)
                 .size(24.0)
                 .strong();
             ui.label(heading).on_hover_markdown(self.ctx.i18n.t(I18nKey::ModsListTitleHover));
@@ -67,9 +68,10 @@ impl PatchView<'_> {
 
             // -- Normalize Button
             if ui
-                .add_sized(
-                    [90.0, 40.0],
-                    Button::new(self.ctx.i18n.t(I18nKey::NormalizeButton)).icon(Icon::TextAlignJustify).full_width(),
+                .add(
+                    Button::new(self.ctx.i18n.t(I18nKey::NormalizeButton))
+                        .glyph(Icon::TextAlignJustify)
+                        .min_size(egui::vec2(100.0, 40.0)),
                 )
                 .on_hover_markdown(self.ctx.i18n.t(I18nKey::NormalizeHover))
                 .clicked()
@@ -83,15 +85,15 @@ impl PatchView<'_> {
 
             // -- Lock Button
             if locked {
-                let button =
-                    Button::new(self.ctx.i18n.t(I18nKey::LockButton)).icon(Icon::Lock).full_width().destructive();
+                let button = Button::new(self.ctx.i18n.t(I18nKey::LockButton))
+                    .glyph(Icon::Lock)
+                    .min_size(egui::vec2(90.0, 40.0))
+                    .danger();
                 let hover_text = self.ctx.i18n.t(I18nKey::LockButtonHover);
 
-                if ui.add_sized([90.0, 40.0], button).on_hover_markdown(hover_text).clicked() {
+                if ui.add(button).on_hover_markdown(hover_text).clicked() {
                     visible_mods::unlock(&mut self.ctx.settings.view_state);
                 }
-            } else {
-                ui.add_space(98.0);
             }
 
             ui.separator();
@@ -99,23 +101,34 @@ impl PatchView<'_> {
                 ui.add(egui::Spinner::new());
             }
             ui.colored_label(self.page.list_message.color.resolve(ui.visuals()), &self.page.list_message.message);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.conflict_button(ui));
+            let user_patch = Button::new(self.ctx.i18n.t(I18nKey::UserPatchTitle)).min_size(egui::vec2(0.0, 36.0));
+            let scan =
+                Button::new(self.ctx.i18n.t(I18nKey::ConflictScan)).glyph(Icon::Layers).min_size(egui::vec2(0.0, 36.0));
+            let mut required = user_patch.desired_size(ui).x + scan.desired_size(ui).x + ui.spacing().item_spacing.x;
+            if self.page.conflicts.is_scanning() || self.page.conflicts.is_stale() {
+                required += ui.spacing().interact_size.x;
+            }
+            if ui.available_size_before_wrap().x < required {
+                ui.end_row();
+                ui.set_row_height(36.0);
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                self.conflict_button(ui, user_patch, scan);
+            });
         });
     }
 
     /// `Check conflicts`, which runs the merge up to what each mod changes.
-    fn conflict_button(&mut self, ui: &mut egui::Ui) {
+    fn conflict_button(&mut self, ui: &mut egui::Ui, user_patch: Button, scan: Button) {
         let i18n = self.ctx.i18n;
         let busy = self.page.conflicts.is_scanning() || self.page.run.is_running();
         if busy && self.page.conflicts.is_scanning() {
             ui.add(egui::Spinner::new());
         }
-        if ui.add(Button::new(i18n.t(I18nKey::UserPatchTitle))).on_hover_text(i18n.t(I18nKey::UserPatchHover)).clicked()
-        {
+        if ui.add(user_patch).on_hover_text(i18n.t(I18nKey::UserPatchHover)).clicked() {
             self.page.user_patch_toggle = true;
         }
-        let button = Button::new(i18n.t(I18nKey::ConflictScan)).icon(Icon::Layers);
-        if ui.add_enabled(!busy, button).on_hover_markdown(i18n.t(I18nKey::ConflictScanHover)).clicked() {
+        if ui.add_enabled(!busy, scan).on_hover_markdown(i18n.t(I18nKey::ConflictScanHover)).clicked() {
             self.page.scan_conflicts(ui.ctx(), self.ctx.settings, self.ctx.runtime);
         }
         if self.page.conflicts.is_stale() {
@@ -144,10 +157,10 @@ impl PatchView<'_> {
         // -- Reload Button
         let is_fetching = self.page.fetch.is_fetching();
         if is_fetching {
-            ui.add_enabled(false, Button::new("").icon(Icon::RefreshCwOff).large());
+            ui.add_enabled(false, Button::new("").glyph(Icon::RefreshCwOff).min_size(egui::Vec2::splat(40.0)));
         } else {
             if ui
-                .add(Button::new("").icon(Icon::RefreshCcw).large())
+                .add(Button::new("").glyph(Icon::RefreshCcw).min_size(egui::Vec2::splat(40.0)))
                 .on_hover_text(format!("{} (Ctrl + R)", self.ctx.i18n.t(I18nKey::ReloadButton)))
                 .clicked()
             {
@@ -165,10 +178,10 @@ impl PatchView<'_> {
         ui.add(
             TextEdit::singleline(&mut self.ctx.settings.view_state.filter_text)
                 .hint_text(search_hint)
-                .desired_width(300.0),
+                .desired_width((ui.available_width() * 0.26).clamp(100.0, 300.0)),
         );
 
-        if ui.add_sized([60.0, 40.0], Button::new(self.ctx.i18n.t(I18nKey::ClearButton))).clicked() {
+        if ui.add(Button::new(self.ctx.i18n.t(I18nKey::ClearButton)).min_size(egui::vec2(60.0, 40.0))).clicked() {
             self.ctx.settings.view_state.filter_text.clear();
         }
 
@@ -216,7 +229,7 @@ impl PatchView<'_> {
                 const LINK_GUTTER: f32 = 18.0;
                 const CHECKBOX_WIDTH: f32 = 24.0;
                 const FLAG_WIDTH: f32 = 18.0;
-                /// The head row: as shadcn's `h-10`, a little lower to keep the list long.
+                /// The head row: as glass's `h-10`, a little lower to keep the list long.
                 const HEAD_HEIGHT: f32 = 28.0;
 
                 ui.add_space(MARGIN * 2.0);

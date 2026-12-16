@@ -6,8 +6,10 @@ use std::{
 };
 
 use dashmap::DashMap;
-use gui_shared::settings::ui::theme::{Error, ThemePreset, load_preset, save_preset};
+use gui_shared::settings::ui::theme::{Error, load_preset, save_preset};
 use parking_lot::RwLock;
+
+use super::ThemePreset;
 
 /// Thread-safe, lazily-loaded preset cache.
 ///
@@ -75,7 +77,10 @@ impl ThemeCache {
 
         // Slow path: load from disk and insert.
         let path = self.path_for(name);
-        let preset = load_preset(&path)?;
+        let mut preset: ThemePreset = load_preset(&path)?;
+        if preset.palette.is_none() {
+            preset.palette = Some(super::preset::palette(&preset.glass, preset.visuals.dark_mode));
+        }
         self.entries.insert(name.to_owned(), preset.clone());
         Ok(preset)
     }

@@ -14,7 +14,7 @@
 //! the toolbar, Problems, the preview) are of its shown tab, [`HkannoPage`]'s `active`.
 
 use egui_dock_area::{DockArea, Dropped, GroupViewer, Node, TabDrags, Target};
-use egui_widgets::{TabAction, shadcn::Button};
+use egui_widgets::{TabAction, glass::Button};
 use gui_shared::i18n::I18nKey;
 
 use crate::{HkannoPage, HkannoPageCtx};

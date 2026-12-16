@@ -154,7 +154,7 @@ pub enum I18nKey {
     /// - It uses the Steam registry: Skyrim must have been launched at least once
     AutoDetectHover,
 
-    /// Auto remove `meshes`
+    /// Auto remove meshes
     AutoRemoveMeshes,
 
     /// Deletes the previous output before patching.

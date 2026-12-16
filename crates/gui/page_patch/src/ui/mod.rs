@@ -37,3 +37,74 @@ impl PatchPage {
         view.page.first_frame = false;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use gui_shared::{
+        i18n::{I18nKey as K, I18nMap},
+        settings::DataMode,
+    };
+
+    use super::*;
+
+    #[test]
+    fn patch_controls_fit_the_viewport_without_eliding_labels() {
+        let i18n = I18nMap::new();
+        let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        let import_export = format!("{}/{}", i18n.t(K::PandoraImportLabel), i18n.t(K::PandoraExportLabel));
+        let labels = [
+            i18n.t(K::VfsMode),
+            i18n.t(K::ManualMode),
+            i18n.t(K::AutoRun),
+            i18n.t(K::UserPatchApply),
+            i18n.t(K::NormalizeButton),
+            i18n.t(K::ConflictScan),
+            i18n.t(K::UserPatchTitle),
+            &import_export,
+        ];
+        for width in [1280.0, 1400.0, 1024.0, 880.0] {
+            let ctx = egui::Context::default();
+            let p = egui_glass::Palette::dark();
+            egui_glass::Palette::install(&ctx, p, p, 1.0);
+            let mut page = PatchPage { first_frame: false, ..Default::default() };
+            page.list_message.info("No mods found (0.01 s)");
+            let mut settings = gui_shared::settings::pages::patch::PatchSettings::default();
+            settings.behavior.mode = DataMode::Vfs;
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 800.0));
+            let mut seen = Vec::new();
+            for _ in 0..4 {
+                seen.clear();
+                let input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+                let mut output = ctx.run_ui(input, |ui| {
+                    page.ui(
+                        ui,
+                        PatchPageCtx {
+                            panel_frame: egui::Frame::NONE.inner_margin(egui::Margin::symmetric(4, 2)),
+                            settings: &mut settings,
+                            i18n: &i18n,
+                            runtime: &runtime,
+                            log: &mut Default::default(),
+                            notify: &mut Default::default(),
+                            show_log_window: &Default::default(),
+                        },
+                    );
+                });
+                output.textures_delta.clear();
+                for clipped in output.shapes {
+                    if let egui::Shape::Text(t) = clipped.shape
+                        && !t.galley.elided
+                        && clipped.clip_rect.expand(1.0).contains_rect(t.visual_bounding_rect())
+                    {
+                        seen.push(t.galley.text().to_owned());
+                    }
+                }
+            }
+            for label in labels {
+                assert!(seen.iter().any(|text| text == label), "{width}: {label} missing or clipped: {seen:?}");
+            }
+            if cfg!(target_os = "windows") {
+                assert!(seen.iter().any(|text| text == i18n.t(K::AutoDetectButton)), "{width}: Auto Detect");
+            }
+        }
+    }
+}

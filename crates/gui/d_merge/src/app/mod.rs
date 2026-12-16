@@ -51,7 +51,7 @@ pub(crate) struct App {
     /// Whether the theme editor window is open.
     pub show_theme_editor: bool,
 
-    pub bg_img_handle: Option<egui::TextureHandle>,
+    background: Option<background_image::Background>,
 
     // ── Notification bar ──────────────────────────────────────────────────────
     ///  shown in the notification bar at the bottom.
@@ -126,7 +126,7 @@ impl App {
             theme_manager,
             show_theme_editor: false,
 
-            bg_img_handle: None,
+            background: None,
 
             notify,
 

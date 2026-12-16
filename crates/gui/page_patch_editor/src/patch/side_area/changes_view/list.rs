@@ -15,7 +15,7 @@
 
 use egui_widgets::{
     HoverMarkdown as _,
-    shadcn::{Button, Icon, MenuItem},
+    glass::{Button, Icon, MenuItem},
 };
 use gui_shared::i18n::{I18nKey, I18nMap};
 
@@ -133,22 +133,23 @@ fn object_revision_row(
     let response = egui_widgets::fitted_button(ui, false, &text);
     let mut picked = response.clicked().then(|| ChangeAction::Compare(active, id.to_owned(), parent, Some(number)));
 
-    response.context_menu(|ui| {
+    response.context_menu(egui_widgets::glass::frost::menu_contents(|ui| {
         let items = [
             (I18nKey::ChangesComparePrevious, ChangeAction::Compare(active, id.to_owned(), parent, Some(number))),
             (I18nKey::ChangesCompareWorking, ChangeAction::Compare(active, id.to_owned(), number, None)),
         ];
         for (label, action) in items {
-            if ui.add(MenuItem::new(i18n.t(label)).icon(Icon::Diff)).clicked() {
+            if ui.add(MenuItem::new(i18n.t(label)).glyph(Icon::Diff).close_on_click(true)).clicked() {
                 picked = Some(action);
             }
         }
         ui.separator();
-        let restore = MenuItem::new(i18n.t(I18nKey::ChangesRestoreObject)).icon(Icon::Undo2).destructive();
+        let restore =
+            MenuItem::new(i18n.t(I18nKey::ChangesRestoreObject)).glyph(Icon::Undo2).close_on_click(true).danger();
         if ui.add(restore).clicked() {
             picked = Some(ChangeAction::RestoreObject(active, id.to_owned(), number));
         }
-    });
+    }));
     picked
 }
 
@@ -208,13 +209,13 @@ fn revision_section(
     }
 
     // As GitLens' "Restore": the whole work as it was then.
-    header.context_menu(|ui| {
-        let restore = Button::new(i18n.t(I18nKey::ChangesRestoreRevision)).destructive();
+    header.context_menu(egui_widgets::glass::frost::menu_contents(|ui| {
+        let restore = Button::new(i18n.t(I18nKey::ChangesRestoreRevision)).danger();
         if ui.add(restore).on_hover_markdown(i18n.t(I18nKey::ChangesRestoreRevisionHover)).clicked() {
             picked = Some(ChangeAction::RestoreRevision(number));
             ui.close();
         }
-    });
+    }));
     (picked, header.clicked())
 }
 
@@ -268,12 +269,12 @@ fn change_row(
         };
 
         if let Some(at) = behavior {
-            response.context_menu(|ui| {
+            response.context_menu(egui_widgets::glass::frost::menu_contents(|ui| {
                 if let Some(action) = change_menu(ui, i18n, workspace, (at, &change.id), revision) {
                     picked = Some(action);
                     ui.close();
                 }
-            });
+            }));
         }
     });
     picked
@@ -298,7 +299,7 @@ fn change_menu(
         None => vec![(I18nKey::ChangesCompareWorking, workspace.history.head_number(), None)],
     };
     for (label, from, to) in compares {
-        if ui.add(MenuItem::new(i18n.t(label)).icon(Icon::Diff)).clicked() {
+        if ui.add(MenuItem::new(i18n.t(label)).glyph(Icon::Diff).close_on_click(true)).clicked() {
             picked = Some(ChangeAction::Compare(at, id.to_owned(), from, to));
         }
     }
@@ -310,7 +311,7 @@ fn change_menu(
         None => (I18nKey::ChangesDiscard, ChangeAction::Discard(at, id.to_owned())),
         Some(number) => (I18nKey::ChangesRestoreObject, ChangeAction::RestoreObject(at, id.to_owned(), number)),
     };
-    if ui.add(MenuItem::new(i18n.t(label)).icon(Icon::Undo2).destructive()).clicked() {
+    if ui.add(MenuItem::new(i18n.t(label)).glyph(Icon::Undo2).close_on_click(true).danger()).clicked() {
         picked = Some(action);
     }
     picked

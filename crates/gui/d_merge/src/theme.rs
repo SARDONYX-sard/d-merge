@@ -1,19 +1,7 @@
-use gui_shared::settings::ui::theme::{Rgba, Theme, ThemePreset};
+use egui_glass::Palette;
+use gui_shared::settings::ui::theme::{Rgba, Theme};
 
-use crate::ui::shadcn::theme::ShadcnTheme;
-
-// NOTE: I made a few changes to the code for fine-tuning the theme because it was hard to read when viewed in the GUI.
-fn new_shadcn_dark() -> ShadcnTheme {
-    let mut theme = ShadcnTheme::dark();
-    theme.foreground = egui::Color32::from_rgb(200, 200, 200);
-    theme
-}
-
-fn new_shadcn_light() -> ShadcnTheme {
-    let mut theme = ShadcnTheme::light();
-    theme.muted = egui::Color32::from_rgb(190, 190, 190).gamma_multiply(0.8); // button hover
-    theme
-}
+use crate::ui::theme::ThemePreset;
 
 /// A theme setup routine that runs only once before the GUI app is launched
 pub(crate) fn setup_theme(
@@ -30,50 +18,19 @@ pub(crate) fn setup_theme(
 }
 
 pub(crate) fn set_theme(ctx: &egui::Context, theme: Theme, theme_preset: Option<&ThemePreset>) {
-    let (visuals, shadcn_theme) = match theme {
-        Theme::System => match dark_light::detect() {
-            Ok(dark_light::Mode::Light) => (egui::Visuals::light(), new_shadcn_light()),
-            _ => (egui::Visuals::dark(), new_shadcn_dark()),
-        },
-        Theme::Dark => (egui::Visuals::dark(), new_shadcn_dark()),
-        Theme::Light => (egui::Visuals::light(), new_shadcn_light()),
+    let palette = match theme {
+        Theme::System => return Palette::install(ctx, Palette::light(), Palette::dark(), 1.0),
+        Theme::Dark => Palette::dark(),
+        Theme::Light => Palette::light(),
         Theme::Custom => {
-            if let Some(theme_preset) = theme_preset {
-                crate::ui::theme::apply(theme_preset, ctx);
+            if let Some(preset) = theme_preset {
+                crate::ui::theme::apply(preset, ctx);
+                return;
             }
-            return;
+            Palette::dark()
         }
     };
-
-    ctx.set_global_style(egui::Style { visuals, ..Default::default() });
-    shadcn_theme.set(ctx);
-}
-
-/// Applies theme-dependent styling to a top/bottom panel.
-///
-/// The panel background is determined by `bg_color`.
-pub(crate) fn themed_top_bottom_panel(panel: egui::Panel, theme: Theme, bg_color: Option<&Rgba>) -> egui::Panel {
-    panel.frame(frame_from_theme(theme, bg_color))
-}
-
-/// Panel background for the current theme.
-pub(crate) fn frame_from_theme(theme: Theme, bg_color: Option<&Rgba>) -> egui::Frame {
-    let effective_theme = match theme {
-        Theme::System => match dark_light::detect() {
-            Ok(dark_light::Mode::Light) => Theme::Light,
-            _ => Theme::Dark,
-        },
-        other => other,
-    };
-
-    let fill = match effective_theme {
-        Theme::Light => egui::Color32::WHITE,
-        Theme::Dark => egui::Color32::from_rgba_unmultiplied(30, 30, 30, 255),
-        Theme::Custom => bg_color.map(|c| c.to_egui_color32()).unwrap_or_default(),
-        Theme::System => unreachable!(),
-    };
-
-    egui::Frame::NONE.fill(fill)
+    Palette::install(ctx, palette, palette, 1.0);
 }
 
 /// Conversion between configuration colors and egui colors.
@@ -87,10 +44,11 @@ pub(crate) trait EguiColorExt {
 
 impl EguiColorExt for Rgba {
     fn to_egui_color32(self) -> egui::Color32 {
-        egui::Color32::from_rgba_premultiplied(self.r, self.g, self.b, self.a)
+        egui::Color32::from_rgba_unmultiplied(self.r, self.g, self.b, self.a)
     }
 
     fn from_egui_color32(color: egui::Color32) -> Self {
-        Self::new(color.r(), color.g(), color.b(), color.a())
+        let [r, g, b, a] = color.to_srgba_unmultiplied();
+        Self::new(r, g, b, a)
     }
 }

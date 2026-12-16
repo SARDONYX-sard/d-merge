@@ -9,7 +9,7 @@
 //! ```
 
 use egui_code_editor::{EditorFeatures, Keymap, ProblemsKey};
-use egui_widgets::shadcn::Checkbox;
+use egui_widgets::glass::Checkbox;
 use gui_shared::{
     i18n::{I18nKey, I18nMap},
     settings::ui::editor::{EditorMode, LspOptions},

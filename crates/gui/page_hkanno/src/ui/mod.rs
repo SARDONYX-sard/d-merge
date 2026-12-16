@@ -8,7 +8,7 @@ mod toolbar;
 use egui_code_editor::{
     CodeEditor, CodeEditorOutput, EditorCommand, EditorFeatures, Keymap, ProblemGroup, ProblemsPanel, text_pos::LinePos,
 };
-use egui_widgets::shadcn::Button;
+use egui_widgets::glass::Button;
 use gui_shared::{
     i18n::{I18nKey, I18nMap},
     settings::ui::editor::EditorMode,
@@ -323,16 +323,16 @@ fn tab_menu(ui: &mut egui::Ui, tab: &HkannoTab, i18n: &I18nMap) {
     let input = tab.settings.input_path.as_str();
     let output = tab.settings.output_path.as_str();
 
-    if ui.button(i18n.t(I18nKey::HkannoTabOpenInputDir)).clicked() {
+    if ui.add(egui_widgets::glass::MenuItem::new(i18n.t(I18nKey::HkannoTabOpenInputDir))).clicked() {
         open_dir(input);
     }
-    if ui.button(i18n.t(I18nKey::HkannoTabOpenOutputDir)).clicked() {
+    if ui.add(egui_widgets::glass::MenuItem::new(i18n.t(I18nKey::HkannoTabOpenOutputDir))).clicked() {
         open_dir(output);
     }
-    if ui.button(i18n.t(I18nKey::HkannoTabCopyInputPath)).clicked() {
+    if ui.add(egui_widgets::glass::MenuItem::new(i18n.t(I18nKey::HkannoTabCopyInputPath))).clicked() {
         ui.ctx().copy_text(input.to_string());
     }
-    if ui.button(i18n.t(I18nKey::HkannoTabCopyOutputPath)).clicked() {
+    if ui.add(egui_widgets::glass::MenuItem::new(i18n.t(I18nKey::HkannoTabCopyOutputPath))).clicked() {
         ui.ctx().copy_text(output.to_string());
     }
 }

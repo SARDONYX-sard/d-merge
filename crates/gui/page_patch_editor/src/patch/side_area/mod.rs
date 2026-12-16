@@ -29,7 +29,7 @@ mod search;
 mod tree;
 mod vars_panel;
 
-use egui_widgets::shadcn::{Icon, Label};
+use egui_widgets::glass::{Icon, Label};
 use gui_shared::{
     i18n::{I18nKey, I18nMap},
     settings::pages::patch_editor::PatchEditorSettings,
@@ -258,7 +258,7 @@ impl SideArea {
 
         // Kept to the side bar's width: a row too wide does not widen it (see `egui_widgets::contained`).
         let mut hide = false;
-        egui::Panel::left((id, "side_bar")).resizable(true).default_size(320.0).show(ui, |ui| {
+        egui::Panel::left((id, "side_bar")).resizable(true).default_size(288.0).show(ui, |ui| {
             egui_widgets::contained(ui, |ui| {
                 hide = self.title_row(ui, i18n);
                 let has_behaviors = !work.workspace.behaviors.is_empty();
@@ -291,8 +291,7 @@ impl SideArea {
                 egui_widgets::side_bar_title(ui, i18n.t(title));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let button =
-                    egui_widgets::shadcn::Button::new("").icon(egui_widgets::shadcn::Icon::ChevronLeft).small();
+                let button = egui_widgets::glass::Button::new("").glyph(egui_widgets::glass::Icon::ChevronLeft).small();
                 ui.add(button).on_hover_text(i18n.t(I18nKey::SideBarHideHover)).clicked()
             })
             .inner
@@ -427,14 +426,14 @@ fn behavior_select(
     let current = behaviors.get(active).map_or("", |behavior| behavior.name.as_str());
     let mut picked = None;
 
-    egui_widgets::shadcn::field_row(ui, |ui| {
+    egui_widgets::glass::field_row(ui, |ui| {
         ui.add(Label::new(i18n.t(I18nKey::TemplateLabel)));
 
-        let combo = egui_widgets::shadcn::ComboBox::from_id_salt("side_vars_behavior").selected_text(current);
+        let combo = egui_widgets::glass::ComboBox::from_id_salt("side_vars_behavior").selected_text(current);
         combo.show_ui(ui, |ui| {
             let shown = behaviors.iter().enumerate().filter(|(_, behavior)| !behavior.is_anim_data());
             for (at, behavior) in shown {
-                if ui.add(egui_widgets::shadcn::Button::selectable(at == active, &behavior.name)).clicked() {
+                if ui.add(egui_widgets::glass::Button::selectable(at == active, &behavior.name)).clicked() {
                     picked = Some(at);
                 }
             }

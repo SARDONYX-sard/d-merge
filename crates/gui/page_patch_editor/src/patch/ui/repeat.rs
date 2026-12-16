@@ -61,12 +61,11 @@ impl RepeatForm {
         let rows = values(&self.values).rows.len();
 
         let title = format!("{} {}", i18n.t(I18nKey::RepeatTitle), self.from);
-        let window = egui_widgets::window_near_pointer(ctx, title).open(&mut open);
-        window.default_size([640.0, 520.0]).resizable(true).show(ctx, |ui| {
+        egui_widgets::glass::GlassWindow::new("repeat", title).size(640.0, 520.0).show(ctx, &mut open, |ui| {
             self.fields(ui, i18n);
             ui.horizontal(|ui| {
                 ui.weak(format!("{rows} {}", i18n.t(I18nKey::RepeatObjects)));
-                let button = egui_widgets::shadcn::Button::new(i18n.t(I18nKey::CreateButton)).primary();
+                let button = egui_widgets::glass::Button::new(i18n.t(I18nKey::CreateButton)).primary();
                 create = ui
                     .add_enabled(rows > 0 && code_ok, button)
                     .on_disabled_hover_text(i18n.t(I18nKey::ModCodeInvalid))

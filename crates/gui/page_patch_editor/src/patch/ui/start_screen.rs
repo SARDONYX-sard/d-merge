@@ -11,8 +11,8 @@
 
 use egui_widgets::{
     HoverMarkdown as _, PathRow,
+    glass::{Button, ComboBox, Icon, TextEdit},
     notify::Notification,
-    shadcn::{Button, ComboBox, Icon, TextEdit},
 };
 use gui_shared::i18n::{I18nKey, I18nMap};
 
@@ -59,13 +59,20 @@ pub(in crate::patch) fn start_screen(
 fn start_buttons(ui: &mut egui::Ui, i18n: &I18nMap, work: &Work, new_work: &mut Option<NewWork>) -> Option<BarAsk> {
     let mut asked = None;
     ui.horizontal(|ui| {
-        let new = Button::new(i18n.t(I18nKey::WorkNew)).icon(Icon::Plus).primary();
+        let new = Button::new(i18n.t(I18nKey::WorkNew)).glyph(Icon::Plus).primary();
         if ui.add(new).on_hover_text(i18n.t(I18nKey::WorkNewHover)).clicked() {
             new_work.get_or_insert_default();
         }
-        let open = Button::new(i18n.t(I18nKey::ModOpen)).icon(Icon::FolderSearch);
+        let open = Button::new(i18n.t(I18nKey::ModOpen)).glyph(Icon::FolderSearch);
         if ui.add(open).on_hover_markdown(i18n.t(I18nKey::ModOpenHover)).clicked() {
             asked = Some(BarAsk::OpenMod);
+        }
+        if ui
+            .add(Button::new(i18n.t(I18nKey::UserPatchTitle)))
+            .on_hover_markdown(i18n.t(I18nKey::UserPatchHover))
+            .clicked()
+        {
+            asked = Some(BarAsk::OpenUserPatch);
         }
         if super::top_bar::cache_button(ui, i18n, &work.place.cache_dir()) {
             asked = Some(BarAsk::OpenCache);

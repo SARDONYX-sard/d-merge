@@ -11,7 +11,7 @@
 
 use egui_widgets::{
     HoverMarkdown as _,
-    shadcn::{AlertDialog, AlertDialogChoice, Button, Icon},
+    glass::{AlertDialog, AlertDialogChoice, Button, Icon},
 };
 use gui_shared::i18n::{I18nKey, I18nMap};
 
@@ -49,7 +49,7 @@ pub(in crate::patch) fn user_patch_bar(
 /// `[Delete all]`, which asks first: nothing of it can be undone. `confirm`: the question is open.
 /// Returns whether it was confirmed.
 fn clear_button(ui: &mut egui::Ui, i18n: &I18nMap, confirm: &mut bool) -> bool {
-    let button = Button::new(i18n.t(I18nKey::UserPatchClear)).icon(Icon::Trash).destructive();
+    let button = Button::new(i18n.t(I18nKey::UserPatchClear)).glyph(Icon::Trash).danger();
     if ui.add(button).on_hover_markdown(i18n.t(I18nKey::UserPatchClearHover)).clicked() {
         *confirm = true;
     }

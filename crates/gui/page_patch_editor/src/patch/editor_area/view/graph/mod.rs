@@ -13,7 +13,7 @@ mod details_input;
 mod graph_colors;
 
 use egui_graph_view::{Card, Edge, GraphEdit, GraphSource, Row, Slot};
-use egui_widgets::shadcn::Icon;
+use egui_widgets::glass::Icon;
 use gui_shared::i18n::{I18nKey, I18nMap};
 use nemesis_diff::fields::{self, FieldValue, ObjectField, Token};
 
@@ -273,7 +273,7 @@ fn graph_labels(i18n: &I18nMap) -> egui_graph_view::GraphLabels<'_> {
 
 /// A small button of `icon` alone.
 fn icon_button(ui: &mut egui::Ui, icon: Icon) -> egui::Response {
-    ui.add(egui_widgets::shadcn::Button::new("").icon(icon).small())
+    ui.add(egui_widgets::glass::Button::new("").glyph(icon).small())
 }
 
 /// What the details panel shows: the open object.

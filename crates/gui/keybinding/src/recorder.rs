@@ -115,13 +115,11 @@ impl KeyRecorder {
     ) -> Option<&'static str> {
         let command = self.command?;
         let mut to_json = false;
-        egui::Window::new(command.description)
-            .id(egui::Id::NULL.with("keybinding_recorder"))
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-            .collapsible(false)
-            .resizable(false)
-            .order(egui::Order::Foreground)
-            .show(ctx, |ui| {
+        let mut open = true;
+        egui_widgets::glass::GlassWindow::new("keybinding_recorder", command.description)
+            .size(440.0, 0.0)
+            .close_on_escape(false)
+            .show(ctx, &mut open, |ui| {
                 ui.vertical_centered(|ui| {
                     let keys = if self.keys.is_empty() { "…".to_owned() } else { keys_text(&self.keys) };
                     ui.heading(egui::RichText::new(keys).monospace());
@@ -140,6 +138,9 @@ impl KeyRecorder {
                 }
             });
         ctx.request_repaint_after(std::time::Duration::from_millis(250));
+        if !open {
+            self.command = None;
+        }
         if !to_json {
             return None;
         }

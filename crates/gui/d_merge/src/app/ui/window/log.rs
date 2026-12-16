@@ -6,7 +6,7 @@ use gui_shared::i18n::I18nKey;
 
 use crate::{
     app::{App, background_image::paint_background, update_window_geometry},
-    ui::shadcn::Button,
+    ui::glass::Button,
 };
 
 impl App {
@@ -35,16 +35,19 @@ impl App {
         };
 
         // cloned self fields(to avoid ownership err & DeadLock)
-        let bg_handle = self.bg_img_handle.clone();
+        let bg_handle = self.background_pictures();
         let log_viewer_id = egui::ViewportId::from_hash_of("log_viewer");
         let copy_button_name = self.i18n.t(I18nKey::EditorCopy).to_string();
         let clear_button_name = self.i18n.t(I18nKey::ClearButton).to_string();
-        let frame = self.panel_frame();
+        let frame = Self::panel_frame();
 
         ctx.show_viewport_deferred(
             log_viewer_id,
             egui::ViewportBuilder {
                 title: Some("Log viewer".to_string()),
+                // Keep Windows from showing a white client area before the first frame.
+                #[cfg(windows)]
+                visible: Some(false),
                 transparent: Some(true), // OK since egui 0.37
                 position,
                 maximized,
@@ -59,7 +62,7 @@ impl App {
                 );
 
                 let ctx = &ui.ctx().clone();
-                paint_background(&bg_handle, ctx);
+                paint_background(bg_handle.as_ref(), ctx);
                 egui::CentralPanel::default().frame(frame).show(ui, |ui| {
                     update_window_geometry(ctx, log_viewer_id, &mut log_window_info.write());
 
@@ -81,6 +84,12 @@ impl App {
                         }
                     });
                 });
+
+                // eframe applies viewport commands after presenting the frame.
+                #[cfg(windows)]
+                if ctx.cumulative_frame_nr() == 0 {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+                }
 
                 if ctx.input(|i| i.viewport().close_requested()) {
                     show_log_window.store(false, Ordering::Relaxed);

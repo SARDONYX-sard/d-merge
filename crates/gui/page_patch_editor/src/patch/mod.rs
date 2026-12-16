@@ -102,9 +102,11 @@ pub(crate) struct PatchTool {
     user_patch: UserPatchView,
 }
 
-/// The user patch's window. See [`user_patch`].
+/// One user patch workspace shared by the editor page and the conflict window.
 #[derive(Debug, Default)]
 struct UserPatchView {
+    /// The same workspace can occupy the editor page or the conflict dialog.
+    in_editor: bool,
     open: bool,
     /// Comes above what it was opened from, on the next frame.
     to_top: bool,
@@ -194,6 +196,43 @@ impl PatchTool {
         // The first frame reopens the last work (its cache is found from these two).
         if !self.work.restored {
             self.restore_settings(settings, notify, i18n);
+        }
+        if self.user_patch.in_editor && paths.patch_output_dir.trim().is_empty() {
+            self.close_user_patch(notify, i18n);
+            self.user_patch.in_editor = false;
+        }
+        if self.user_patch.in_editor && !self.user_patch.open {
+            use ui::top_bar::BarAsk;
+            let ask = ui
+                .horizontal(|ui| {
+                    let ask = ui::top_bar::file_menu(ui, i18n, &self.work.recent);
+                    ui.strong(i18n.t(I18nKey::UserPatchTitle));
+                    if ui
+                        .add(egui_widgets::glass::Button::new("").glyph(egui_widgets::glass::Icon::X).small())
+                        .on_hover_text(i18n.t(I18nKey::WorkClose))
+                        .clicked()
+                    {
+                        return Some(BarAsk::CloseWork);
+                    }
+                    ask
+                })
+                .inner;
+            if let Some(ask) = ask
+                && !matches!(ask, BarAsk::OpenUserPatch)
+            {
+                self.close_user_patch(notify, i18n);
+                self.user_patch.in_editor = false;
+                if !matches!(ask, BarAsk::CloseWork) {
+                    self.apply_bar(ask, notify, i18n);
+                    self.write_settings(settings);
+                }
+                return;
+            }
+            let tool = self.user_patch_tool_now(paths, notify, i18n);
+            tool.user_patch_ui(ui, i18n, notify, (settings, editor), keys);
+            let written = tool.take_mod_written();
+            self.work.user_patch_written |= written;
+            return;
         }
         self.read_view_settings(settings);
         self.side.read_filter(settings);
@@ -380,6 +419,14 @@ impl PatchTool {
         let shown = self.editor.shown(&self.sel);
         match ui::top_bar::apply(ask, (&mut self.work, &mut self.panels), shown, notify, i18n) {
             Some(BarDone::Reshow(reshow)) => self.reshow(reshow),
+            Some(BarDone::OpenUserPatch) => {
+                if self.work.place.patch_output.trim().is_empty() {
+                    notify.warn(i18n.t(I18nKey::WorkNeedPatchOutput));
+                    return;
+                }
+                self.work.save_now(self.editor.shown(&self.sel), notify, i18n);
+                self.user_patch.in_editor = true;
+            }
             Some(BarDone::Reload) => self.editor.reload(),
             None => {}
         }
@@ -504,6 +551,9 @@ impl PatchTool {
         }
         let root = PathBuf::from(paths.template_dir);
         let tool = self.user_patch_tool(paths, notify, i18n);
+        if let Some(error) = &tool.work.user_patch_error {
+            return Err(error.clone());
+        }
         let invalid = tool.work.resolve_now(request, &root, i18n)?;
         tool.editor.reload();
 
@@ -570,6 +620,9 @@ impl PatchTool {
         let Some(tool) = &mut self.user_patch.tool else { return };
         tool.leave_user_patch(notify, i18n);
         self.work.user_patch_written |= std::mem::take(&mut tool.work.mod_written);
+        if tool.work.user_patch_error.is_some() {
+            self.user_patch.tool = None; // retry from disk on the next open
+        }
     }
 
     /// Draws the user patch's window if it is open. It belongs to no page: it stays when another is
@@ -606,7 +659,7 @@ impl PatchTool {
                 ui.visuals_mut().panel_fill = egui::Color32::TRANSPARENT;
                 match &mut tool {
                     Some(tool) => {
-                        let read = tool.work.job().is_none();
+                        let read = tool.work.job().is_none() && tool.work.user_patch_error.is_none();
                         if let Some(requests) = bulk.bar_ui(ui, i18n).filter(|_| read) {
                             let resolved = tool.resolve_bulk(&requests, notify, i18n);
                             bulk.mark_resolved(resolved.iter().map(|&at| &requests[at]));
@@ -644,9 +697,14 @@ impl PatchTool {
         self.poll_job(ui.ctx(), notify, i18n);
         let shown = self.editor.shown(&self.sel);
         self.work.sync_workspace(shown, notify, i18n);
+        if let Some(error) = &self.work.user_patch_error {
+            ui.colored_label(ui.visuals().error_fg_color, error);
+            return;
+        }
         if self.work.job().is_none() {
             self.take_resolution(notify, i18n); // `Edit...`: into the work once it is read
         }
+        self.problems.diagnose(&self.work);
         self.take_key_commands(ui.ctx(), Some(keys), i18n, notify);
         self.draw(ui, i18n, notify);
         self.editor.write_options(editor);
@@ -788,6 +846,43 @@ mod work_tests {
     use std::path::Path;
 
     use super::*;
+
+    #[test]
+    fn file_menu_loads_user_patch_from_disk_in_the_editor() {
+        let dir = std::env::temp_dir().join(format!("d_merge_user_patch_file_{}", std::process::id()));
+        let root = gui_shared::patch::user_patch_output(&dir.display().to_string());
+        let source = root.join("Nemesis_EngineExt/mod/upatch");
+        std::fs::create_dir_all(&source).unwrap();
+        std::fs::write(source.join("info.ini"), "name=From disk\n").unwrap();
+        let mut main = tool_in(&dir);
+        let mut notify = Notification::default();
+        let i18n = I18nMap::new();
+        main.apply_bar(ui::top_bar::BarAsk::OpenUserPatch, &mut notify, &i18n);
+        assert!(main.user_patch.in_editor);
+        assert!(!main.user_patch.open);
+        let output = dir.display().to_string();
+        let paths = PatchPaths { patch_output_dir: &output, template_dir: "" };
+        let mut settings = PatchEditorSettings::default();
+        egui::__run_test_ui(|ui| {
+            main.ui(
+                ui,
+                &i18n,
+                &mut notify,
+                paths,
+                (&mut settings, &mut LspOptions::default()),
+                &mut keybinding::Keybindings::default(),
+            );
+        });
+        let tool = main.user_patch.tool.as_mut().unwrap();
+        tool.wait_job(&mut notify, &i18n);
+        assert_eq!(Path::new(&tool.work.place.mod_dir), root);
+        assert_eq!(tool.work.workspace.info.name, "From disk");
+        assert_eq!(tool.work.place.loaded_for.as_deref(), Some(gui_shared::patch::USER_PATCH_CODE));
+        assert_eq!(Path::new(&tool.work.place.output), root);
+        assert_eq!(tool.work.workspace.export_format, workspace::ExportFormat::NemesisExt);
+        assert!(!main.user_patch.open);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     fn tool_in(dir: &Path) -> PatchTool {
         let mut tool = PatchTool::default();
@@ -1003,6 +1098,23 @@ mod user_patch_tests {
 
     fn paths(output: &str) -> PatchPaths<'_> {
         PatchPaths { patch_output_dir: output, template_dir: "" }
+    }
+
+    #[test]
+    fn failed_user_patch_load_can_retry_without_writing() {
+        let dir = std::env::temp_dir().join(format!("d_merge_patch_retry_{}", std::process::id()));
+        let output = dir.display().to_string();
+        let mut main = PatchTool::default();
+        let mut notify = Notification::default();
+        let i18n = I18nMap::new();
+        let mut tool = PatchTool::for_user_patch(paths(&output));
+        tool.work.user_patch_error = Some("unreadable".to_owned());
+        tool.work.mark_dirty();
+        main.user_patch.tool = Some(Box::new(tool));
+        main.close_user_patch(&mut notify, &i18n);
+        assert!(main.user_patch.tool.is_none());
+        assert!(!dir.exists());
+        assert!(!main.take_user_patch_written());
     }
 
     #[test]

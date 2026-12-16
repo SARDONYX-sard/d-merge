@@ -12,7 +12,7 @@ readme                 = "../../../README.md"
 repository.workspace   = true
 rust-version.workspace = true
 
-# NOTE: `egui`, the workspace's hash maps and its widgets (the controls are shadcn's). What a node is,
+# NOTE: `egui`, the workspace's hash maps and its widgets (Glass controls). What a node is,
 #       what its edges mean and what a click does are the host's.
 [dependencies]
 egui         = { workspace = true }

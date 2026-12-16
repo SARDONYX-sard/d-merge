@@ -9,7 +9,7 @@
 //! ```
 //! A click picks a class; `Esc` or `✖` closes it.
 
-use egui_widgets::shadcn::TextEdit;
+use egui_widgets::glass::TextEdit;
 use gui_shared::i18n::{I18nKey, I18nMap};
 use stdx::text::contains_ignore_case;
 
@@ -78,7 +78,7 @@ impl ClassPicker {
             for class in &classes[range] {
                 let text = egui::RichText::new(*class).monospace();
                 let text = if used(class) { text } else { text.weak() };
-                if ui.add(egui::Button::selectable(false, text)).clicked() {
+                if ui.add(egui_widgets::glass::Button::selectable(false, text)).clicked() {
                     picked = Some((*class).to_owned());
                 }
             }

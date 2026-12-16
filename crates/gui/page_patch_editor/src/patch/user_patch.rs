@@ -1,7 +1,7 @@
 //! The user patch: what the conflict tool decided. A mod of its own (`upatch`) that loads last.
 //!
-//! It has its own editor in its own window, which can be opened on any page, whatever the main editor
-//! has open: the patch tool again, kept by the main one. What it is written to is decided by the
+//! File > User Patch opens this directory in the Patch Editor. The conflict window on other pages
+//! shares the same workspace, so the two views cannot overwrite each other. What it is written to is decided by the
 //! patch page's output directory, as its conflicts are: `<output>/.d_merge/user_patch`.
 //!
 //! `Use this` in the conflict window decides at once: the value goes in, and the mod is written, so
@@ -115,6 +115,7 @@ pub(super) fn work_of(paths: PatchPaths<'_>) -> Work {
         patch_output: output.to_owned(),
         cache_root: workspace::cache_root_of(output),
         output: user_patch_output(output).display().to_string(),
+        mod_dir: user_patch_output(output).display().to_string(),
         mod_code: USER_PATCH_CODE.to_owned(),
         template_dir: paths.template_dir.to_owned(),
         ..Default::default()

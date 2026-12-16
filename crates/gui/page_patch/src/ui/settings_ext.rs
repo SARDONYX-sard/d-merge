@@ -1,20 +1,20 @@
 //! Selectively import or export patch settings in DMerge or Pandora format.
 //!
 //! ```text
-//! (o) DMerge  ( ) Pandora
 //! [Import] [Export]
+//! [DMerge] [Pandora]
 //! Import: [Path........] [Select] [Reload]
 //! [Select all] [Select none]
 //! [ ] behavior.mode: "vfs"
 //!  x  behavior.generate_fnis_esp (invalid or missing)
-//! [Import] / [Export] (only when a valid field is selected)
+//! [Import] / [Export] (fixed below the list, enabled by a valid selection)
 //! ```
 //! Export shows current values before opening the destination dialog.
 
 use egui::Widget as _;
 use egui_widgets::{
     HoverMarkdown as _, PathActions, PathRow,
-    shadcn::{Button, Checkbox, ComboBox, Icon, Label, RadioButton},
+    glass::{Button, Checkbox, ComboBox, Icon, Label},
 };
 use fast_hash::HashSet;
 use gui_shared::{
@@ -25,7 +25,31 @@ use gui_shared::{
 use super::{PatchView, options::PATH_ACTIONS};
 
 const WINDOW_WIDTH: f32 = 620.0;
+const WINDOW_HEIGHT: f32 = 520.0;
 const TITLE: &str = "Import / Export";
+
+fn transfer_window(ctx: &egui::Context) -> egui_glass::GlassWindow {
+    egui_glass::GlassWindow::new("settings_transfer", TITLE)
+        .size(WINDOW_WIDTH, WINDOW_HEIGHT.min(ctx.content_rect().height() * 0.9))
+}
+
+fn transfer_body(
+    ui: &mut egui::Ui,
+    label: &str,
+    mode: (bool, bool),
+    contents: impl FnOnce(&mut egui::Ui) -> bool,
+) -> egui::Response {
+    let button = Button::new(label).primary();
+    let height = (ui.available_height() - button.desired_size(ui).y - ui.spacing().item_spacing.y).max(0.0);
+    let enabled = egui::ScrollArea::vertical()
+        .id_salt(("transfer_fields", mode))
+        .max_height(height)
+        .min_scrolled_height(0.0)
+        .auto_shrink(false)
+        .show(ui, contents)
+        .inner;
+    ui.add_enabled(enabled, button)
+}
 
 #[derive(Clone)]
 struct SettingsExtraState {
@@ -54,57 +78,71 @@ impl PatchView<'_> {
     pub(super) fn settings_extra_button(&mut self, ui: &mut egui::Ui) {
         let import_label = self.ctx.i18n.t(K::PandoraImportLabel);
         let export_label = self.ctx.i18n.t(K::PandoraExportLabel);
-        let button = Button::new(format!("{import_label}/{export_label}")).icon(Icon::FolderSearch).full_width();
-        if ui.add_sized([120.0, 40.0], button).clicked() {
-            self.page.settings_extra_open ^= true;
+        let button = Button::new(format!("{import_label}/{export_label}"))
+            .glyph(Icon::FolderSearch)
+            .min_size(egui::vec2(120.0, 40.0));
+        if ui.available_size_before_wrap().x < button.desired_size(ui).x {
+            ui.end_row();
         }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui.add(button).clicked() {
+                self.page.settings_extra_open ^= true;
+            }
+        });
     }
 
     pub(super) fn ui_settings_extra_window(&mut self, ctx: &egui::Context) {
         if !self.page.settings_extra_open {
             return;
         }
-        let mut open = !ctx.input(|i| i.key_pressed(egui::Key::Escape));
-        egui_widgets::window_near_pointer(ctx, TITLE)
-            .open(&mut open)
-            .collapsible(false)
-            .default_width(WINDOW_WIDTH)
-            .resizable([true, false])
-            .show(ctx, |ui| self.settings_extra_form(ui));
+        let mut open = true;
+        transfer_window(ctx).show(ctx, &mut open, |ui| self.settings_extra_form(ui));
         self.page.settings_extra_open = open;
     }
 
     fn settings_extra_form(&mut self, ui: &mut egui::Ui) {
         let id = ui.unique_id().with("settings_transfer");
         let mut state = ui.ctx().data_mut(|d| d.get_temp::<SettingsExtraState>(id).unwrap_or_default());
+        egui_glass::widgets::tabs(
+            ui,
+            "transfer_direction",
+            &mut state.import,
+            &[(true, self.ctx.i18n.t(K::PandoraImportLabel)), (false, self.ctx.i18n.t(K::PandoraExportLabel))],
+        );
         ui.horizontal(|ui| {
-            if RadioButton::new(state.native, "DMerge").ui(ui).clicked() {
-                state.native = true;
+            ui.radio_value(&mut state.native, true, "DMerge");
+            ui.radio_value(&mut state.native, false, "Pandora");
+        });
+        ui.separator();
+        let label = self.ctx.i18n.t(if state.import { K::PandoraImportLabel } else { K::PandoraExportLabel });
+        let action = transfer_body(ui, label, (state.import, state.native), |ui| {
+            if !state.native {
+                self.pandora_version(ui);
             }
-            if RadioButton::new(!state.native, "Pandora").ui(ui).clicked() {
-                state.native = false;
+            if state.import {
+                self.import_form(ui, &mut state)
+            } else {
+                let rows = current_rows(self.ctx.settings, state.native);
+                let selected =
+                    if state.native { &mut state.native_selected[..] } else { &mut state.pandora_selected[..] };
+                checklist(ui, self.ctx.i18n, &rows, selected)
             }
         });
-        ui.horizontal(|ui| {
-            if Button::selectable(state.import, self.ctx.i18n.t(K::PandoraImportLabel)).ui(ui).clicked() {
-                state.import = true;
+        if action.clicked() {
+            if state.import {
+                if let Some(preview) = &state.preview {
+                    let selected = if state.native { &state.native_selected[..] } else { &state.pandora_selected[..] };
+                    let result = preview.apply(self.ctx.settings, selected);
+                    self.report(result, true);
+                }
+            } else {
+                self.export_selected(&mut state);
             }
-            if Button::selectable(!state.import, self.ctx.i18n.t(K::PandoraExportLabel)).ui(ui).clicked() {
-                state.import = false;
-            }
-        });
-        if !state.native {
-            self.pandora_version(ui);
-        }
-        if state.import {
-            self.import_form(ui, &mut state);
-        } else {
-            self.export_form(ui, &mut state);
         }
         ui.ctx().data_mut(|d| d.insert_temp(id, state));
     }
 
-    fn import_form(&mut self, ui: &mut egui::Ui, state: &mut SettingsExtraState) {
+    fn import_form(&mut self, ui: &mut egui::Ui, state: &mut SettingsExtraState) -> bool {
         let i18n = &self.ctx.i18n;
         let (path, actions) = if state.native {
             (&mut state.path, JSON_ACTIONS)
@@ -128,50 +166,38 @@ impl PatchView<'_> {
             state.preview = if path.is_empty() { None } else { Some(Preview::load(state.native, path)) };
         }
         let Some(preview) = &state.preview else {
-            return;
+            return false;
         };
+        if let Some(version) = &preview.version {
+            ui.strong(format!("DMerge {version}"));
+        }
         if let Some(error) = &preview.error {
             ui.colored_label(ui.visuals().error_fg_color, error);
         }
         let selected = if state.native { &mut state.native_selected[..] } else { &mut state.pandora_selected[..] };
-        checklist(ui, i18n, &preview.rows, selected);
-        if preview.rows.iter().zip(selected.iter()).any(|(r, &v)| v && r.value.is_ok())
-            && Button::new(i18n.t(K::PandoraImportLabel)).primary().ui(ui).clicked()
-        {
-            let result = preview.apply(&mut *self.ctx.settings, selected);
-            self.report(result, true);
-        }
+        checklist(ui, i18n, &preview.rows, selected)
     }
 
-    fn export_form(&mut self, ui: &mut egui::Ui, state: &mut SettingsExtraState) {
-        let i18n = &self.ctx.i18n;
-        let rows = current_rows(&*self.ctx.settings, state.native);
-        let selected = if state.native { &mut state.native_selected[..] } else { &mut state.pandora_selected[..] };
-        checklist(ui, i18n, &rows, selected);
-        if !rows.iter().zip(selected.iter()).any(|(r, &v)| v && r.value.is_ok()) {
-            return;
-        }
-        if Button::new(i18n.t(K::PandoraExportLabel)).primary().ui(ui).clicked() {
-            let result = if state.native {
-                let Some(path) = pick_json_path(&state.path, false) else {
-                    return;
-                };
-                state.path = path.display().to_string();
-                export_native(self.ctx.settings, &state.path, &state.native_selected)
-            } else {
-                let Some(path) = (PATH_ACTIONS.pick)(&self.ctx.settings.pandora.output_dir) else {
-                    return;
-                };
-                self.ctx.settings.pandora.output_dir = path.display().to_string();
-                Pandora::export_selected(
-                    &self.ctx.settings.pandora.output_dir,
-                    &*self.ctx.settings,
-                    self.ctx.settings.pandora.version,
-                    state.pandora_selected,
-                )
+    fn export_selected(&mut self, state: &mut SettingsExtraState) {
+        let result = if state.native {
+            let Some(path) = pick_json_path(&state.path, false) else {
+                return;
             };
-            self.report(result, false);
-        }
+            state.path = path.display().to_string();
+            export_native(self.ctx.settings, &state.path, &state.native_selected)
+        } else {
+            let Some(path) = (PATH_ACTIONS.pick)(&self.ctx.settings.pandora.output_dir) else {
+                return;
+            };
+            self.ctx.settings.pandora.output_dir = path.display().to_string();
+            Pandora::export_selected(
+                &self.ctx.settings.pandora.output_dir,
+                &*self.ctx.settings,
+                self.ctx.settings.pandora.version,
+                state.pandora_selected,
+            )
+        };
+        self.report(result, false);
     }
 
     fn pandora_version(&mut self, ui: &mut egui::Ui) {
@@ -223,7 +249,7 @@ struct Row {
     value: Result<String, String>,
 }
 
-fn checklist(ui: &mut egui::Ui, i18n: &I18nMap, rows: &[Row], selected: &mut [bool]) {
+fn checklist(ui: &mut egui::Ui, i18n: &I18nMap, rows: &[Row], selected: &mut [bool]) -> bool {
     fn pretty_value(raw: &str) -> String {
         match sonic_rs::from_str::<sonic_rs::Value>(raw) {
             Ok(value) => sonic_rs::to_string_pretty(&value).unwrap_or_else(|_| raw.to_owned()),
@@ -242,29 +268,32 @@ fn checklist(ui: &mut egui::Ui, i18n: &I18nMap, rows: &[Row], selected: &mut [bo
                 selected.fill(false);
             }
         });
-        egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
-            for (row, checked) in rows.iter().zip(selected) {
-                match &row.value {
-                    Ok(value) => {
-                        let short: String = value.chars().take(100).collect();
-                        let suffix = if short.len() < value.len() { "…" } else { "" };
+        for (row, checked) in rows.iter().zip(selected.iter_mut()) {
+            match &row.value {
+                Ok(value) => {
+                    let short: String = value.chars().take(100).collect();
+                    let suffix = if short.len() < value.len() { "…" } else { "" };
 
-                        ui.horizontal(|ui| {
-                            Checkbox::new(checked, row.key).ui(ui);
-                            let response = Label::new(format!(": {short}{suffix}")).ui(ui);
-                            if !suffix.is_empty() {
-                                response.on_hover_text(pretty_value(value));
-                            }
-                        });
-                    }
-                    Err(error) => {
-                        *checked = false;
-                        ui.colored_label(ui.visuals().error_fg_color, format!("× {}", row.key)).on_hover_text(error);
-                    }
+                    ui.horizontal(|ui| {
+                        Checkbox::new(checked, row.key).ui(ui);
+                        let response = Label::new(format!(": {short}{suffix}")).ui(ui);
+                        if !suffix.is_empty() {
+                            response.on_hover_text(pretty_value(value));
+                        }
+                    });
+                }
+                Err(error) if error.starts_with("Missing ") => {
+                    *checked = false;
+                    ui.weak(format!("– {}", row.key)).on_hover_text(error);
+                }
+                Err(error) => {
+                    *checked = false;
+                    ui.colored_label(ui.visuals().error_fg_color, format!("× {}", row.key)).on_hover_text(error);
                 }
             }
-        });
+        }
     });
+    rows.iter().zip(selected).any(|(row, checked)| *checked && row.value.is_ok())
 }
 
 // Field descriptors keep serialization and assignment together.
@@ -341,6 +370,7 @@ struct Preview {
     native: bool,
     path: String,
     rows: Vec<Row>,
+    version: Option<String>,
     error: Option<String>,
 }
 
@@ -360,7 +390,9 @@ fn field(root: &Value, keys: &[&str]) -> Result<String, String> {
 /// first would make missing options appear selectable with default values.
 fn native_rows(document: &Value) -> Vec<Row> {
     let patch = document.get("pages").and_then(|pages| pages.get("patch")).unwrap_or(document);
-    let flat = patch.get("behavior").is_none()
+    let flat = document.get("app_version").is_none()
+        && document.get("pages").is_none()
+        && patch.get("behavior").is_none()
         && patch.get("vfs").is_none()
         && patch.get("manual").is_none()
         && patch.get("view_state").is_none();
@@ -401,10 +433,14 @@ fn native_rows(document: &Value) -> Vec<Row> {
 
 impl Preview {
     fn load(native: bool, path: &str) -> Self {
+        let mut version = None;
         let mut error = None;
         let rows = if native {
             match read_json(std::path::Path::new(path)) {
-                Ok(root) => native_rows(&root),
+                Ok(root) => {
+                    version = root.get("app_version").and_then(|v| v.as_str()).map(str::to_owned);
+                    native_rows(&root)
+                }
                 Err(err) => {
                     error = Some(err);
                     Vec::new()
@@ -441,7 +477,7 @@ impl Preview {
                 },
             ]
         };
-        Self { native, path: path.to_owned(), rows, error }
+        Self { native, path: path.to_owned(), rows, version, error }
     }
 
     fn apply(&self, settings: &mut PatchSettings, selected: &[bool]) -> Result<(), String> {
@@ -538,9 +574,41 @@ fn validate_active_mods(raw: String) -> Result<String, String> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn transfer_button_stays_at_the_bottom_and_tracks_selection() {
+        let ctx = egui::Context::default();
+        let i18n = I18nMap::new();
+        let rows = [
+            Row { key: "behavior.auto_run", value: Ok("true".into()) },
+            Row { key: "behavior.mode", value: Err("Missing mode".into()) },
+        ];
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1024.0, 720.0));
+        let mut initial = None;
+        let mut open = true;
+        for (height, checked) in [(30.0, false), (1200.0, true), (30.0, false)] {
+            let mut bottom = 0.0;
+            for _ in 0..3 {
+                let input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+                let mut output = ctx.run_ui(input, |_| {
+                    transfer_window(&ctx).show(&ctx, &mut open, |ui| {
+                        let action = transfer_body(ui, "Import", (true, true), |ui| {
+                            ui.add_space(height);
+                            checklist(ui, &i18n, &rows, &mut [checked, true])
+                        });
+                        assert_eq!(action.enabled(), checked);
+                        bottom = action.rect.bottom();
+                    });
+                });
+                output.textures_delta.clear();
+            }
+            assert!(bottom > screen.center().y && bottom <= screen.bottom());
+            assert!((bottom - *initial.get_or_insert(bottom)).abs() < 1.0);
+        }
+    }
+
     fn import(json: &str) -> PatchSettings {
         let rows = native_rows(&sonic_rs::from_str(json).unwrap());
-        let preview = Preview { native: true, path: String::new(), rows, error: None };
+        let preview = Preview { native: true, path: String::new(), rows, version: None, error: None };
         let mut patch = PatchSettings::default();
         patch.behavior.apply_user_patch = false;
         preview.apply(&mut patch, &[true; NATIVE_FIELDS.len()]).unwrap();

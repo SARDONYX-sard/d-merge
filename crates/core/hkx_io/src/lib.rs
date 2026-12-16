@@ -117,7 +117,7 @@ pub fn to_bytes_with_maps(
 /// A class cannot be serialized.
 #[inline(never)]
 pub fn to_xml(classes: &ClassMap<'_>, top_ptr: &Pointer<'_>) -> Result<String, SerError> {
-    serde_hkx::to_string(classes, top_ptr)
+    serde_hkx::to_string(classes, top_ptr, &HkxHeader::new_skyrim_se())
 }
 
 /// d-merge's template `.bin` (MessagePack of the classes, `assets/templates/meshes/**`) -> Havok
@@ -162,5 +162,7 @@ pub fn convert(
 /// The file cannot be read.
 #[inline]
 pub fn read_file(path: &Path) -> serde_hkx_features::Result<Vec<u8>> {
-    std::fs::read(path).map_err(|err| serde_hkx_features::error::Error::from(err).with_path(path))
+    use serde_hkx_features::error::Error;
+    std::fs::read(path)
+        .map_err(|err| Error::WithPath { source: Box::new(Error::Io { source: err }), path: path.to_path_buf() })
 }

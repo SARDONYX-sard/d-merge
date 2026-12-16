@@ -205,12 +205,12 @@ impl RowConflicts<'_> {
 
     /// The right-click menu of a part of mod `id`'s row: "show conflicts".
     pub(super) fn menu(&mut self, response: &egui::Response, id: &str) {
-        response.context_menu(|ui| {
-            if ui.button(self.label).clicked() {
+        response.context_menu(egui_widgets::glass::frost::menu_contents(|ui| {
+            if ui.add(egui_widgets::glass::MenuItem::new(self.label)).clicked() {
                 self.asked = Some(id.to_owned());
                 ui.close();
             }
-        });
+        }));
     }
 
     /// The picked mod's row is off screen (only the rows on screen are laid out): where it would be,

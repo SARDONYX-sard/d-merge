@@ -9,7 +9,7 @@
 use gui_shared::i18n::{I18nKey, I18nMap};
 
 use super::{
-    INDENT, TreeEvent,
+    INDENT, MAX_INDENT_LEVELS, TreeEvent, indent,
     label::{Uncommitted, object_button},
 };
 use crate::patch::{
@@ -51,7 +51,9 @@ pub(super) fn show(
             let row = state.rows()[index];
             let is_selected = selected == Some(graph.id(row.node));
 
-            egui_tree::guides::paint(ui, row.lines(), index, (height, INDENT), &guides);
+            let mut lines = row.lines();
+            lines.depth = lines.depth.min(MAX_INDENT_LEVELS);
+            egui_tree::guides::paint(ui, lines, index, (height, INDENT), &guides);
             if let Some(clicked) = row_ui(ui, graph, (row, index), height, (is_selected, focused), (i18n, uncommitted))
             {
                 event = Some(clicked);
@@ -60,13 +62,11 @@ pub(super) fn show(
     });
 
     state.scroll.note(&output);
-    state.scroll_x = output.state.clamped_offset().x;
-    state.view_width = output.inner_rect.width();
 
     Shown { event, view: output.inner_rect, step: height + spacing }
 }
 
-/// `scroll`, moved to the row asked for: below its pinned parents, and sideways to its indent.
+/// Scroll the requested row into view below its pinned parents.
 fn scrolled(mut scroll: egui::ScrollArea, state: &mut TreeState, sizes: (f32, f32)) -> egui::ScrollArea {
     let Some(row) = state.scroll_to.take() else { return scroll };
 
@@ -74,10 +74,6 @@ fn scrolled(mut scroll: egui::ScrollArea, state: &mut TreeState, sizes: (f32, f3
         scroll = scroll.vertical_scroll_offset(offset);
     }
 
-    let indent = state.rows().get(row).map_or(0.0, |row| f32::from(row.depth) * INDENT);
-    if let Some(offset) = state.offset_x_for(indent) {
-        scroll = scroll.horizontal_scroll_offset(offset);
-    }
     scroll
 }
 
@@ -92,9 +88,10 @@ fn row_ui(
 ) -> Option<TreeEvent> {
     let mut event = None;
     fixed_row(ui, height, |ui| {
-        ui.add_space(f32::from(row.depth) * INDENT);
+        ui.spacing_mut().item_spacing.x = 2.0;
+        ui.add_space(indent(row.depth));
 
-        if ui.add_enabled(row.expandable, egui::Button::new(glyph(row)).frame(false)).clicked() {
+        if ui.add_enabled(row.expandable, egui_widgets::glass::Button::new(glyph(row)).ghost().small()).clicked() {
             event = Some(TreeEvent::SetOpen(row.node, !row.open));
         }
 
@@ -109,12 +106,12 @@ fn row_ui(
             egui_tree::list::cursor_frame(ui, response.rect);
         }
 
-        response.context_menu(|ui| {
+        response.context_menu(egui_widgets::glass::frost::menu_contents(|ui| {
             if let Some(picked) = menu(ui, graph, (row, index), i18n) {
                 event = Some(picked);
                 ui.close();
             }
-        });
+        }));
     });
     event
 }
@@ -139,12 +136,12 @@ fn menu(ui: &mut egui::Ui, graph: &Graph, (row, index): (Row, usize), i18n: &I18
 
     ui.separator();
     let below = [
-        (I18nKey::ExpandAllBelow, egui_widgets::shadcn::Icon::ChevronsUpDown, true),
-        (I18nKey::CollapseAllBelow, egui_widgets::shadcn::Icon::ChevronsDownUp, false),
+        (I18nKey::ExpandAllBelow, egui_widgets::glass::Icon::ChevronsUpDown, true),
+        (I18nKey::CollapseAllBelow, egui_widgets::glass::Icon::ChevronsDownUp, false),
     ];
     let mut picked = None;
     for (label, icon, open) in below {
-        if ui.add(egui_widgets::shadcn::MenuItem::new(i18n.t(label)).icon(icon)).clicked() {
+        if ui.add(egui_widgets::glass::MenuItem::new(i18n.t(label)).glyph(icon).close_on_click(true)).clicked() {
             picked = Some(TreeEvent::SetOpenBelow(row.node, open));
         }
     }

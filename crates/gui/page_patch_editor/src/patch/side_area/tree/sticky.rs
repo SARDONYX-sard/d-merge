@@ -2,7 +2,7 @@
 //! scroll: without them, a long list of children shows nothing of what they belong to.
 
 use super::{
-    INDENT, TreeEvent,
+    TreeEvent, indent,
     label::{Uncommitted, object_button},
 };
 use crate::patch::tree::{Graph, MAX_STICKY, TreeState};
@@ -21,13 +21,13 @@ pub(super) fn show(
         return None;
     }
 
-    // A band over the top rows, as solid as the panel.
+    // Cover the scrolling labels beneath the pinned parents.
     let area = {
         #[expect(clippy::cast_precision_loss, reason = "a few rows")]
         let height = rows.len() as f32 * step;
         egui::Rect::from_min_size(view.min, egui::vec2(view.width(), height))
     };
-    ui.painter().rect_filled(area, 0.0, ui.visuals().window_fill);
+    egui_widgets::glass::frost::paint_sheet(ui.painter(), area, egui::CornerRadius::ZERO);
     ui.painter().hline(area.x_range(), area.bottom(), ui.visuals().widgets.noninteractive.bg_stroke);
 
     let mut event = None;
@@ -36,7 +36,7 @@ pub(super) fn show(
     for row in rows {
         let line = state.rows()[row];
         band.horizontal(|ui| {
-            ui.add_space(f32::from(line.depth).mul_add(INDENT, -state.scroll_x).max(0.0));
+            ui.add_space(indent(line.depth));
             if object_button(ui, graph, line.node, (false, false), uncommitted).clicked() {
                 event = Some(TreeEvent::Select(row));
             }

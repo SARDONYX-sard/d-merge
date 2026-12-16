@@ -13,6 +13,7 @@ repository.workspace   = true
 rust-version.workspace = true
 
 [dependencies]
+egui_glass  = { workspace = true }
 stdx        = { workspace = true }
 egui        = { workspace = true }
 egui_dnd    = { workspace = true }

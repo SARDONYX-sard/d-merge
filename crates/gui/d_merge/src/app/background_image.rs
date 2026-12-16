@@ -1,54 +1,122 @@
-use eframe::egui::{ColorImage, TextureOptions};
+use egui::{ColorImage, TextureHandle, TextureOptions};
+use egui_glass::{Palette, chrome, frost};
+use image::DynamicImage;
 
-impl super::App {
-    pub(crate) fn reload_background(&mut self, ctx: &egui::Context) {
-        if self.settings.ui.background_image.path.is_empty() {
-            return;
+#[derive(Clone)]
+pub(super) struct Pictures {
+    original: TextureHandle,
+    window: TextureHandle,
+    panel: TextureHandle,
+    menu: TextureHandle,
+}
+
+pub(super) struct Background {
+    thumbnail: DynamicImage,
+    pictures: Pictures,
+    strengths: [u32; 3],
+}
+
+fn upload(ctx: &egui::Context, image: &DynamicImage) -> TextureHandle {
+    let rgba = image.to_rgba8();
+    let size = [rgba.width() as usize, rgba.height() as usize];
+    ctx.load_texture("background", ColorImage::from_rgba_unmultiplied(size, &rgba), TextureOptions::LINEAR)
+}
+
+impl Background {
+    fn new(ctx: &egui::Context, image: &DynamicImage) -> Self {
+        let original = upload(ctx, image);
+        Self {
+            thumbnail: image.thumbnail(640, 640),
+            pictures: Pictures { window: original.clone(), panel: original.clone(), menu: original.clone(), original },
+            strengths: [0; 3],
         }
-
-        let image = match image::open(&self.settings.ui.background_image.path) {
-            Ok(v) => v.to_rgba8(),
-            Err(e) => {
-                let err = format!("{e}");
-                tracing::error!(err);
-                self.notify.error(err);
-                return;
-            }
-        };
-
-        let size = [image.width() as usize, image.height() as usize];
-        let color_image = ColorImage::from_rgba_unmultiplied(size, image.as_raw());
-        self.bg_img_handle = Some(ctx.load_texture("background", color_image, TextureOptions::LINEAR));
     }
 
-    pub(crate) fn paint_background(&mut self, ctx: &egui::Context) {
-        if !self.settings.ui.background_image.enabled {
-            return;
+    fn update(&mut self, ctx: &egui::Context, p: &Palette) {
+        let Pictures { original, window, panel, menu } = &mut self.pictures;
+        for ((slot, key), strength) in
+            [window, panel, menu].into_iter().zip(&mut self.strengths).zip([p.window_blur, p.panel_blur, p.menu_blur])
+        {
+            let sigma = strength.clamp(0.0, 32.0);
+            if *key != sigma.to_bits() {
+                *slot = if sigma > 0.0 { upload(ctx, &self.thumbnail.blur(sigma)) } else { original.clone() };
+                *key = sigma.to_bits();
+            }
         }
-        if self.bg_img_handle.is_none() {
-            self.reload_background(ctx);
-        }
-        paint_background(&self.bg_img_handle, ctx);
     }
 }
 
-pub(crate) fn paint_background(handle: &Option<egui::TextureHandle>, ctx: &egui::Context) {
-    let Some(handle) = handle else {
-        return;
-    };
+impl super::App {
+    pub(crate) fn reload_background(&mut self, ctx: &egui::Context) {
+        let config = &mut self.settings.ui.background_image;
+        self.background = None;
+        if config.path.is_empty() {
+            return;
+        }
+        match image::open(&config.path) {
+            Ok(image) => self.background = Some(Background::new(ctx, &image)),
+            Err(e) => {
+                config.enabled = false;
+                tracing::error!(%e);
+                self.notify.error(e.to_string());
+            }
+        }
+    }
 
-    let dest = {
-        let rect = ctx.content_rect();
-        let tex = handle.size_vec2();
-        let scale = (rect.width() / tex.x).max(rect.height() / tex.y);
-        let size = tex * scale;
-        egui::Rect::from_center_size(rect.center(), size)
-    };
+    pub(super) fn background_pictures(&self) -> Option<Pictures> {
+        self.background.as_ref().filter(|_| self.settings.ui.background_image.enabled).map(|b| b.pictures.clone())
+    }
 
-    ctx.layer_painter(egui::LayerId::background()).image(
-        handle.id(),
-        dest,
-        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-        egui::Color32::WHITE,
+    pub(crate) fn paint_background(&mut self, ctx: &egui::Context) {
+        if self.settings.ui.background_image.enabled {
+            if self.background.is_none() {
+                self.reload_background(ctx);
+            }
+            if let Some(background) = &mut self.background {
+                background.update(ctx, &Palette::get(ctx));
+            }
+        }
+        paint_background(self.background_pictures().as_ref(), ctx);
+    }
+}
+
+pub(super) fn paint_background(pictures: Option<&Pictures>, ctx: &egui::Context) {
+    frost::set_menu_picture(ctx, pictures.map(|p| p.menu.clone()));
+    frost::set_picture(ctx, pictures.map(|p| (p.window.clone(), p.panel.clone(), 1.0)));
+    let rect = chrome::paint_window(
+        ctx,
+        &chrome::Surface {
+            backdrop: egui_glass::Backdrop::Wallpaper,
+            transparent: true,
+            custom_frame: false,
+            image: pictures.map(|p| (&p.original, 1.0)),
+        },
     );
+    // All page panels share one continuous pane, including the navigation and status bars.
+    frost::paint_surface(&ctx.layer_painter(egui::LayerId::background()), rect, egui::CornerRadius::ZERO);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn blur_cache_updates_only_the_changed_material_and_zero_restores_original() {
+        let ctx = egui::Context::default();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |_| {
+            let mut bg = Background::new(&ctx, &DynamicImage::new_rgba8(16, 16));
+            let mut p = Palette::dark();
+            bg.update(&ctx, &p);
+            let before = bg.pictures.clone();
+            p.menu_blur = 2.0;
+            bg.update(&ctx, &p);
+            assert_eq!(before.panel.id(), bg.pictures.panel.id());
+            assert_eq!(before.window.id(), bg.pictures.window.id());
+            assert_ne!(before.menu.id(), bg.pictures.menu.id());
+            p.menu_blur = 0.0;
+            bg.update(&ctx, &p);
+            assert_eq!(before.original.id(), bg.pictures.menu.id());
+        });
+        output.textures_delta.clear();
+    }
 }

@@ -109,7 +109,7 @@ fn value_row(
         }
 
         let is_pointer = kind == Some(TypeKind::Pointer);
-        let go = egui_widgets::shadcn::Button::new("").icon(egui_widgets::shadcn::Icon::ArrowRight).small();
+        let go = egui_widgets::glass::Button::new("").glyph(egui_widgets::glass::Icon::ArrowRight).small();
         if is_pointer && token.text.starts_with('#') && ui.add(go).clicked() {
             out = Some(DetailOut::GoTo(token.text.to_owned()));
         }
