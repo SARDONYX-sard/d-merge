@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use egui_widgets::{
     HoverMarkdown as _,
-    shadcn::{Button, Icon, TextEdit},
+    glass::{Button, Icon, TextEdit},
 };
 use gui_shared::{
     fs::open_existing_dir_or_ancestor,
@@ -75,14 +75,14 @@ impl ConvertPage {
             let settings = &mut *ctx.settings;
             match settings.selection_type {
                 SelectionType::Files | SelectionType::Dir => {
-                    let add_files = Button::new(i18n.t(I18nKey::ConvertAddFiles)).icon(Icon::FilePlus);
+                    let add_files = Button::new(i18n.t(I18nKey::ConvertAddFiles)).glyph(Icon::FilePlus);
                     if ui.add(add_files).clicked()
                         && let Some(files) =
                             dialog(&settings.selected_files).add_filter("Havok", &INPUT_EXTENSIONS).pick_files()
                     {
                         add_paths(&mut settings.selected_files, files.iter().map(|p| p.as_path()));
                     }
-                    let add_dirs = Button::new(i18n.t(I18nKey::ConvertAddDirs)).icon(Icon::FolderPlus);
+                    let add_dirs = Button::new(i18n.t(I18nKey::ConvertAddDirs)).glyph(Icon::FolderPlus);
                     if ui.add(add_dirs).clicked()
                         && let Some(dirs) = dialog(&settings.selected_files).pick_folders()
                     {
@@ -90,7 +90,7 @@ impl ConvertPage {
                     }
                 }
                 SelectionType::Tree => {
-                    let add_roots = Button::new(i18n.t(I18nKey::ConvertAddRootDirs)).icon(Icon::FolderPlus);
+                    let add_roots = Button::new(i18n.t(I18nKey::ConvertAddRootDirs)).glyph(Icon::FolderPlus);
                     if ui.add(add_roots).clicked()
                         && let Some(dirs) = dialog(&settings.tree_roots).pick_folders()
                     {
@@ -112,7 +112,7 @@ impl ConvertPage {
             }
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let clear = Button::new(i18n.t(I18nKey::ClearButton)).icon(Icon::Trash);
+                let clear = Button::new(i18n.t(I18nKey::ClearButton)).glyph(Icon::Trash);
                 if ui.add_enabled(self.input_count(settings) > 0, clear).clicked() {
                     self.clear_inputs(settings);
                 }
@@ -200,7 +200,7 @@ fn handle_drop(egui_ctx: &egui::Context, settings: &mut gui_shared::settings::pa
 }
 /// `Output format: [HKX SE (64-bit)] [HKX LE (32-bit)] [XML] [JSON]`
 fn format_row(ui: &mut egui::Ui, ctx: &mut ConvertPageCtx<'_>) {
-    egui_widgets::shadcn::field_label(ui, ctx.i18n.t(I18nKey::OutputFormatLabel));
+    egui_widgets::glass::field_label(ui, ctx.i18n.t(I18nKey::OutputFormatLabel));
     ui.horizontal(|ui| {
         let format = &mut ctx.settings.format;
         for kind in OutputFormat::ALL {
@@ -214,13 +214,13 @@ fn format_row(ui: &mut egui::Ui, ctx: &mut ConvertPageCtx<'_>) {
 
 /// `Output: [Next to each input] [Select] [📂]`
 fn output_row(ui: &mut egui::Ui, ctx: &mut ConvertPageCtx<'_>) {
-    egui_widgets::shadcn::field_label(ui, ctx.i18n.t(I18nKey::OutputLabel))
+    egui_widgets::glass::field_label(ui, ctx.i18n.t(I18nKey::OutputLabel))
         .on_hover_text(ctx.i18n.t(I18nKey::ConvertOutputHover));
 
     let output = &mut ctx.settings.output;
     // Right-to-left: the buttons take their width first, the text edit gets the rest.
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        let open = Button::new("").icon(Icon::FolderOpen);
+        let open = Button::new("").glyph(Icon::FolderOpen);
         if ui.add_enabled(!output.is_empty(), open).on_hover_text(ctx.i18n.t(I18nKey::ConvertOpenOutputHover)).clicked()
             && let Err(err) = open_existing_dir_or_ancestor(Path::new(output.as_str()))
         {
@@ -257,7 +257,7 @@ fn path_row(ui: &mut egui::Ui, path: &str, task: &ConvertTask) -> bool {
 }
 
 fn remove_button(ui: &mut egui::Ui) -> bool {
-    ui.add(egui::Button::new("✖").frame(false).small()).clicked()
+    ui.add(egui_widgets::glass::Button::new("✖").ghost().small()).clicked()
 }
 
 /// Empty input box: a dashed drop target with the hint in the middle.

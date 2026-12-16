@@ -152,12 +152,17 @@ impl Default for CustomTheme {
 
 /// Serializable application theme.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct ThemePreset {
+pub struct ThemePreset<P = ()> {
     /// egui visuals configuration.
     pub visuals: VisualsConfig,
 
-    /// shadcn theme configuration.
-    pub shadcn: ShadcnThemeConfig,
+    /// Read previously saved presets with their original key.
+    #[serde(alias = "shadcn")]
+    pub glass: GlassColors,
+
+    /// Native renderer palette. Older themes supply only the compact color set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub palette: Option<P>,
 }
 
 /// Serializable egui visuals configuration.
@@ -238,61 +243,48 @@ pub struct StrokeConfig {
     pub color: Rgba,
 }
 
-/// Serializable shadcn theme.
+/// Glass colors. The aliases retain the old preset names.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct ShadcnThemeConfig {
-    pub background: Rgba,
-
-    pub foreground: Rgba,
-
-    pub card: Rgba,
-
-    pub card_foreground: Rgba,
-
-    pub popover: Rgba,
-
-    pub popover_foreground: Rgba,
-
-    pub primary: Rgba,
-
-    pub primary_foreground: Rgba,
-
-    pub secondary: Rgba,
-
-    pub secondary_foreground: Rgba,
-
-    pub muted: Rgba,
-
-    pub muted_foreground: Rgba,
-
-    pub accent: Rgba,
-
-    pub accent_foreground: Rgba,
-
-    pub destructive: Rgba,
-
-    pub destructive_foreground: Rgba,
-
-    pub border: Rgba,
-
-    pub input: Rgba,
-
-    pub ring: Rgba,
-
+pub struct GlassColors {
+    #[serde(alias = "foreground")]
+    pub text: Rgba,
+    #[serde(alias = "muted_foreground")]
+    pub text2: Rgba,
+    #[serde(alias = "primary")]
+    pub highlight: Rgba,
+    #[serde(alias = "destructive")]
+    pub danger: Rgba,
+    #[serde(alias = "secondary")]
+    pub control: Rgba,
+    #[serde(alias = "border")]
+    pub line: Rgba,
+    #[serde(alias = "input")]
+    pub line_strong: Rgba,
+    #[serde(alias = "popover")]
+    pub glass_strong: Rgba,
+    #[serde(alias = "muted")]
+    pub fill: Rgba,
+    #[serde(alias = "background")]
+    pub fill2: Rgba,
+    #[serde(alias = "accent")]
+    pub sel: Rgba,
     pub radius: f32,
+    /// Optional wallpaper stops (clockwise from the top left) followed by the base.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wallpaper: Option<[Rgba; 5]>,
 }
 
 // ─── Disk I/O ─────────────────────────────────────────────────────────────────
 
 /// # Errors
 #[inline]
-pub fn load_preset(path: &Path) -> Result<ThemePreset, Error> {
+pub fn load_preset<P: serde::de::DeserializeOwned>(path: &Path) -> Result<ThemePreset<P>, Error> {
     let text = fs::read_to_string(path).with_context(|_| IoSnafu { path })?;
     sonic_rs::from_str(&text).with_context(|_| JsonSnafu { path })
 }
 
 /// # Errors
-pub fn save_preset(preset: &ThemePreset, path: &Path) -> Result<(), Error> {
+pub fn save_preset<P: serde::Serialize>(preset: &ThemePreset<P>, path: &Path) -> Result<(), Error> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).with_context(|_| IoSnafu { path: parent })?;
     }
@@ -309,4 +301,28 @@ pub enum Error {
 
     #[snafu(display("io error: {source}"))]
     Io { path: PathBuf, source: std::io::Error },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bundled_glass_presets_round_trip() {
+        let themes = Path::new(env!("CARGO_MANIFEST_DIR")).join("../d_merge/themes");
+        let mut count = 0;
+        for entry in std::fs::read_dir(themes).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_none_or(|ext| ext != "json") {
+                continue;
+            }
+            let preset = load_preset::<sonic_rs::Value>(&path).unwrap();
+            let json = sonic_rs::to_string(&preset).unwrap();
+            let restored: ThemePreset<sonic_rs::Value> = sonic_rs::from_str(&json).unwrap();
+            assert_eq!(restored.glass.text, preset.glass.text);
+            assert_eq!(restored.glass.highlight, preset.glass.highlight);
+            count += 1;
+        }
+        assert!(count > 0);
+    }
 }

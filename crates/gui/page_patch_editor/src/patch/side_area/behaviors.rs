@@ -12,8 +12,8 @@ use std::path::PathBuf;
 
 use egui_widgets::{
     HoverMarkdown as _,
+    glass::{Button, Icon, MenuItem, menu_button},
     notify::Notification,
-    shadcn::{Button, Icon, MenuItem, menu_button},
 };
 use gui_shared::i18n::{I18nKey, I18nMap};
 use nemesis_diff::is_existing_mod_code;
@@ -121,12 +121,12 @@ fn add_menu(ui: &mut egui::Ui, scope: TemplateScope, i18n: &I18nMap) -> Option<A
         (I18nKey::BehaviorsCustomXml, Some(I18nKey::BehaviorsCustomXmlHover), AddEvent::File),
         (I18nKey::AnimDataOpen, Some(I18nKey::AnimDataOpenHover), AddEvent::AnimData),
     ];
-    menu_button(ui, Button::new("").icon(Icon::Plus).small(), |ui| {
+    menu_button(ui, Button::new("").glyph(Icon::Plus).small(), |ui| {
         for (label, hover, item) in items {
             if matches!(item, AddEvent::File) && !scope.allows(false) {
                 continue;
             }
-            let mut response = ui.add(MenuItem::new(i18n.t(label)));
+            let mut response = ui.add(MenuItem::new(i18n.t(label)).close_on_click(true));
             if let Some(hover) = hover {
                 response = response.on_hover_markdown(i18n.t(hover));
             }
@@ -159,11 +159,11 @@ fn behavior_rows(
             if response.clicked() && i != active {
                 event = Some(RowEvent::Select(i));
             }
-            response.context_menu(|ui| {
+            response.context_menu(egui_widgets::glass::frost::menu_contents(|ui| {
                 if let Some(picked) = row_menu(ui, i, i18n) {
                     event = Some(picked);
                 }
-            });
+            }));
         }
     });
     event
@@ -185,7 +185,7 @@ fn row_hover(behavior: &Behavior, code: &str, ext: bool) -> String {
 /// `Remove`. Where it is written is the export's choice: see `ExportFormat`.
 fn row_menu(ui: &mut egui::Ui, index: usize, i18n: &I18nMap) -> Option<RowEvent> {
     let mut event = None;
-    let remove = Button::new(i18n.t(I18nKey::BehaviorsRemove)).destructive().icon(Icon::Trash);
+    let remove = Button::new(i18n.t(I18nKey::BehaviorsRemove)).danger().glyph(Icon::Trash);
     if ui.add(remove).on_hover_text(i18n.t(I18nKey::BehaviorsRemoveHover)).clicked() {
         event = Some(RowEvent::Remove(index));
         ui.close();

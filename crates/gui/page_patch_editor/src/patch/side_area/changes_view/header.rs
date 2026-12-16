@@ -7,7 +7,7 @@
 
 use egui_widgets::{
     HoverMarkdown as _,
-    shadcn::{Button, ComboBox, Icon, Label, TextEdit},
+    glass::{Button, ComboBox, Icon, Label, TextEdit},
 };
 use gui_shared::i18n::{I18nKey, I18nMap};
 
@@ -31,7 +31,7 @@ pub(super) fn branch_row(
     let current = history.branch_name();
     let mut asked = None;
 
-    egui_widgets::shadcn::field_row(ui, |ui| {
+    egui_widgets::glass::field_row(ui, |ui| {
         ui.add(Label::new("⎇")).on_hover_text(i18n.t(I18nKey::ChangesBranchHover));
 
         ComboBox::from_id_salt("side_branch").selected_text(current).show_ui(ui, |ui| {
@@ -52,7 +52,7 @@ pub(super) fn branch_row(
 /// `+`, then the field of the new branch's name: `Enter` makes it, leaving the field cancels it.
 fn new_branch_field(ui: &mut egui::Ui, i18n: &I18nMap, new_branch: &mut Option<String>) -> Option<String> {
     let Some(name) = new_branch else {
-        let plus = ui.add(Button::new("").icon(Icon::Plus).small()).on_hover_text(i18n.t(I18nKey::ChangesNewBranch));
+        let plus = ui.add(Button::new("").glyph(Icon::Plus).small()).on_hover_text(i18n.t(I18nKey::ChangesNewBranch));
         if plus.clicked() {
             *new_branch = Some(String::new());
         }

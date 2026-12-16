@@ -4,14 +4,12 @@
 //! ```text
 //! ⚠ Not linked (1)                       unlinked.rs   new objects nothing points to
 //!   + #new1  hkbClipGenerator
-//! ◎ … › Root › GetUpModList               breadcrumb.rs the way to the selected object
 //! ▼ #0091 hkbBehaviorGraph  (pinned)      sticky.rs     the parents of what is scrolled to
 //! │ ├ #0094 hkbBehaviorGraphData          rows.rs       the rows, their lines and menus
 //! │ └ ▶ #0095 hkbStateMachine  Root
 //! ```
 //! Each part returns what a click asked for ([`TreeEvent`]); [`tree_ui`] applies it once, at the end.
 
-mod breadcrumb;
 mod label;
 mod rows;
 mod sticky;
@@ -25,8 +23,13 @@ pub(super) use self::label::{Uncommitted, object_button};
 use super::object_list::RowAction;
 use crate::patch::tree::{Graph, Node, ObjectTree, TreeState};
 
-/// Pixels of indent per tree level.
-const INDENT: f32 = 12.0;
+/// Keep room for class names even in deeply nested behaviors.
+const INDENT: f32 = 8.0;
+const MAX_INDENT_LEVELS: u16 = 8;
+
+fn indent(depth: u16) -> f32 {
+    f32::from(depth.min(MAX_INDENT_LEVELS)) * INDENT
+}
 
 /// What a click in the tree asked for.
 #[derive(Debug, Clone, Copy)]
@@ -37,8 +40,6 @@ enum TreeEvent {
     SetOpen(Node, bool),
     /// The menu's `Expand / Collapse All Below`.
     SetOpenBelow(Node, bool),
-    /// `◎`: the selected row is scrolled to.
-    Locate,
     /// A double click (`KeepOpen`) or the menu of row `index`: see [`RowAction`].
     Menu(usize, RowAction),
 }
@@ -64,10 +65,9 @@ pub(super) fn tree_ui(
     unlinked::show(ui, graph, (selected, reveal), (i18n, uncommitted));
 
     // The later a part is drawn, the more it wins: the pinned rows are over the others.
-    let crumb = breadcrumb::show(ui, graph, state, selected.as_deref(), i18n);
     let shown = rows::show(ui, graph, state, (selected.as_deref(), focused), (i18n, uncommitted));
     let pinned = sticky::show(ui, graph, state, (shown.view, shown.step), uncommitted);
-    let event = pinned.or(shown.event).or(crumb);
+    let event = pinned.or(shown.event);
 
     apply(event, &source, state, selected)
 }
@@ -96,11 +96,6 @@ fn apply(
         }
         TreeEvent::SetOpenBelow(node, open) => {
             state.set_open_below(source, node, open);
-            None
-        }
-
-        TreeEvent::Locate => {
-            state.scroll_to = Some(state.cursor);
             None
         }
     }

@@ -9,7 +9,7 @@
 //! ```
 
 use egui::{Pos2, Rect, Vec2};
-use egui_widgets::shadcn::{Button, Icon, Slider};
+use egui_widgets::glass::{Button, Icon, Slider};
 
 /// The hover texts of the controls, e.g. from the host's translations.
 #[derive(Debug, Clone, Copy)]
@@ -97,7 +97,7 @@ pub(super) fn controls_ui(
             if let Some(depth) = ui.add_enabled_ui(!all, |ui| depth_ui(ui, labels, depth)).inner {
                 asked = Some(Control::Depth(depth));
             }
-            let whole = ui.add(Button::selectable(all, "").icon(Icon::Layers).small()).on_hover_text(labels.all);
+            let whole = ui.add(Button::selectable(all, "").glyph(Icon::Layers).small()).on_hover_text(labels.all);
             if whole.clicked() {
                 asked = Some(Control::All(!all));
             }
@@ -116,7 +116,14 @@ fn zoom_ui(
     let zoom_out = icon_button(ui, Icon::ZoomOut, labels.zoom_out).clicked();
     let mut asked = zoom_out.then(|| Control::Zoom((zoom / ZOOM_STEP).max(min)));
     let mut value = zoom;
-    if ui.add(Slider::new(&mut value, range).show_value(false).width(SLIDER_WIDTH)).changed() {
+    if ui
+        .scope(|ui| {
+            ui.spacing_mut().slider_width = SLIDER_WIDTH;
+            ui.add(Slider::new(&mut value, range).show_value(false))
+        })
+        .inner
+        .changed()
+    {
         asked = Some(Control::Zoom(value));
     }
     if icon_button(ui, Icon::ZoomIn, labels.zoom_in).clicked() {
@@ -144,9 +151,9 @@ fn depth_ui(ui: &mut egui::Ui, labels: &GraphLabels<'_>, depth: usize) -> Option
     asked
 }
 
-/// A small button of `icon` alone (shadcn), with `hover`.
+/// A small button of `icon` alone (glass), with `hover`.
 fn icon_button(ui: &mut egui::Ui, icon: Icon, hover: &str) -> egui::Response {
-    ui.add(Button::new("").icon(icon).small()).on_hover_text(hover)
+    ui.add(Button::new("").glyph(icon).small()).on_hover_text(hover)
 }
 
 /// The zoom and pan that show `content` (on screen now, at `zoom` around `origin`) in `view`,

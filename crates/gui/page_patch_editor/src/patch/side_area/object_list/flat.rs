@@ -76,10 +76,10 @@ fn row_ui(
         response.clicked().then_some(FlatEvent::Select(node))
     };
 
-    response.context_menu(|ui| {
+    response.context_menu(egui_widgets::glass::frost::menu_contents(|ui| {
         if let Some(action) = row_menu(ui, i18n, graph.is_new(node), graph.is_changed(node)) {
             event = Some(FlatEvent::Menu(node, action));
         }
-    });
+    }));
     event
 }

@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 
 use egui_widgets::{
     HoverMarkdown as _,
-    shadcn::{Button, Icon, TextEdit},
+    glass::{Button, Icon, TextEdit},
 };
 use gui_shared::i18n::{I18nKey, I18nMap};
 use patch_editor_core::anim::replacer::{Replacer, stands_for};
@@ -181,7 +181,7 @@ fn row(ui: &mut egui::Ui, name: &str, crc: u32, i18n: &I18nMap) {
 
 /// `[Copy] 0xbe34c373 3191128947` (drawn right to left). Copies the decimal value.
 fn crc_cells(ui: &mut egui::Ui, crc: u32, i18n: &I18nMap) {
-    if ui.add(Button::new(i18n.t(I18nKey::EditorCopy)).icon(Icon::Copy).small()).clicked() {
+    if ui.add(Button::new(i18n.t(I18nKey::EditorCopy)).glyph(Icon::Copy).small()).clicked() {
         ui.ctx().copy_text(crc.to_string());
     }
     ui.monospace(format!("{crc:#010x}"));

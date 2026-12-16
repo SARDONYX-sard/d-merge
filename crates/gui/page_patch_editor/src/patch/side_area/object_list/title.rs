@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 use egui_widgets::{
     HoverMarkdown as _,
-    shadcn::{Button, Checkbox, Icon, MenuItem, menu_button},
+    glass::{Button, Checkbox, Icon, MenuItem, menu_button},
 };
 use gui_shared::i18n::{I18nKey, I18nMap};
 
@@ -35,6 +35,7 @@ pub(super) struct Title<'a> {
 /// What a button asked for.
 #[derive(Debug)]
 pub(super) enum TitleAsk {
+    Locate,
     ToggleTreeView,
     ExpandAll,
     CollapseAll,
@@ -51,6 +52,12 @@ pub(super) fn buttons(ui: &mut egui::Ui, i18n: &I18nMap, title: Title<'_>) -> Op
     let more = more_menu(ui, i18n, title.anim, (title.changed_only, title.unlinked_only), selected);
     let view = view_buttons(ui, i18n, title.anim, title.tree_view);
     let new = new_button(ui, i18n, (title.anim, title.adsf), title.code_ok);
+    if !title.anim && title.selected.is_some() {
+        let locate = Button::new("").glyph(Icon::Crosshair).ghost().small();
+        if ui.add(locate).on_hover_text(i18n.t(I18nKey::ExplorerLocateSelected)).clicked() {
+            return Some(TitleAsk::Locate);
+        }
+    }
     more.or(view).or(new)
 }
 
@@ -64,8 +71,8 @@ fn selected_items(title: &Title<'_>) -> Option<(Rc<str>, bool, bool)> {
 /// `[≡]`: a tree or a flat list. Animation data: collapse / expand all instead.
 fn view_buttons(ui: &mut egui::Ui, i18n: &I18nMap, anim: bool, tree_view: bool) -> Option<TitleAsk> {
     if anim {
-        let expand = Button::new("").icon(Icon::ChevronDown).small();
-        let collapse = Button::new("").icon(Icon::ChevronRight).small();
+        let expand = Button::new("").glyph(Icon::ChevronDown).small();
+        let collapse = Button::new("").glyph(Icon::ChevronRight).small();
         if ui.add(expand).on_hover_text(i18n.t(I18nKey::ExpandAllButton)).clicked() {
             return Some(TitleAsk::ExpandAll);
         }
@@ -75,7 +82,7 @@ fn view_buttons(ui: &mut egui::Ui, i18n: &I18nMap, anim: bool, tree_view: bool) 
         return None;
     }
 
-    let tree = Button::selectable(tree_view, "").icon(Icon::ListTree).small();
+    let tree = Button::selectable(tree_view, "").glyph(Icon::ListTree).small();
     ui.add(tree).on_hover_markdown(i18n.t(I18nKey::ExplorerTreeViewHover)).clicked().then_some(TitleAsk::ToggleTreeView)
 }
 
@@ -108,19 +115,26 @@ fn menu_items(
         if !anim {
             ui.add(Checkbox::new(unlinked_only, i18n.t(I18nKey::ExplorerUnlinkedOnly)));
             ui.separator();
-            if ui.add(MenuItem::new(i18n.t(I18nKey::PandoraDocHover)).icon(Icon::Logs)).clicked() {
+            if ui.add(MenuItem::new(i18n.t(I18nKey::PandoraDocHover)).glyph(Icon::Logs).close_on_click(true)).clicked()
+            {
                 *asked = Some(TitleAsk::OpenPandoraDoc);
             }
         }
 
         let Some((selected, is_new, can_copy)) = selected else { return };
         ui.separator();
-        if ui.add_enabled(can_copy, MenuItem::new(i18n.t(I18nKey::DuplicateButton)).icon(Icon::Copy)).clicked() {
+        if ui
+            .add_enabled(
+                can_copy,
+                MenuItem::new(i18n.t(I18nKey::DuplicateButton)).glyph(Icon::Copy).close_on_click(true),
+            )
+            .clicked()
+        {
             *asked = Some(TitleAsk::Duplicate(Rc::clone(&selected)));
         }
         let (label, icon) =
             if is_new { (I18nKey::DeleteButton, Icon::Trash) } else { (I18nKey::RevertButton, Icon::Undo2) };
-        if ui.add(MenuItem::new(i18n.t(label)).icon(icon).destructive()).clicked() {
+        if ui.add(MenuItem::new(i18n.t(label)).glyph(icon).close_on_click(true).danger()).clicked() {
             *asked = Some(TitleAsk::RevertOrDelete(selected));
         }
     }
@@ -133,7 +147,7 @@ fn new_button(ui: &mut egui::Ui, i18n: &I18nMap, (anim, adsf): (bool, bool), cod
     }
 
     let hover = if adsf { I18nKey::AnimDataNewClipsHover } else { I18nKey::ObjectNew };
-    let button = Button::new("").icon(Icon::Plus).small();
+    let button = Button::new("").glyph(Icon::Plus).small();
     ui.add_enabled(code_ok, button)
         .on_hover_text(i18n.t(hover))
         .on_disabled_hover_text(i18n.t(I18nKey::ModCodeInvalid))

@@ -59,26 +59,25 @@
       }
     }
   },
-  "shadcn": {
-    "background": "#140A1FED",
-    "foreground": "#E6D9FF",
-    "card": "#1E123090",
-    "card_foreground": "#F3ECFF",
-    "popover": "#241634E8",
-    "popover_foreground": "#FFFFFF",
-    "primary": "#B892FF",
-    "primary_foreground": "#000000",
-    "secondary": "#2A1C3A",
-    "secondary_foreground": "#F3ECFF",
-    "muted": "#1E1528",
-    "muted_foreground": "#C8B6E8",
-    "accent": "#3A2A52",
-    "accent_foreground": "#FFFFFF",
-    "destructive": "#E26A8A",
-    "destructive_foreground": "#FFFFFF",
-    "border": "#B892FF22",
-    "input": "#2A1C3A60",
-    "ring": "#B892FF",
-    "radius": 20.0
+  "glass": {
+    "text": "#F2EAFF",
+    "text2": "#F2EAFFB0",
+    "highlight": "#B892FF",
+    "danger": "#E26A8A",
+    "control": "#FFFFFF1A",
+    "line": "#FFFFFF14",
+    "line_strong": "#FFFFFF24",
+    "glass_strong": "#261C34DC",
+    "fill": "#FFFFFF0F",
+    "fill2": "#FFFFFF1A",
+    "sel": "#B892FFE6",
+    "radius": 10.0,
+    "wallpaper": [
+      "#452580",
+      "#6B285E",
+      "#422C69",
+      "#252455",
+      "#140A20"
+    ]
   }
 }

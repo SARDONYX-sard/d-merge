@@ -9,7 +9,7 @@
 mod crc;
 mod patch;
 
-use egui_widgets::{notify::Notification, shadcn::Button};
+use egui_widgets::{glass::Button, notify::Notification};
 use gui_shared::{
     i18n::{I18nKey, I18nMap},
     settings::{pages, ui},
@@ -99,10 +99,10 @@ impl PatchEditorPage {
         i18n: &I18nMap,
         notify: &mut Notification,
         paths: PatchPaths<'_>,
-        prefs: (&mut pages::patch_editor::PatchEditorSettings, &mut ui::editor::LspOptions),
+        editor: &mut ui::editor::LspOptions,
         keys: &mut keybinding::Keybindings,
     ) {
-        self.patch.user_patch_window(ctx, i18n, notify, paths, prefs, keys);
+        self.patch.user_patch_window(ctx, i18n, notify, paths, editor, keys);
     }
 
     /// `Edit...` in a conflict: the value goes into the user patch, and its window shows it.

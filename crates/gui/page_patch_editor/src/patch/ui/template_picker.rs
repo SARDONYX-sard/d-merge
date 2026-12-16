@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use egui_widgets::shadcn::TextEdit;
+use egui_widgets::glass::TextEdit;
 use fast_hash::HashSet;
 use gui_shared::i18n::{I18nKey, I18nMap};
 use stdx::text::contains_ignore_case;
@@ -128,7 +128,7 @@ fn tree_ui<'a>(
                         RowKind::Dir { path, open } => {
                             let glyph = if open { "▼" } else { "▶" };
                             let label = egui::RichText::new(format!("{glyph} {}", row.name)).monospace();
-                            if ui.add(egui::Button::selectable(false, label)).clicked() {
+                            if ui.add(egui_widgets::glass::Button::selectable(false, label)).clicked() {
                                 toggle = Some(path);
                             }
                         }
@@ -176,7 +176,8 @@ const EXT_COLOR: egui::Color32 = egui::Color32::from_rgb(90, 150, 220);
 /// `path  Nemesis`, or `path  Ext` for a template Nemesis does not have: which engine folder Export
 /// writes it to, as a tag of its own color. Returns "clicked".
 fn file_button(ui: &mut egui::Ui, label: &str, entry: &TemplateEntry, i18n: &I18nMap) -> bool {
-    let clicked = ui.add(egui::Button::selectable(false, egui::RichText::new(label).monospace())).clicked();
+    let clicked =
+        ui.add(egui_widgets::glass::Button::selectable(false, egui::RichText::new(label).monospace())).clicked();
     if entry.nemesis {
         ui.weak("Nemesis").on_hover_text(i18n.t(I18nKey::TemplateNemesisHover));
     } else {

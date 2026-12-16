@@ -1,30 +1,4 @@
-//! Theme editor window and settings types.
-//!
-//! # Window layout
-//!
-//! ```text
-//! ┌─ Theme Editor ──────────────────────────────────────────┐
-//! │  Preset: [dark-ocean        ▼] [Load] [<>] [Delete]     │
-//! │  Save as [_________________ ] [Save]                    │
-//! │  <status message (yellow)>                              |
-//! ├─────────────────────────────────────────────────────────┤
-//! │  ▼ egui Visuals                                         │
-//! │    dark mode [✓]                                        │
-//! │    disabled alpha [────●────]                           │
-//! │    window fill [■]                                      │
-//! |    panel fill [■]                                       │
-//! |    …                                                    │
-//! ├─────────────────────────────────────────────────────────┤
-//! │  ▼ Widgets                                              │
-//! │    [Noninteractive][Inactive][Hovered][Active][Open]    │
-//! │    bg_fill [■]                                          │
-//! |    weak_bg_fill [■]                                     │
-//! |    …                                                    │
-//! ├─────────────────────────────────────────────────────────┤
-//! │  ▼ shadcn Colors                                        │
-//! │    background [■]  foreground [■]  …                    │
-//! └─────────────────────────────────────────────────────────┘
-//! ```
+//! Edit the shared Glass palette and optional egui overrides.
 mod cache;
 mod preset;
 
@@ -33,11 +7,13 @@ use gui_shared::{fs::open_existing_dir_or_ancestor, settings::ui::theme::*};
 use crate::{
     theme::EguiColorExt as _,
     ui::{
+        glass::{Button, Checkbox, ComboBox, Label, Palette, Slider, TextEdit},
         notify::Notification,
-        shadcn::{Button, Checkbox, ComboBox, Label, Slider, TextEdit, ToggleGroup, theme::ShadcnTheme},
         theme::cache::ThemeCache,
     },
 };
+
+pub(crate) type ThemePreset = gui_shared::settings::ui::theme::ThemePreset<Palette>;
 
 // ─── Widget-state tab ────────────────────────────────────────────────────────
 
@@ -105,7 +81,8 @@ impl ThemeManager {
         let themes_dir = themes_dir.into();
         let cache = cache::ThemeCache::new(&themes_dir);
         // If we don't fall back to a default theme, we won't be able to edit anything when the Theme directory is empty.
-        let preset = selected.and_then(|name| cache.get(name).ok()).unwrap_or_else(dark_preset);
+        let preset =
+            selected.and_then(|name| cache.get(name).ok()).unwrap_or_else(|| preset::from_glass(Palette::dark()));
 
         let names = cache.names();
         let selected_index = names.iter().position(|n| Some(n.as_str()) == selected).unwrap_or(0);
@@ -121,41 +98,46 @@ impl ThemeManager {
         }
     }
 
-    pub(crate) fn current_bg_color(&self) -> Option<&Rgba> {
-        self.editing.as_ref().map(|preset| &preset.visuals.panel_fill)
-    }
-
     /// Name that is currently selected in the combo-box.
     pub(crate) fn selected_name(&self) -> Option<&str> {
         self.names.get(self.selected_index).map(String::as_str)
     }
 
-    fn load_by_name(&mut self, name: &str) {
+    fn load_by_name(&mut self, name: &str) -> bool {
         match self.cache.get(name) {
             Ok(preset) => {
                 self.save_name = name.to_string();
                 self.editing = Some(preset);
                 self.status.clear();
                 self.status.success(format!("Loaded theme: {name}"));
+                true
             }
             Err(e) => {
                 self.status.error(format!("Load failed: {e}"));
+                false
             }
         }
     }
 
-    fn load_selected(&mut self) {
-        if let Some(name) = self.names.get(self.selected_index).cloned() {
-            self.load_by_name(&name);
-        }
+    fn load_selected(&mut self) -> bool {
+        self.names.get(self.selected_index).cloned().is_some_and(|name| self.load_by_name(&name))
     }
 
-    fn save_current(&mut self) {
+    fn save_current(&mut self) -> bool {
+        let name = self.save_name.trim();
+        if name.is_empty() || name.contains(['/', '\\', ':']) || matches!(name, "." | "..") {
+            self.status.error("Enter a theme file name.");
+            return false;
+        }
+        self.save_name = name.to_owned();
         let Some(editing) = &mut self.editing else {
             self.status.error("Nothing to save — load a preset first.");
-            return;
+            return false;
         };
 
+        if let Some(palette) = &editing.palette {
+            editing.glass = preset::from_palette(palette);
+        }
         let preset = editing.clone();
 
         match self.cache.save(self.save_name.clone(), preset) {
@@ -164,9 +146,11 @@ impl ThemeManager {
                 self.names = self.cache.names();
                 self.selected_index = self.names.iter().position(|n| n == &self.save_name).unwrap_or(0);
                 self.status.success(format!("Saved \"{}\".", self.save_name));
+                true
             }
             Err(e) => {
                 self.status.error(format!("Save failed: {e}"));
+                false
             }
         }
     }
@@ -194,14 +178,9 @@ impl ThemeManager {
     pub(crate) fn show(&mut self, ctx: &egui::Context, open: &mut bool) -> Option<SettingsUpdate> {
         let mut update: Option<SettingsUpdate> = None;
 
-        egui_widgets::window_near_pointer(ctx, "Theme Editor")
-            .open(open)
-            .default_width(380.0)
-            .min_width(300.0)
-            .resizable(true)
-            .show(ctx, |ui| {
-                update = self.ui_contents(ui);
-            });
+        egui_glass::GlassWindow::new("theme_editor", "Theme Editor").size(450.0, 510.0).show(ctx, open, |ui| {
+            update = self.ui_contents(ui);
+        });
 
         update
     }
@@ -225,13 +204,11 @@ impl ThemeManager {
                     .show_index(ui, &mut self.selected_index, names.len(), |i| names.get(i).map_or("", String::as_str))
                     .changed()
                 {
-                    selection_changed = true;
-                    self.load_selected();
+                    selection_changed = self.load_selected();
                 }
 
                 if ui.add(Button::new("Load")).clicked() {
-                    selection_changed = true;
-                    self.load_selected();
+                    selection_changed = self.load_selected();
                 }
 
                 if ui.add(Button::new("⟳")).on_hover_text("Reload themes directory").clicked() {
@@ -246,19 +223,14 @@ impl ThemeManager {
                 ui.add(TextEdit::singleline(&mut self.save_name).desired_width(220.0));
 
                 if ui.add(Button::new("Save")).clicked() {
-                    self.save_current();
-                    selection_changed = true;
+                    selection_changed = self.save_current();
                 }
             });
             ui.end_row();
 
             // ── Status bar ────────────────────────────────────────────────────────
             ui.label("Status: ");
-            let color = {
-                self.editing.as_ref().map_or(egui::Color32::WHITE, |preset| {
-                    self.status.color.resolve(&preset::to_egui_visuals(&preset.visuals))
-                })
-            };
+            let color = self.status.color.resolve(ui.visuals());
             ui.colored_label(color, &self.status.message);
             ui.end_row();
         });
@@ -267,20 +239,25 @@ impl ThemeManager {
 
         // ── Editor sections (only shown when a preset is loaded) ──────────────
         if let Some(editing) = &mut self.editing {
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                egui::CollapsingHeader::new("egui Visuals").default_open(true).show(ui, |ui| {
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                if let Some(palette) = &mut editing.palette {
+                    let before = *palette;
+                    if egui_widgets::glass::palette_editor(ui, palette) {
+                        preset::update_colors(before, palette);
+                        visuals_changed = true;
+                    }
+                    editing.visuals.dark_mode = palette.dark;
+                }
+                ui.separator();
+                egui::CollapsingHeader::new("Base egui visuals").default_open(false).show(ui, |ui| {
                     visuals_changed |= visuals_ui(ui, &mut editing.visuals);
                 });
 
                 ui.add_space(4.0);
 
-                egui::CollapsingHeader::new("Widgets").default_open(false).show(ui, |ui| {
-                    let tabs = WidgetTab::ALL;
-                    let mut index = tabs.iter().position(|t| *t == self.widget_tab).unwrap_or(0);
-                    if ToggleGroup::new().show_index(ui, &mut index, tabs.len(), |i| tabs[i].label()).changed() {
-                        self.widget_tab = tabs[index];
-                    }
-
+                egui::CollapsingHeader::new("Base widget visuals").default_open(false).show(ui, |ui| {
+                    let tabs: Vec<_> = WidgetTab::ALL.iter().map(|&tab| (tab, tab.label())).collect();
+                    egui_glass::widgets::tabs(ui, "widget_states", &mut self.widget_tab, &tabs);
                     ui.separator();
 
                     let wvc = match self.widget_tab {
@@ -292,12 +269,6 @@ impl ThemeManager {
                     };
                     visuals_changed |= widget_visuals_ui(ui, wvc);
                 });
-
-                ui.add_space(4.0);
-
-                egui::CollapsingHeader::new("shadcn Colors").default_open(false).show(ui, |ui| {
-                    visuals_changed |= shadcn_ui(ui, &mut editing.shadcn);
-                });
             });
         } else {
             ui.add(Label::new("Select a preset and press Load."));
@@ -305,7 +276,7 @@ impl ThemeManager {
 
         // ── Derive update signal ──────────────────────────────────────────────
         if visuals_changed || selection_changed {
-            let selected_name = self.selected_name().unwrap_or("default").to_owned();
+            let selected_name = self.selected_name().filter(|_| selection_changed).map(str::to_owned);
 
             Some(SettingsUpdate { selected_name, preset: self.editing.clone() })
         } else {
@@ -317,7 +288,7 @@ impl ThemeManager {
 /// Payload returned from [`ThemeManager::show`] when something changed.
 pub(crate) struct SettingsUpdate {
     /// New value for `CustomTheme::selected_theme` (persist to settings.json).
-    pub(crate) selected_name: String,
+    pub(crate) selected_name: Option<String>,
 
     /// Current preset snapshot, ready to apply to `egui::Context`.
     /// `None` when nothing has been loaded yet.
@@ -330,10 +301,6 @@ fn visuals_ui(ui: &mut egui::Ui, v: &mut VisualsConfig) -> bool {
     let mut changed = false;
 
     egui::Grid::new("visuals_grid").num_columns(2).spacing([12.0, 4.0]).show(ui, |ui| {
-        ui.add(Label::new("Dark mode"));
-        changed |= ui.add(Checkbox::without_text(&mut v.dark_mode)).changed();
-        ui.end_row();
-
         ui.add(Label::new("Disabled alpha"));
         changed |= ui.add(Slider::new(&mut v.disabled_alpha, 0.0..=1.0)).changed();
         ui.end_row();
@@ -453,44 +420,6 @@ fn widget_visuals_ui(ui: &mut egui::Ui, w: &mut WidgetVisualsConfig) -> bool {
     changed
 }
 
-fn shadcn_ui(ui: &mut egui::Ui, s: &mut ShadcnThemeConfig) -> bool {
-    let mut changed = false;
-
-    egui::Grid::new("shadcn_grid").num_columns(2).spacing([12.0, 4.0]).show(ui, |ui| {
-        for (label_, rgba) in [
-            ("background", &mut s.background),
-            ("foreground", &mut s.foreground),
-            ("card", &mut s.card),
-            ("card foreground", &mut s.card_foreground),
-            ("popover", &mut s.popover),
-            ("popover foreground", &mut s.popover_foreground),
-            ("primary", &mut s.primary),
-            ("primary foreground", &mut s.primary_foreground),
-            ("secondary", &mut s.secondary),
-            ("secondary foreground", &mut s.secondary_foreground),
-            ("muted", &mut s.muted),
-            ("muted foreground", &mut s.muted_foreground),
-            ("accent", &mut s.accent),
-            ("accent foreground", &mut s.accent_foreground),
-            ("destructive", &mut s.destructive),
-            ("destructive foreground", &mut s.destructive_foreground),
-            ("border", &mut s.border),
-            ("input", &mut s.input),
-            ("ring", &mut s.ring),
-        ] {
-            ui.add(Label::new(label_));
-            changed |= rgba_edit(ui, rgba);
-            ui.end_row();
-        }
-
-        ui.add(Label::new("radius"));
-        changed |= ui.add(Slider::new(&mut s.radius, 0.0..=32.0)).changed();
-        ui.end_row();
-    });
-
-    changed
-}
-
 // ─── Primitive editors ────────────────────────────────────────────────────────
 
 fn rgba_edit(ui: &mut egui::Ui, rgba: &mut Rgba) -> bool {
@@ -518,23 +447,75 @@ fn stroke_edit(ui: &mut egui::Ui, stroke: &mut StrokeConfig) -> bool {
 
 /// Apply this preset to an egui `Context`.
 pub(crate) fn apply(preset: &ThemePreset, ctx: &egui::Context) {
-    ctx.set_visuals(preset::to_egui_visuals(&preset.visuals));
-    ctx.set_global_style(egui::Style { visuals: preset::to_egui_visuals(&preset.visuals), ..Default::default() });
-
-    preset::to_shadcn_theme(&preset.shadcn).set(ctx);
+    let visuals = preset::to_egui_visuals(&preset.visuals);
+    let palette = preset.palette.unwrap_or_else(|| preset::palette(&preset.glass, visuals.dark_mode));
+    palette.install_over(ctx, visuals);
 }
 
-fn dark_preset() -> ThemePreset {
-    ThemePreset {
-        visuals: preset::from_egui_visuals(&egui::Visuals::dark(), 1.0),
-        shadcn: preset::from_shadcn_theme(&ShadcnTheme::dark()),
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn custom_material_and_colors_survive_a_fresh_cache() {
+        let dir = std::env::temp_dir().join(format!(
+            "dmerge-palette-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        std::fs::create_dir(&dir).unwrap();
+        let mut editor = ThemeManager::new(&dir, None);
+        let palette = Palette {
+            menu_blur: 4.5,
+            panel_blur: 0.0,
+            window_blur: 24.0,
+            panel_opacity: 0.73,
+            menu_opacity: 0.6,
+            menu_radius: 7,
+            wall4: egui::Color32::RED,
+            warn: egui::Color32::BLUE,
+            ..Palette::light()
+        };
+        let editing = editor.editing.as_mut().unwrap();
+        editing.palette = Some(palette);
+        editing.visuals.dark_mode = palette.dark;
+        assert!(editor.save_current());
+        let fresh = ThemeManager::new(&dir, Some("Custom"));
+        let restored = fresh.editing.unwrap();
+        std::fs::remove_file(dir.join("Custom.json")).unwrap();
+        std::fs::remove_dir(dir).unwrap();
+        assert_eq!(restored.palette, Some(palette));
+        let ctx = egui::Context::default();
+        apply(&restored, &ctx);
+        assert_eq!(ctx.global_style().visuals.override_text_color, Some(palette.text));
     }
-}
 
-#[expect(unused)]
-fn light_preset() -> ThemePreset {
-    ThemePreset {
-        visuals: preset::from_egui_visuals(&egui::Visuals::light(), 1.0),
-        shadcn: preset::from_shadcn_theme(&ShadcnTheme::light()),
+    #[test]
+    fn switching_base_keeps_custom_colors_and_updates_inherited_ones() {
+        let original = Palette { wall3: egui::Color32::GREEN, ..Palette::dark() };
+        let mut edited = Palette { dark: false, ..original };
+        preset::update_colors(original, &mut edited);
+        assert_eq!(edited, Palette { wall3: original.wall3, ..Palette::light() });
+    }
+
+    #[test]
+    fn bundled_themes_apply_visuals_before_glass() {
+        let cache = ThemeCache::new(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("themes"));
+        let ctx = egui::Context::default();
+        assert!(!cache.names().is_empty());
+        for name in cache.names() {
+            let preset = cache.get(&name).unwrap();
+            let p = preset.palette.unwrap();
+            apply(&preset, &ctx);
+            let style = ctx.global_style();
+            let v = &style.visuals;
+            assert_eq!(v.code.bg_color, preset.visuals.code_bg_color.to_egui_color32(), "{name}");
+            assert_eq!(v.disabled_alpha.to_bits(), preset.visuals.disabled_alpha.to_bits(), "{name}");
+            assert_eq!(v.panel_fill, egui::Color32::TRANSPARENT, "{name}");
+            assert_eq!(v.window_fill, p.glass_strong, "{name}");
+            assert_eq!(v.hyperlink_color, p.accent, "{name}");
+            assert_eq!(v.widgets.inactive.weak_bg_fill, p.control, "{name}");
+            assert!(p.control.a() < 255 && p.fill.a() < 255 && p.fill2.a() < 255, "{name}");
+        }
     }
 }

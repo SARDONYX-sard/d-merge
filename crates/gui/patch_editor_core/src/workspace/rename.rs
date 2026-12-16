@@ -93,6 +93,14 @@ impl Workspace {
         for tab in &mut self.session.tabs {
             rename_in_place(&mut tab.id, old, new);
         }
+        if let Some(view) = &mut self.view {
+            for tree in view.tree_open.values_mut() {
+                for (mut id, open) in std::mem::take(tree) {
+                    rename_in_place(&mut id, old, new);
+                    tree.insert(id, open);
+                }
+            }
+        }
         // The history names the objects as the work does.
         for change in self.history.revisions.iter_mut().flat_map(|revision| &mut revision.changes) {
             rename_in_place(&mut change.id, old, new);
@@ -133,6 +141,8 @@ mod tests {
         behavior.added.insert("M~1/Idle~oldc$0.txt".to_owned(), "Idle\noldc$0\n1\n0\n0\n0\n".to_owned());
         workspace.behaviors.push(behavior);
         workspace.session.selected = Some("M~1/Idle~oldc$0.txt".to_owned());
+        let view = workspace.view.get_or_insert_default();
+        view.tree_open.entry("master".into()).or_default().insert("#oldc$3".into(), true);
 
         let done = AtomicUsize::new(0);
         assert_eq!(object_count(&workspace), 1);
@@ -142,6 +152,7 @@ mod tests {
         let added = &workspace.behaviors[0].added;
         assert_eq!(added.get("M~1/Idle~newc$0.txt").map(String::as_str), Some("Idle\nnewc$0\n1\n0\n0\n0\n"));
         assert_eq!(workspace.session.selected.as_deref(), Some("M~1/Idle~newc$0.txt"));
+        assert!(workspace.view.unwrap().tree_open["master"]["#newc$3"]);
         assert!(workspace.owned.contains("Nemesis_Engine/mod/oldc/info.ini"));
     }
 }

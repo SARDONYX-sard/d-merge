@@ -78,15 +78,18 @@ impl<N: Copy + Eq + std::hash::Hash + std::fmt::Debug> Picker<N> {
         let response = area.show(ctx, |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
                 ui.set_width(WIDTH);
-                let field =
-                    ui.add(egui::TextEdit::singleline(&mut self.search).hint_text(hint).desired_width(f32::INFINITY));
+                let field = ui.add(
+                    egui_widgets::glass::TextEdit::singleline(&mut self.search)
+                        .hint_text(hint)
+                        .desired_width(f32::INFINITY),
+                );
                 if !std::mem::replace(&mut self.focused, true) {
                     field.request_focus();
                 }
                 if field.changed() {
                     self.selected = 0;
                 }
-                if self.connected && ui.button(format!("✂ {disconnect}")).clicked() {
+                if self.connected && ui.add(egui_widgets::glass::Button::new(format!("✂ {disconnect}"))).clicked() {
                     clicked = Some(None);
                 }
                 clicked = clicked.or_else(|| self.list_ui(ui, source, &shown).map(Some));
@@ -155,7 +158,8 @@ impl<N: Copy + Eq + std::hash::Hash + std::fmt::Debug> Picker<N> {
                 for at in rows {
                     let card = source.card(shown[at]);
                     let text = format!("{}   {}", card.title, card.subtitle);
-                    let response = ui.add(egui::Button::selectable(at == self.selected, text).truncate());
+                    let response =
+                        ui.add(egui_widgets::glass::Button::selectable(at == self.selected, text).truncate());
                     if response.clicked() {
                         clicked = Some(shown[at]);
                     }

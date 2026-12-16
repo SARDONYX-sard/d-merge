@@ -7,7 +7,7 @@
 //!   ...
 //! ```
 
-use egui_widgets::shadcn::{Button, Icon};
+use egui_widgets::glass::{Button, Icon};
 use gui_shared::i18n::{I18nKey, I18nMap};
 
 use super::preview::PreviewEvent;
@@ -61,7 +61,7 @@ impl EditorPane {
             }
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let follow = Button::selectable(self.follow_preview, "").icon(Icon::Crosshair).small();
+                let follow = Button::selectable(self.follow_preview, "").glyph(Icon::Crosshair).small();
                 if ui.add(follow).on_hover_text(i18n.t(I18nKey::PreviewFollowCursor)).clicked() {
                     self.follow_preview = !self.follow_preview;
                 }

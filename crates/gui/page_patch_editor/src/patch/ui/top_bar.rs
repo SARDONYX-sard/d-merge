@@ -15,8 +15,8 @@ use std::path::{Path, PathBuf};
 
 use egui_widgets::{
     HoverMarkdown as _, PathActions, PathRow,
+    glass::{Button, ComboBox, Icon, MenuItem, TextEdit, menu_button},
     notify::Notification,
-    shadcn::{Button, ComboBox, Icon, MenuItem, TextEdit, menu_button},
 };
 use gui_shared::{
     i18n::{I18nKey, I18nMap},
@@ -47,6 +47,7 @@ pub(in crate::patch) enum BarAsk {
     /// `File > New`: a new work, its output next to the open one's.
     NewWork,
     OpenMod,
+    OpenUserPatch,
     OpenRecent(RecentWork),
     CloseWork,
     Export,
@@ -67,6 +68,7 @@ pub(in crate::patch) enum BarAsk {
 /// What the editor shows after a [`BarAsk`].
 #[derive(Debug)]
 pub(in crate::patch) enum BarDone {
+    OpenUserPatch,
     /// The work changed as a whole.
     Reshow(Reshow),
     /// The objects changed under the editor: it loads the open one again.
@@ -84,7 +86,7 @@ pub(in crate::patch) fn project_bar(
     ui.horizontal(|ui| {
         asks.extend(file_menu(ui, i18n, &work.recent));
         let chevron = if panels.project_open { Icon::ChevronDown } else { Icon::ChevronRight };
-        let mut toggle = ui.add(Button::new("").icon(chevron).small()).clicked();
+        let mut toggle = ui.add(Button::new("").glyph(chevron).small()).clicked();
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let ready = !work.place.output.trim().is_empty() && !work.workspace.behaviors.is_empty();
@@ -198,6 +200,7 @@ pub(in crate::patch) fn apply(
             return Some(refs_changed(work));
         }
 
+        BarAsk::OpenUserPatch => return Some(BarDone::OpenUserPatch),
         BarAsk::ClearUserPatch => return Some(BarDone::Reshow(work.clear_user_patch(notify, i18n))),
     }
     None
@@ -219,7 +222,7 @@ fn open_cache(work: &mut Work, shown: Shown<'_>, notify: &mut Notification, i18n
 }
 
 /// `File ▾`: `New`, `Open`, `Open Recent`, `Close`, like VS Code's.
-fn file_menu(ui: &mut egui::Ui, i18n: &I18nMap, recent: &[RecentWork]) -> Option<BarAsk> {
+pub(in crate::patch) fn file_menu(ui: &mut egui::Ui, i18n: &I18nMap, recent: &[RecentWork]) -> Option<BarAsk> {
     let mut asked = None;
     // With a frame and an arrow: it should be seen to be a menu.
     let button = Button::new(format!("{} ▾", i18n.t(I18nKey::FileLabel)));
@@ -227,21 +230,29 @@ fn file_menu(ui: &mut egui::Ui, i18n: &I18nMap, recent: &[RecentWork]) -> Option
         let items = [
             (I18nKey::WorkNew, I18nKey::WorkNewHover, Icon::FilePlus, BarAsk::NewWork),
             (I18nKey::ModOpen, I18nKey::ModOpenHover, Icon::FolderOpen, BarAsk::OpenMod),
+            (I18nKey::UserPatchTitle, I18nKey::UserPatchHover, Icon::FolderOpen, BarAsk::OpenUserPatch),
         ];
         for (label, hover, icon, ask) in items {
-            if ui.add(MenuItem::new(i18n.t(label)).icon(icon)).on_hover_markdown(i18n.t(hover)).clicked() {
+            if ui
+                .add(MenuItem::new(i18n.t(label)).glyph(icon).close_on_click(true))
+                .on_hover_markdown(i18n.t(hover))
+                .clicked()
+            {
                 asked = Some(ask);
             }
         }
 
-        ui.menu_button(i18n.t(I18nKey::WorkOpenRecent), |ui| {
-            if let Some(work) = recent_list(ui, recent, i18n) {
-                asked = Some(BarAsk::OpenRecent(work));
-            }
-        });
+        ui.menu_button(
+            i18n.t(I18nKey::WorkOpenRecent),
+            egui_widgets::glass::frost::menu_contents(|ui| {
+                if let Some(work) = recent_list(ui, recent, i18n) {
+                    asked = Some(BarAsk::OpenRecent(work));
+                }
+            }),
+        );
 
         ui.separator();
-        let close = ui.add(MenuItem::new(i18n.t(I18nKey::WorkClose)).icon(Icon::X));
+        let close = ui.add(MenuItem::new(i18n.t(I18nKey::WorkClose)).glyph(Icon::X).close_on_click(true));
         if close.on_hover_text(i18n.t(I18nKey::WorkCloseHover)).clicked() {
             asked = Some(BarAsk::CloseWork);
         }
@@ -276,7 +287,7 @@ fn export_buttons(ui: &mut egui::Ui, i18n: &I18nMap, ready: bool, format: Export
 /// `Open work data`, always in reach. Its hover says where that is (`dir`). Returns whether it was
 /// clicked.
 pub(super) fn cache_button(ui: &mut egui::Ui, i18n: &I18nMap, dir: &Path) -> bool {
-    let button = Button::new(i18n.t(I18nKey::WorkOpenCacheDir)).icon(Icon::FolderOpen);
+    let button = Button::new(i18n.t(I18nKey::WorkOpenCacheDir)).glyph(Icon::FolderOpen);
     let response = ui.add(button).on_hover_ui(|ui| {
         egui_widgets::markdown::hover_markdown(ui, i18n.t(I18nKey::WorkCacheDirHover));
         ui.monospace(dir.to_string_lossy());
@@ -301,7 +312,7 @@ fn source_row(ui: &mut egui::Ui, i18n: &I18nMap, mod_dir: &str, notify: &mut Not
     let error = PathRow::new(i18n.t(I18nKey::WorkSourceLabel), "", PATH_ACTIONS)
         .open_hover(i18n.t(I18nKey::WorkSourceHover))
         .show_read_only(ui, mod_dir, |ui| {
-            let button = Button::new(i18n.t(I18nKey::ModReload)).icon(Icon::RefreshCcw);
+            let button = Button::new(i18n.t(I18nKey::ModReload)).glyph(Icon::RefreshCcw);
             reload = ui.add(button).on_hover_text(i18n.t(I18nKey::ModReloadHover)).clicked();
         });
     if let Some(err) = error {
@@ -370,7 +381,7 @@ pub(super) fn recent_list(ui: &mut egui::Ui, recent: &[RecentWork], i18n: &I18nM
     let mut picked = None;
     for work in recent {
         // Also on the start screen, in no menu: the File menu closes itself once one is picked.
-        let item = MenuItem::new(format!("{}  {}", work.mod_code, work.output)).icon(Icon::FolderOpen).keep_open();
+        let item = MenuItem::new(format!("{}  {}", work.mod_code, work.output)).glyph(Icon::FolderOpen);
         if ui.add(item).clicked() {
             picked = Some(work.clone());
         }

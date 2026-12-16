@@ -20,7 +20,7 @@
 use egui_code_editor::languages::Xml;
 use egui_widgets::{
     HoverMarkdown as _,
-    shadcn::{Button, Icon},
+    glass::{Button, Icon},
 };
 use gui_shared::i18n::{I18nKey, I18nMap};
 
@@ -124,7 +124,7 @@ fn panel_ui(
     ui.horizontal(|ui| {
         ui.strong(i18n.t(I18nKey::MergeTitle)).on_hover_markdown(i18n.t(I18nKey::MergeHover));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            close = ui.add(Button::new("").icon(Icon::X).small()).clicked();
+            close = ui.add(Button::new("").glyph(Icon::X).small()).clicked();
             let all = Button::new(i18n.t(I18nKey::MergeAcceptAll)).small();
             if ui.add(all).on_hover_markdown(i18n.t(I18nKey::MergeAcceptAllHover)).clicked() {
                 picked = Some(MergePick::Accept(merge::all_lines(values)));
@@ -236,7 +236,7 @@ fn side_ui(ui: &mut egui::Ui, i18n: &I18nMap, side: &resolve::MergeSide, origina
     }
     for line in &side.lines {
         ui.horizontal(|ui| {
-            let insert = ui.add(Button::new("").icon(Icon::Plus).small());
+            let insert = ui.add(Button::new("").glyph(Icon::Plus).small());
             if insert.on_hover_markdown(i18n.t(I18nKey::MergeInsertHover)).clicked() {
                 picked = Some(MergePick::Insert(vec![line.clone()]));
             }

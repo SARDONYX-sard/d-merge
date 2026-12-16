@@ -23,7 +23,7 @@
 
 use egui_widgets::{
     HoverMarkdown as _,
-    shadcn::{Button, TextEdit},
+    glass::{Button, TextEdit},
 };
 use gui_shared::{
     i18n::{I18nKey, I18nMap},
@@ -161,7 +161,7 @@ fn conflict_ui(ui: &mut egui::Ui, i18n: &I18nMap, scan: &mut ConflictScan, mod_i
                             let selected = scan.is_selected(point);
                             let winner = scan.winner_of(&found, point).map(|winner| winner.name.as_str());
                             let text = row_text(ui, glyph, point, winner);
-                            if ui.add(egui::Button::selectable(selected, text)).clicked() {
+                            if ui.add(egui_widgets::glass::Button::selectable(selected, text)).clicked() {
                                 scan.select(point);
                             }
                         }

@@ -15,7 +15,7 @@
 //! A number being dragged is kept apart (egui's memory) and written once the drag ends: the
 //! object's text, its graph and its problems are not redone every frame.
 
-use egui_widgets::shadcn::{Checkbox, ComboBox, NumberInput, TextEdit};
+use egui_widgets::glass::{Checkbox, ComboBox, NumberInput, TextEdit};
 use nemesis_diff::schema::{FieldSchema, TypeKind};
 
 /// The height of an input: a row of the details.

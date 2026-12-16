@@ -1,6 +1,6 @@
 //! The panel under the mod list: log controls and the patch button.
 
-use egui_widgets::shadcn::{Button, ComboBox, Icon};
+use egui_widgets::glass::{Button, ComboBox, Icon};
 use gui_shared::{fs::open_existing_dir_or_ancestor, i18n::I18nKey, log::LogLevel};
 
 use super::PatchView;
@@ -15,7 +15,7 @@ impl PatchView<'_> {
         let panel = egui::Panel::bottom("bottom_panel").frame(self.ctx.panel_frame);
 
         panel.show(ui, |ui| {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 self.ui_log_level_box(ui);
 
                 self.add_button(ui, ctx, I18nKey::LogDir, |app, _| {
@@ -42,7 +42,7 @@ impl PatchView<'_> {
                         self.ctx.i18n.t(I18nKey::PatchButton)
                     };
                     if ui
-                        .add_sized([120.0, 40.0], Button::new(label).icon(Icon::Layers).full_width().primary())
+                        .add(Button::new(label).glyph(Icon::Layers).min_size(egui::vec2(120.0, 40.0)).primary())
                         .clicked()
                     {
                         self.page.run.start(
@@ -54,20 +54,20 @@ impl PatchView<'_> {
                         );
                     }
                 });
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.pandora_button(ui));
+                self.settings_extra_button(ui);
             });
         });
     }
 
-    /// Convenience helper: renders a fixed-size button and calls `f` on click.
+    /// Convenience helper: renders a button with a minimum size and calls `f` on click.
     ///
     /// Reduces boilerplate in [`ui_bottom_panel`] where every button follows
-    /// the same `add_sized` + `clicked` + closure pattern.
+    /// the same `add` + `clicked` + closure pattern.
     fn add_button<F>(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, key: I18nKey, f: F)
     where
         F: FnOnce(&mut Self, &egui::Context),
     {
-        if ui.add_sized([120.0, 40.0], Button::new(self.ctx.i18n.t(key)).icon(Icon::Logs).full_width()).clicked() {
+        if ui.add(Button::new(self.ctx.i18n.t(key)).glyph(Icon::Logs).min_size(egui::vec2(120.0, 40.0))).clicked() {
             f(self, ctx);
         }
     }

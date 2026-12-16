@@ -20,7 +20,7 @@ use gui_shared::{
 
 use crate::{
     app::App,
-    ui::shadcn::{Button, Checkbox, ComboBox, TextEdit, ToggleGroup},
+    ui::glass::{Button, ComboBox, Switch, TextEdit},
 };
 
 const GRID_SPACING: [f32; 2] = [8.0, 6.0];
@@ -61,13 +61,12 @@ impl App {
             return;
         }
         // Owned: the content borrows `self` mutably.
-        let title: egui::WidgetText = self.i18n.t(I18nKey::SettingsButton).into();
+        let title = self.i18n.t(I18nKey::SettingsButton).to_owned();
         let mut open = true;
-        egui_widgets::show_modal(ctx, title, &mut open, |ui| {
+        egui_glass::GlassWindow::new("settings", title).modal(0.8).show(ctx, &mut open, |ui| {
             let tabs = [I18nKey::SettingsDisplayLabel, I18nKey::LoggingTitleLabel, I18nKey::SettingsAboutLabel];
-            let mut tab = self.settings_tab as usize;
-            ToggleGroup::new().show_index(ui, &mut tab, tabs.len(), |at| self.i18n.t(tabs[at]));
-            self.settings_tab = SettingsTab::ALL[tab.min(SettingsTab::ALL.len() - 1)];
+            let items = SettingsTab::ALL.map(|tab| (tab, self.i18n.t(tabs[tab as usize])));
+            egui_glass::widgets::tabs(ui, "settings_tabs", &mut self.settings_tab, &items);
             ui.add_space(8.0);
 
             egui::ScrollArea::vertical().id_salt("settings_window_scroll").show(ui, |ui| match self.settings_tab {
@@ -259,7 +258,7 @@ impl App {
                 self.reload_background(ui.ctx());
             }
 
-            ui.add(Checkbox::new(
+            ui.add(Switch::new(
                 &mut self.settings.ui.background_image.enabled,
                 self.i18n.t(I18nKey::BackgroundImageEnabled),
             ))

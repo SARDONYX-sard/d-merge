@@ -1,10 +1,10 @@
 //! Serializable application theme definitions.
 
 use gui_shared::settings::ui::theme::{
-    Rgba, ShadcnThemeConfig, StrokeConfig, VisualsConfig, WidgetVisualsConfig, WidgetsConfig,
+    GlassColors, Rgba, StrokeConfig, VisualsConfig, WidgetVisualsConfig, WidgetsConfig,
 };
 
-use crate::{theme::EguiColorExt, ui::shadcn::theme::ShadcnTheme};
+use crate::{theme::EguiColorExt, ui::glass::Palette};
 
 pub(super) fn to_egui_visuals(visual: &VisualsConfig) -> egui::Visuals {
     let mut v = if visual.dark_mode { egui::Visuals::dark() } else { egui::Visuals::light() };
@@ -13,7 +13,8 @@ pub(super) fn to_egui_visuals(visual: &VisualsConfig) -> egui::Visuals {
     v.hyperlink_color = visual.hyperlink_color.to_egui_color32();
     v.faint_bg_color = visual.faint_bg_color.to_egui_color32();
     v.extreme_bg_color = visual.extreme_bg_color.to_egui_color32();
-    v.code_bg_color = visual.code_bg_color.to_egui_color32();
+    v.text_edit_bg_color = visual.text_edit_bg_color.map(EguiColorExt::to_egui_color32);
+    v.code.bg_color = visual.code_bg_color.to_egui_color32();
     v.warn_fg_color = visual.warn_fg_color.to_egui_color32();
     v.error_fg_color = visual.error_fg_color.to_egui_color32();
     v.window_fill = visual.window_fill.to_egui_color32();
@@ -23,10 +24,10 @@ pub(super) fn to_egui_visuals(visual: &VisualsConfig) -> egui::Visuals {
     v.window_corner_radius = visual.window_corner_radius.into();
     v.menu_corner_radius = visual.menu_corner_radius.into();
     v.button_frame = visual.button_frame;
-    v.striped = visual.striped;
+    v.grid.striped = visual.striped;
+    v.table.striped = visual.striped;
     v.slider_trailing_fill = visual.slider_trailing_fill;
-    // TODO: disabled_alpha is on egui::Style, not Visuals, so callers must also
-    // set ctx.style_mut(|s| s.disabled_alpha = visual.disabled_alpha).
+    v.disabled_alpha = visual.disabled_alpha;
 
     let map_wvc = |wvc: &WidgetVisualsConfig| egui::style::WidgetVisuals {
         bg_fill: wvc.bg_fill.to_egui_color32(),
@@ -46,51 +47,31 @@ pub(super) fn to_egui_visuals(visual: &VisualsConfig) -> egui::Visuals {
     v
 }
 
-pub(super) fn to_shadcn_theme(shadcn_theme: &ShadcnThemeConfig) -> ShadcnTheme {
-    let ShadcnThemeConfig {
-        background,
-        foreground,
-        card,
-        card_foreground,
-        popover,
-        popover_foreground,
-        primary,
-        primary_foreground,
-        secondary,
-        secondary_foreground,
-        muted,
-        muted_foreground,
-        accent,
-        accent_foreground,
-        destructive,
-        destructive_foreground,
-        border,
-        input,
-        ring,
-        radius,
-    } = shadcn_theme;
-
-    ShadcnTheme {
-        background: background.to_egui_color32(),
-        foreground: foreground.to_egui_color32(),
-        card: card.to_egui_color32(),
-        card_foreground: card_foreground.to_egui_color32(),
-        popover: popover.to_egui_color32(),
-        popover_foreground: popover_foreground.to_egui_color32(),
-        primary: primary.to_egui_color32(),
-        primary_foreground: primary_foreground.to_egui_color32(),
-        secondary: secondary.to_egui_color32(),
-        secondary_foreground: secondary_foreground.to_egui_color32(),
-        muted: muted.to_egui_color32(),
-        muted_foreground: muted_foreground.to_egui_color32(),
-        accent: accent.to_egui_color32(),
-        accent_foreground: accent_foreground.to_egui_color32(),
-        destructive: destructive.to_egui_color32(),
-        destructive_foreground: destructive_foreground.to_egui_color32(),
-        border: border.to_egui_color32(),
-        input: input.to_egui_color32(),
-        ring: ring.to_egui_color32(),
-        radius: *radius,
+pub(super) fn palette(colors: &GlassColors, dark: bool) -> Palette {
+    let base = if dark { Palette::dark() } else { Palette::light() };
+    let [wall1, wall2, wall3, wall4, wall_base] =
+        colors.wallpaper.map_or([base.wall1, base.wall2, base.wall3, base.wall4, base.wall_base], |colors| {
+            colors.map(EguiColorExt::to_egui_color32)
+        });
+    Palette {
+        wall1,
+        wall2,
+        wall3,
+        wall4,
+        wall_base,
+        text: colors.text.to_egui_color32(),
+        text2: colors.text2.to_egui_color32(),
+        accent: colors.highlight.to_egui_color32(),
+        danger: colors.danger.to_egui_color32(),
+        control: colors.control.to_egui_color32(),
+        line: colors.line.to_egui_color32(),
+        line_strong: colors.line_strong.to_egui_color32(),
+        glass_strong: colors.glass_strong.to_egui_color32(),
+        fill: colors.fill.to_egui_color32(),
+        fill2: colors.fill2.to_egui_color32(),
+        sel: colors.sel.to_egui_color32(),
+        menu_radius: colors.radius.clamp(0.0, 32.0).round() as u8,
+        ..base
     }
 }
 
@@ -109,7 +90,7 @@ pub(super) fn from_egui_visuals(visuals: &egui::Visuals, disabled_alpha: f32) ->
         hyperlink_color: Rgba::from_egui_color32(visuals.hyperlink_color),
         faint_bg_color: Rgba::from_egui_color32(visuals.faint_bg_color),
         extreme_bg_color: Rgba::from_egui_color32(visuals.extreme_bg_color),
-        code_bg_color: Rgba::from_egui_color32(visuals.code_bg_color),
+        code_bg_color: Rgba::from_egui_color32(visuals.code.bg_color),
         warn_fg_color: Rgba::from_egui_color32(visuals.warn_fg_color),
         error_fg_color: Rgba::from_egui_color32(visuals.error_fg_color),
         window_fill: Rgba::from_egui_color32(visuals.window_fill),
@@ -124,7 +105,7 @@ pub(super) fn from_egui_visuals(visuals: &egui::Visuals, disabled_alpha: f32) ->
         menu_corner_radius: visuals.menu_corner_radius.sw,
 
         button_frame: visuals.button_frame,
-        striped: visuals.striped,
+        striped: visuals.table.striped,
         slider_trailing_fill: visuals.slider_trailing_fill,
         disabled_alpha,
 
@@ -135,31 +116,53 @@ pub(super) fn from_egui_visuals(visuals: &egui::Visuals, disabled_alpha: f32) ->
             active: map_wvc(&visuals.widgets.active),
             open: map_wvc(&visuals.widgets.open),
         },
-        text_edit_bg_color: None,
+        text_edit_bg_color: visuals.text_edit_bg_color.map(Rgba::from_egui_color32),
     }
 }
 
-pub(super) fn from_shadcn_theme(theme: &ShadcnTheme) -> ShadcnThemeConfig {
-    ShadcnThemeConfig {
-        background: Rgba::from_egui_color32(theme.background),
-        foreground: Rgba::from_egui_color32(theme.foreground),
-        card: Rgba::from_egui_color32(theme.card),
-        card_foreground: Rgba::from_egui_color32(theme.card_foreground),
-        popover: Rgba::from_egui_color32(theme.popover),
-        popover_foreground: Rgba::from_egui_color32(theme.popover_foreground),
-        primary: Rgba::from_egui_color32(theme.primary),
-        primary_foreground: Rgba::from_egui_color32(theme.primary_foreground),
-        secondary: Rgba::from_egui_color32(theme.secondary),
-        secondary_foreground: Rgba::from_egui_color32(theme.secondary_foreground),
-        muted: Rgba::from_egui_color32(theme.muted),
-        muted_foreground: Rgba::from_egui_color32(theme.muted_foreground),
-        accent: Rgba::from_egui_color32(theme.accent),
-        accent_foreground: Rgba::from_egui_color32(theme.accent_foreground),
-        destructive: Rgba::from_egui_color32(theme.destructive),
-        destructive_foreground: Rgba::from_egui_color32(theme.destructive_foreground),
-        border: Rgba::from_egui_color32(theme.border),
-        input: Rgba::from_egui_color32(theme.input),
-        ring: Rgba::from_egui_color32(theme.ring),
-        radius: theme.radius,
+pub(super) fn from_palette(theme: &Palette) -> GlassColors {
+    GlassColors {
+        text: Rgba::from_egui_color32(theme.text),
+        text2: Rgba::from_egui_color32(theme.text2),
+        highlight: Rgba::from_egui_color32(theme.accent),
+        danger: Rgba::from_egui_color32(theme.danger),
+        control: Rgba::from_egui_color32(theme.control),
+        line: Rgba::from_egui_color32(theme.line),
+        line_strong: Rgba::from_egui_color32(theme.line_strong),
+        glass_strong: Rgba::from_egui_color32(theme.glass_strong),
+        fill: Rgba::from_egui_color32(theme.fill),
+        fill2: Rgba::from_egui_color32(theme.fill2),
+        sel: Rgba::from_egui_color32(theme.sel),
+        radius: f32::from(theme.menu_radius),
+        wallpaper: Some(
+            [theme.wall1, theme.wall2, theme.wall3, theme.wall4, theme.wall_base].map(Rgba::from_egui_color32),
+        ),
+    }
+}
+
+/// Rebase unchanged colors when changing mode, retaining deliberate customizations.
+pub(super) fn update_colors(before: Palette, palette: &mut Palette) {
+    if palette.dark != before.dark {
+        let mut old = if before.dark { Palette::dark() } else { Palette::light() };
+        let mut new = if palette.dark { Palette::dark() } else { Palette::light() };
+        for ((_, _, current), ((_, _, old), (_, _, new))) in
+            palette.colors_mut().into_iter().zip(old.colors_mut().into_iter().zip(new.colors_mut()))
+        {
+            if *current == *old {
+                *current = *new;
+            }
+        }
+    }
+    if before.accent != palette.accent && before.sel == palette.sel && before.sel == before.accent.gamma_multiply(0.9) {
+        palette.sel = palette.accent.gamma_multiply(0.9);
+    }
+}
+
+pub(super) fn from_glass(p: Palette) -> super::ThemePreset {
+    let visuals = if p.dark { egui::Visuals::dark() } else { egui::Visuals::light() };
+    super::ThemePreset {
+        visuals: from_egui_visuals(&visuals, visuals.disabled_alpha),
+        glass: from_palette(&p),
+        palette: Some(p),
     }
 }

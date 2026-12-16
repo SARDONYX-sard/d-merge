@@ -160,7 +160,7 @@ pub(crate) mod v2 {
                 },
                 log: LogSettings {
                     dir_path: format!("{}/.d_merge/logs", old.output_dir),
-                    level: LogLevel::Debug,
+                    level: old.log_level,
                     ..Default::default()
                 },
                 vfs: ModListSettings {

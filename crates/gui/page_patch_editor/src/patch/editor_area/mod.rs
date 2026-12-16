@@ -12,7 +12,7 @@ mod tab_bar;
 mod tab_events;
 mod view;
 
-use gui_shared::settings::{pages::patch_editor::PatchEditorSettings, ui::editor::LspOptions};
+use gui_shared::settings::{pages::patch_editor::WorkspaceView, ui::editor::LspOptions};
 
 pub(super) use self::view::EditorOut;
 use self::{pane::EditorPane, revision_view::Views};
@@ -175,11 +175,11 @@ impl EditorArea {
     }
 
     /// What is shown beside the editor (the preview, the inline diff), as the settings have it.
-    pub(in crate::patch) const fn read_view(&mut self, settings: &PatchEditorSettings) {
+    pub(in crate::patch) const fn read_view(&mut self, settings: &WorkspaceView) {
         self.pane.read_view(settings);
     }
 
-    pub(in crate::patch) const fn write_view(&self, settings: &mut PatchEditorSettings) {
+    pub(in crate::patch) const fn write_view(&self, settings: &mut WorkspaceView) {
         self.pane.write_view(settings);
     }
 

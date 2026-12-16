@@ -3,7 +3,7 @@
 use egui::Label;
 use egui_widgets::{
     HoverMarkdown as _, PathActions, PathRow,
-    shadcn::{Checkbox, ComboBox, RadioButton},
+    glass::{ComboBox, Switch},
 };
 use gui_shared::{
     i18n::I18nKey,
@@ -13,7 +13,7 @@ use gui_shared::{
 use super::PatchView;
 
 impl PatchView<'_> {
-    /// Renders the execution-mode radio buttons and global option checkboxes.
+    /// Renders the execution-mode buttons and option switches.
     ///
     /// Contains: VFS / Manual mode, target runtime combo, debug output,
     /// auto-remove meshes, generate FNIS ESP, auto-run, transparent.
@@ -21,18 +21,15 @@ impl PatchView<'_> {
         let panel = egui::Panel::top("ui_top_options").frame(self.ctx.panel_frame);
 
         panel.show(ui, |ui| {
-            // As high as its fields: their labels beside them (see `field_row`).
-            egui_widgets::shadcn::field_row(ui, |ui| {
-                self.ui_execution_mode(ui);
-
-                ui.separator();
-
-                self.ui_target_runtime_box(ui);
-                self.ui_parser_mode(ui);
-                self.ui_behavior_options(ui);
+            egui::ScrollArea::horizontal().id_salt("patch_options").show(ui, |ui| {
+                egui_widgets::glass::field_row(ui, |ui| {
+                    self.ui_execution_mode(ui);
+                    ui.separator();
+                    self.ui_target_runtime_box(ui);
+                    self.ui_parser_mode(ui);
+                    self.ui_behavior_options(ui);
+                });
             });
-
-            ui.add_space(6.0);
         });
     }
 
@@ -47,11 +44,7 @@ impl PatchView<'_> {
             ];
 
             for (mode, label, hover) in items {
-                if ui
-                    .add(RadioButton::new(self.ctx.settings.behavior.mode == mode, label))
-                    .on_hover_markdown(hover)
-                    .clicked()
-                {
+                if ui.radio(self.ctx.settings.behavior.mode == mode, label).on_hover_markdown(hover).clicked() {
                     self.ctx.settings.behavior.mode = mode;
                     self.page.fetch_mods(self.ctx.settings);
                 }
@@ -66,7 +59,7 @@ impl PatchView<'_> {
     fn ui_target_runtime_box(&mut self, ui: &mut egui::Ui) {
         use skyrim_data_dir::Runtime;
 
-        egui_widgets::shadcn::field_row(ui, |ui| {
+        egui_widgets::glass::field_row(ui, |ui| {
             ui.add(Label::new(self.ctx.i18n.t(I18nKey::OutputFormatLabel)))
                 .on_hover_markdown(self.ctx.i18n.t(I18nKey::RuntimeTargetHover));
 
@@ -101,7 +94,7 @@ impl PatchView<'_> {
     }
 
     fn ui_parser_mode(&mut self, ui: &mut egui::Ui) {
-        egui_widgets::shadcn::field_row(ui, |ui| {
+        egui_widgets::glass::field_row(ui, |ui| {
             ui.label(self.ctx.i18n.t(I18nKey::ParserModeLabel))
                 .on_hover_markdown(self.ctx.i18n.t(I18nKey::ParserModeHover));
 
@@ -139,7 +132,7 @@ impl PatchView<'_> {
             (&mut self.ctx.settings.behavior.apply_user_patch, I18nKey::UserPatchApply, I18nKey::UserPatchApplyHover),
             (&mut self.ctx.settings.behavior.auto_run, I18nKey::AutoRun, I18nKey::AutoRunHover),
         ] {
-            ui.add(Checkbox::new(value, self.ctx.i18n.t(label))).on_hover_markdown(self.ctx.i18n.t(hover));
+            ui.add(Switch::new(value, self.ctx.i18n.t(label))).on_hover_markdown(self.ctx.i18n.t(hover));
         }
     }
 
@@ -156,7 +149,6 @@ impl PatchView<'_> {
             self.ui_skyrim_dir_row(ui);
             ui.add_space(3.0);
             self.ui_output_dir_row(ui);
-            ui.add_space(8.0);
         });
     }
 
@@ -192,7 +184,7 @@ impl PatchView<'_> {
         let row = PathRow::new(i18n.t(I18nKey::OutputDirLabel), i18n.t(I18nKey::SelectButton), PATH_ACTIONS)
             .open_hover(i18n.t(I18nKey::OpenSelectedPathHover))
             .show_with(ui, self.ctx.settings.current_output_dir_mut(), |ui| {
-                ui.allocate_space(egui::Vec2::from(PathRow::BUTTON_SIZE));
+                ui.allocate_space(auto_detect(i18n).desired_size(ui));
             });
         if let Some(err) = row.open_error {
             self.ctx.notify.error(err);
@@ -207,12 +199,15 @@ pub(super) const PATH_ACTIONS: PathActions =
 /// `Auto`, where it applies; else its space. Returns whether it was clicked.
 fn auto_detect_button(ui: &mut egui::Ui, is_vfs: bool, i18n: &gui_shared::i18n::I18nMap) -> bool {
     if cfg!(target_os = "windows") && is_vfs {
-        let button = egui_widgets::shadcn::Button::new(i18n.t(I18nKey::AutoDetectButton))
-            .icon(egui_widgets::shadcn::Icon::ScanSearch)
-            .full_width();
-        ui.add_sized(PathRow::BUTTON_SIZE, button).on_hover_markdown(i18n.t(I18nKey::AutoDetectHover)).clicked()
+        ui.add(auto_detect(i18n)).on_hover_markdown(i18n.t(I18nKey::AutoDetectHover)).clicked()
     } else {
-        ui.allocate_space(egui::Vec2::from(PathRow::BUTTON_SIZE));
+        ui.allocate_space(auto_detect(i18n).desired_size(ui));
         false
     }
+}
+
+fn auto_detect(i18n: &gui_shared::i18n::I18nMap) -> egui_widgets::glass::Button {
+    egui_widgets::glass::Button::new(i18n.t(I18nKey::AutoDetectButton))
+        .glyph(egui_widgets::glass::Icon::ScanSearch)
+        .min_size(PathRow::BUTTON_SIZE.into())
 }

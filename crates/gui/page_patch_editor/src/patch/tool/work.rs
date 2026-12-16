@@ -67,7 +67,7 @@ impl Work {
 
     /// Loads the work of the code when it changes, and saves pending edits.
     pub(in crate::patch) fn sync_workspace(&mut self, shown: Shown<'_>, notify: &mut Notification, i18n: &I18nMap) {
-        if self.job.is_some() {
+        if self.job.is_some() || self.user_patch_error.is_some() {
             return; // See `tool::job`: nothing is done to the work meanwhile.
         }
 
@@ -76,8 +76,26 @@ impl Work {
             let code = code.to_owned();
             self.save_now(shown, notify, i18n); // the previous workspace
             let root = self.place.cache_root.clone();
+            // A copied profile can contain the exported user patch without an editor cache.
+            let source = if self.user_patch && !Workspace::exists(&root, &code) {
+                workspace::patch_dir_of_code(Path::new(&self.place.output), &code)
+            } else {
+                None
+            };
+            let templates = PathBuf::from(&self.place.template_dir);
             self.job = Some(Job::spawn(I18nKey::WorkReading, code.clone(), 0, move |done| Done::Loaded {
-                loaded: Workspace::load_counted(&root, &code, done),
+                loaded: match source {
+                    Some(dir) => {
+                        Workspace::import_counted(&dir, &templates, done).and_then(|(mut work, _, skipped)| {
+                            if !skipped.is_empty() {
+                                return Err(skipped.join(", "));
+                            }
+                            work.commit_init();
+                            Ok(work)
+                        })
+                    }
+                    None => Workspace::load_counted(&root, &code, done),
+                },
                 code,
             }));
             return;
@@ -107,6 +125,12 @@ impl Work {
                     self.workspace.use_user_patch_format();
                 }
                 self.reset_names();
+            }
+            Err(err) if self.user_patch => {
+                let message = format!("{}: {err}", i18n.t(I18nKey::LoadFailedMessage));
+                notify.error(message.clone());
+                self.user_patch_error = Some(message);
+                return Reshow::Nothing;
             }
             Err(err) => notify.error(format!("{}: {err}", i18n.t(I18nKey::LoadFailedMessage))),
         }
@@ -180,7 +204,7 @@ impl Work {
     /// What a session restored says of the work's place: where it was read from and exported to.
     /// See [`super::session::restore`].
     fn take_restored_place(&mut self, (mod_dir, output): (String, String)) {
-        if !mod_dir.is_empty() {
+        if !mod_dir.is_empty() && !self.user_patch {
             self.place.mod_dir = mod_dir;
         }
         // The user patch's is decided by the patch page's.
@@ -350,7 +374,9 @@ impl Work {
         let was_open = read_again.then(|| self.place_of(shown.sel)).flatten();
         self.save_now(shown, notify, i18n);
 
+        let view = read_again.then(|| self.workspace.view.take()).flatten();
         self.workspace = workspace;
+        self.workspace.view = view;
         self.place.mod_code.clone_from(&code);
         self.place.output.clone_from(&source);
         self.place.mod_dir = source;

@@ -1,6 +1,7 @@
 //! Application settings: persistence, migration, and mode-dispatch helpers.
 
 mod legacy;
+mod recovery;
 
 pub mod log;
 pub mod pages;
@@ -81,20 +82,22 @@ impl Settings {
     /// # Errors
     /// failed to deserialize self or read json
     pub fn load() -> Result<Self, Error> {
+        let text = std::fs::read_to_string(Self::PATH).context(ReadFileSnafu { path: Self::PATH })?;
+        Self::from_json(&text)
+    }
+
+    fn from_json(text: &str) -> Result<Self, Error> {
         #[derive(serde::Deserialize)]
         struct VersionProbe {
             // A missing field becomes `None`, which means "v1 era".
             app_version: Option<Version>,
         }
 
-        let text = std::fs::read_to_string(Self::PATH).context(ReadFileSnafu { path: Self::PATH })?;
-        let text = &text;
-
         let probe: VersionProbe = sonic_rs::from_str(text).context(SerializeJsonSnafu { path: Self::PATH })?;
         let mut settings: Self = match probe.app_version {
             None => {
                 let v1: legacy::v1::Settings =
-                    sonic_rs::from_str(text).context(SerializeJsonSnafu { path: Self::PATH })?;
+                    recovery::from_str(text).context(SerializeJsonSnafu { path: Self::PATH })?;
                 legacy::v2::Settings::from(v1).into()
             }
             // Compare `major`, not `< Version::new(3, 0, 0)`:
@@ -102,10 +105,10 @@ impl Settings {
             // mis-detected as v2.
             Some(v) if v.major < 3 => {
                 let v2: legacy::v2::Settings =
-                    sonic_rs::from_str(text).context(SerializeJsonSnafu { path: Self::PATH })?;
+                    recovery::from_str(text).context(SerializeJsonSnafu { path: Self::PATH })?;
                 v2.into()
             }
-            Some(_) => sonic_rs::from_str(text).context(SerializeJsonSnafu { path: Self::PATH })?, // v3
+            Some(_) => recovery::from_str(text).context(SerializeJsonSnafu { path: Self::PATH })?, // v3
         };
 
         settings.app_version = LAYOUT_VERSION;
@@ -134,7 +137,7 @@ mod tests {
     #[test]
     fn loads_settings_without_new_sections() {
         let json = r#"{ "app_version": "2.8.0", "behavior": {}, "ui": { "theme": "dark" } }"#;
-        let settings: Settings = sonic_rs::from_str(json).expect("v2.8 settings must parse");
+        let settings = Settings::from_json(json).expect("v2.8 settings must parse");
 
         assert_eq!(settings.ui.page, ui::Page::Patch);
         assert!(settings.pages.convert.selected_files.is_empty());
@@ -146,6 +149,72 @@ mod tests {
     #[test]
     fn ignores_unknown_sections() {
         let json = r#"{ "app_version": "9.9.9", "behavior": {}, "future_section": { "x": 1 } }"#;
-        assert!(sonic_rs::from_str::<Settings>(json).is_ok());
+        assert!(Settings::from_json(json).is_ok());
+    }
+
+    #[test]
+    fn recovers_invalid_fields_without_losing_valid_settings() {
+        let json = r#"{"app_version":"3.0.0","pages":{"patch":{
+            "behavior":{"generate_fnis_esp":"unknown","apply_user_patch":42,"auto_run":true},
+            "vfs":{"output_dir":"keep","mod_list":[
+                {"enabled":true,"id":"keep","name":"Keep","site":"","priority":0},
+                {"id":false}
+            ]}
+        }}}"#;
+        let settings = Settings::from_json(json).unwrap();
+        let patch = settings.pages.patch;
+        assert!(patch.behavior.auto_run);
+        assert!(patch.behavior.apply_user_patch);
+        assert!(!patch.behavior.generate_fnis_esp);
+        assert_eq!(patch.vfs.output_dir, "keep");
+        assert_eq!(patch.vfs.mod_list.len(), 1);
+        assert_eq!(patch.vfs.mod_list[0].id, "keep");
+    }
+
+    #[test]
+    fn migrates_legacy_fnis_bool() {
+        let settings = Settings::from_json(r#"{"app_version":"2.8.0","behavior":{"generate_fnis_esp":true}}"#).unwrap();
+        assert!(settings.pages.patch.behavior.generate_fnis_esp);
+    }
+
+    #[test]
+    fn loads_2_8_0_document_without_recovery() {
+        let text = include_str!("fixtures/2.8.0.json");
+        sonic_rs::from_str::<legacy::v2::Settings>(text).expect("valid 2.8.0 schema");
+        let settings = Settings::from_json(text).unwrap();
+        assert!(settings.ui.window.maximized);
+        assert_eq!(settings.ui.window.pos_x, -7.2);
+        assert_eq!(settings.log.dir_path, "./d_merge_output/.d_merge/logs");
+        let patch = settings.pages.patch;
+        assert_eq!(patch.vfs.skyrim_data_dir, r"D:\SteamLibrary\steamapps\common\Skyrim Special Edition\Data");
+        assert!(patch.view_state.sort_asc);
+        assert_eq!(patch.behavior.mode, DataMode::Vfs);
+        assert!(patch.behavior.apply_user_patch);
+    }
+
+    #[test]
+    fn migrates_v2_paths_and_view_state() {
+        let settings = Settings::from_json(
+            r#"{
+            "app_version":"2.8.0",
+            "behavior":{"mode":"manual","target_runtime":"SE","parser_mode":"strict"},
+            "ui":{"mod_list":{"sort_column":"priority","sort_asc":false}},
+            "vfs":{"skyrim_data_dir":"game/Data","mod_list":[]},
+            "manual":{"output_dir":"manual"}
+        }"#,
+        )
+        .unwrap();
+        assert_eq!(settings.app_version, LAYOUT_VERSION);
+        let patch = settings.pages.patch;
+        assert_eq!(patch.behavior.mode, DataMode::Manual);
+        assert!(patch.behavior.apply_user_patch);
+        assert_eq!(patch.vfs.skyrim_data_dir, "game/Data");
+        assert_eq!(patch.manual.output_dir, "manual");
+        assert!(!patch.view_state.sort_asc);
+    }
+
+    #[test]
+    fn rejects_broken_json() {
+        assert!(Settings::from_json(r#"{"app_version":"3.0.0","pages": "#).is_err());
     }
 }

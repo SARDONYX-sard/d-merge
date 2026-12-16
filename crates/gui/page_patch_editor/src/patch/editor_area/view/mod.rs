@@ -17,6 +17,7 @@
 //! A diff or a blame of the history takes the editor's place: [`super::revision_view`].
 
 mod bottom;
+mod breadcrumb;
 mod dock;
 mod editor;
 mod graph;
@@ -142,8 +143,8 @@ impl EditorArea {
                 .horizontal(|ui| {
                     // `▥` as in the editor's toolbar: here it turns the preview off.
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let button = egui_widgets::shadcn::Button::selectable(true, "")
-                            .icon(egui_widgets::shadcn::Icon::Columns2)
+                        let button = egui_widgets::glass::Button::selectable(true, "")
+                            .glyph(egui_widgets::glass::Icon::Columns2)
                             .small();
                         hide = ui.add(button).on_hover_text(i18n.t(I18nKey::PreviewHide)).clicked();
                         ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
@@ -322,7 +323,7 @@ impl EditorArea {
 /// `............ ✖` at the top right of an empty group: returns whether it was clicked.
 fn close_group_button(ui: &mut egui::Ui, i18n: &I18nMap) -> bool {
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-        let button = egui_widgets::shadcn::Button::new("").icon(egui_widgets::shadcn::Icon::X).small();
+        let button = egui_widgets::glass::Button::new("").glyph(egui_widgets::glass::Icon::X).small();
         ui.add(button).on_hover_text(i18n.t(I18nKey::EditorGroupCloseHover)).clicked()
     })
     .inner

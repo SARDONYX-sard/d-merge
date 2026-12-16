@@ -29,10 +29,10 @@ mod search;
 mod tree;
 mod vars_panel;
 
-use egui_widgets::shadcn::{Icon, Label};
+use egui_widgets::glass::{Icon, Label};
 use gui_shared::{
     i18n::{I18nKey, I18nMap},
-    settings::pages::patch_editor::PatchEditorSettings,
+    settings::pages::patch_editor::WorkspaceView,
 };
 
 use crate::patch::{
@@ -85,8 +85,10 @@ impl SideArea {
     }
 
     /// The first frame: what the settings kept. The behaviors are listed.
-    pub(in crate::patch) fn restore(&mut self, settings: &PatchEditorSettings) {
+    pub(in crate::patch) fn restore(&mut self, settings: &WorkspaceView) {
         self.bar.behaviors_open = true;
+        self.explorer = explorer::Explorer::default();
+        self.read_view(settings);
         self.explorer.trees = settings
             .tree_open
             .iter()
@@ -98,28 +100,27 @@ impl SideArea {
     }
 
     /// A tree or a list, as the settings have it.
-    pub(in crate::patch) const fn read_view(&mut self, settings: &PatchEditorSettings) {
+    pub(in crate::patch) const fn read_view(&mut self, settings: &WorkspaceView) {
         self.explorer.tree_view = settings.tree_view;
-    }
-
-    pub(in crate::patch) const fn write_view(&self, settings: &mut PatchEditorSettings) {
-        settings.tree_view = self.explorer.tree_view;
-    }
-
-    /// Only the changed objects, as the settings have it.
-    pub(in crate::patch) const fn read_filter(&mut self, settings: &PatchEditorSettings) {
         self.explorer.changed_only = settings.changed_only;
     }
 
-    /// The filter and what was opened or closed of the trees, into the settings.
-    pub(in crate::patch) fn write_settings(&mut self, settings: &mut PatchEditorSettings) {
+    pub(in crate::patch) const fn write_view(&self, settings: &mut WorkspaceView) {
+        settings.tree_view = self.explorer.tree_view;
         settings.changed_only = self.explorer.changed_only;
+    }
+
+    /// Collect only trees with pending changes.
+    pub(in crate::patch) fn write_trees(&mut self, settings: &mut WorkspaceView) -> bool {
+        let mut changed = false;
         for (path, tree) in &mut self.explorer.trees {
             if let Some(open) = tree.take_open_changes() {
                 let open = open.map(|(id, open)| (id.to_owned(), open)).collect();
+                changed |= settings.tree_open.get(path) != Some(&open);
                 settings.tree_open.insert(path.clone(), open);
             }
         }
+        changed
     }
 
     /// What the key bindings see of the side bar: `(it has the keyboard, "tree" or "list")`.
@@ -258,7 +259,7 @@ impl SideArea {
 
         // Kept to the side bar's width: a row too wide does not widen it (see `egui_widgets::contained`).
         let mut hide = false;
-        egui::Panel::left((id, "side_bar")).resizable(true).default_size(320.0).show(ui, |ui| {
+        egui::Panel::left((id, "side_bar")).resizable(true).default_size(288.0).show(ui, |ui| {
             egui_widgets::contained(ui, |ui| {
                 hide = self.title_row(ui, i18n);
                 let has_behaviors = !work.workspace.behaviors.is_empty();
@@ -291,8 +292,7 @@ impl SideArea {
                 egui_widgets::side_bar_title(ui, i18n.t(title));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let button =
-                    egui_widgets::shadcn::Button::new("").icon(egui_widgets::shadcn::Icon::ChevronLeft).small();
+                let button = egui_widgets::glass::Button::new("").glyph(egui_widgets::glass::Icon::ChevronLeft).small();
                 ui.add(button).on_hover_text(i18n.t(I18nKey::SideBarHideHover)).clicked()
             })
             .inner
@@ -427,14 +427,14 @@ fn behavior_select(
     let current = behaviors.get(active).map_or("", |behavior| behavior.name.as_str());
     let mut picked = None;
 
-    egui_widgets::shadcn::field_row(ui, |ui| {
+    egui_widgets::glass::field_row(ui, |ui| {
         ui.add(Label::new(i18n.t(I18nKey::TemplateLabel)));
 
-        let combo = egui_widgets::shadcn::ComboBox::from_id_salt("side_vars_behavior").selected_text(current);
+        let combo = egui_widgets::glass::ComboBox::from_id_salt("side_vars_behavior").selected_text(current);
         combo.show_ui(ui, |ui| {
             let shown = behaviors.iter().enumerate().filter(|(_, behavior)| !behavior.is_anim_data());
             for (at, behavior) in shown {
-                if ui.add(egui_widgets::shadcn::Button::selectable(at == active, &behavior.name)).clicked() {
+                if ui.add(egui_widgets::glass::Button::selectable(at == active, &behavior.name)).clicked() {
                     picked = Some(at);
                 }
             }

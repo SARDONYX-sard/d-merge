@@ -2,7 +2,7 @@
 //! ([`super::revision_view`]), drawn with [`egui_widgets::EditorTab`] and its menu. The tabs
 //! themselves are [`crate::patch::editor::tabs`].
 
-use egui_widgets::shadcn::{Icon, MenuItem};
+use egui_widgets::glass::{Icon, MenuItem};
 use gui_shared::i18n::{I18nKey, I18nMap};
 
 use crate::patch::{
@@ -127,7 +127,7 @@ pub(super) fn tab_bar(
 /// `Copy id / Copy Path / Reveal in File Explorer` of object `id`, the end of a tab's menu.
 fn object_items(ui: &mut egui::Ui, i18n: &I18nMap, id: &str) -> Option<TabEvent> {
     let mut picked = None;
-    if ui.add(MenuItem::new(i18n.t(I18nKey::CopyId)).icon(Icon::Copy)).clicked() {
+    if ui.add(MenuItem::new(i18n.t(I18nKey::CopyId)).glyph(Icon::Copy).close_on_click(true)).clicked() {
         ui.ctx().copy_text(id.to_owned());
     }
     // As the explorer's menu: the file the object is in.
@@ -137,7 +137,7 @@ fn object_items(ui: &mut egui::Ui, i18n: &I18nMap, id: &str) -> Option<TabEvent>
         (gui_shared::i18n::REVEAL_IN_FILE_MANAGER, Icon::FolderOpen, crate::patch::tool::file::FileAction::Reveal),
     ];
     for (label, icon, action) in files {
-        if ui.add(MenuItem::new(i18n.t(label)).icon(icon)).on_hover_text(hover).clicked() {
+        if ui.add(MenuItem::new(i18n.t(label)).glyph(icon).close_on_click(true)).on_hover_text(hover).clicked() {
             picked = Some(TabEvent::File(action, id.to_owned()));
         }
     }

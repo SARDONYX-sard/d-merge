@@ -16,7 +16,7 @@
 
 use egui_widgets::{
     HoverMarkdown as _,
-    shadcn::{Button, Checkbox},
+    glass::{Button, Checkbox},
 };
 use fast_hash::HashSet;
 use gui_shared::{
