@@ -21,13 +21,14 @@ impl PatchView<'_> {
         let panel = egui::Panel::top("ui_top_options").frame(self.ctx.panel_frame);
 
         panel.show(ui, |ui| {
-            egui_widgets::glass::field_row(ui, |ui| {
-                self.ui_execution_mode(ui);
-                ui.separator();
-
-                self.ui_target_runtime_box(ui);
-                self.ui_parser_mode(ui);
-                self.ui_behavior_options(ui);
+            egui::ScrollArea::horizontal().id_salt("patch_options").show(ui, |ui| {
+                egui_widgets::glass::field_row(ui, |ui| {
+                    self.ui_execution_mode(ui);
+                    ui.separator();
+                    self.ui_target_runtime_box(ui);
+                    self.ui_parser_mode(ui);
+                    self.ui_behavior_options(ui);
+                });
             });
         });
     }

@@ -77,10 +77,10 @@ serde_hkx_features = { git = "https://github.com/SARDONYX-forks/d-merge-serde-hk
 winnow_ext         = { git = "https://github.com/SARDONYX-forks/d-merge-serde-hkx", rev = "d25e2a9", default-features = false }
 
 ## egui_widgets
-egui_code_editor = { git = "https://github.com/SARDONYX-sard/egui_widgets", rev = "f3f192532f8a0be12c787ae82e1f404d84c02a1b", features = ["vim"] }
-egui_tree        = { git = "https://github.com/SARDONYX-sard/egui_widgets", rev = "f3f192532f8a0be12c787ae82e1f404d84c02a1b" }
-egui_glass       = { git = "https://github.com/SARDONYX-sard/egui_widgets", rev = "f3f192532f8a0be12c787ae82e1f404d84c02a1b" }
-egui_widgets     = { git = "https://github.com/SARDONYX-sard/egui_widgets", rev = "f3f192532f8a0be12c787ae82e1f404d84c02a1b" }
+egui_code_editor = { git = "https://github.com/SARDONYX-sard/egui_widgets", rev = "d071edffaac1b3d19b7d1ceef1e773ed3de81b7a", features = ["vim"] }
+egui_tree        = { git = "https://github.com/SARDONYX-sard/egui_widgets", rev = "d071edffaac1b3d19b7d1ceef1e773ed3de81b7a" }
+egui_glass       = { git = "https://github.com/SARDONYX-sard/egui_widgets", rev = "d071edffaac1b3d19b7d1ceef1e773ed3de81b7a" }
+egui_widgets     = { git = "https://github.com/SARDONYX-sard/egui_widgets", rev = "d071edffaac1b3d19b7d1ceef1e773ed3de81b7a" }
 
 # dev-dependencies
 pretty_assertions = "1.4.1" # Color diff assertion

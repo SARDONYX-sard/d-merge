@@ -48,7 +48,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn patch_controls_fit_the_viewport_without_eliding_labels() {
+    fn patch_controls_are_reachable_without_eliding_labels() {
         let i18n = I18nMap::new();
         let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
         let import_export = format!("{}/{}", i18n.t(K::PandoraImportLabel), i18n.t(K::PandoraExportLabel));
@@ -72,9 +72,20 @@ mod tests {
             settings.behavior.mode = DataMode::Vfs;
             let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 800.0));
             let mut seen = Vec::new();
-            for _ in 0..4 {
-                seen.clear();
-                let input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+            let mut first_y = None;
+            let mut last_y = None;
+            for frame in 0..8 {
+                let mut input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+                input.events.push(egui::Event::PointerMoved(egui::pos2(100.0, 16.0)));
+                if frame == 4 {
+                    input.events.push(egui::Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: egui::vec2(-width, 0.0),
+                        phase: egui::TouchPhase::Move,
+                        source: egui::MouseWheelSource::Unknown,
+                        modifiers: egui::Modifiers::NONE,
+                    });
+                }
                 let mut output = ctx.run_ui(input, |ui| {
                     page.ui(
                         ui,
@@ -90,18 +101,29 @@ mod tests {
                     );
                 });
                 output.textures_delta.clear();
+                // Check the settled layout at both ends of the single options row.
+                if frame != 3 && frame != 7 {
+                    continue;
+                }
                 for clipped in output.shapes {
                     if let egui::Shape::Text(t) = clipped.shape
                         && !t.galley.elided
                         && clipped.clip_rect.expand(1.0).contains_rect(t.visual_bounding_rect())
                     {
-                        seen.push(t.galley.text().to_owned());
+                        let label = t.galley.text();
+                        if label == i18n.t(K::VfsMode) {
+                            first_y = Some(t.visual_bounding_rect().center().y);
+                        } else if label == i18n.t(K::AutoRun) {
+                            last_y = Some(t.visual_bounding_rect().center().y);
+                        }
+                        seen.push(label.to_owned());
                     }
                 }
             }
             for label in labels {
                 assert!(seen.iter().any(|text| text == label), "{width}: {label} missing or clipped: {seen:?}");
             }
+            assert!((first_y.unwrap() - last_y.unwrap()).abs() < 5.0, "{width}: options wrapped");
             if cfg!(target_os = "windows") {
                 assert!(seen.iter().any(|text| text == i18n.t(K::AutoDetectButton)), "{width}: Auto Detect");
             }

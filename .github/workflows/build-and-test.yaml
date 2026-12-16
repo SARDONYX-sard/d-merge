@@ -60,7 +60,8 @@ jobs:
         uses: taiki-e/install-action@nextest
 
       - name: Test(Rust)
-        run: cargo nextest run --workspace --exclude d_merge
+        # d_merge enables the Linux window backends needed by the shared egui widgets.
+        run: cargo nextest run --workspace
 
       - name: Upload a Build Artifact
         uses: actions/upload-artifact@v7.0.0

@@ -275,7 +275,7 @@ impl PatchTool {
     }
 
     /// What the page keeps in the settings: the work and the recent works.
-    fn write_settings(&mut self, settings: &mut PatchEditorSettings) {
+    fn write_settings(&self, settings: &mut PatchEditorSettings) {
         let place = &self.work.place;
         if settings.mod_dir != place.mod_dir {
             settings.mod_dir.clone_from(&place.mod_dir);

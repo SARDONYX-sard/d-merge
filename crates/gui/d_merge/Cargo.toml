@@ -56,6 +56,8 @@ gui_shared        = { path = "../gui_shared", features = ["tracing"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 eframe = { workspace = true, features = ["wayland", "x11"] }
+# Match the dynamically loaded Fontconfig bindings used by eframe's system fonts.
+font-kit = { workspace = true, features = ["source-fontconfig-dlopen"] }
 wgpu   = { workspace = true, features = ["fragile-send-sync-non-atomic-wasm"], optional = true } # https://github.com/emilk/egui/issues/4885#issuecomment-2256316573
 
 [features]
