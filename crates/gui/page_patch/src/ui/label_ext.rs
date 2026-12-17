@@ -2,7 +2,7 @@ use std::{borrow::Cow, sync::Arc};
 
 use egui::{Align2, Ui};
 
-pub(crate) const ROW_HEIGHT: f32 = 20.0;
+pub(crate) const ROW_HEIGHT: f32 = 26.0;
 
 /// Horizontal alignment for cell content.
 #[derive(Clone, Copy)]
@@ -57,13 +57,15 @@ pub(crate) fn label_with_hover(ui: &mut Ui, text: &str, width: f32, align: CellA
 ///
 /// Returns its response: it takes the clicks there, so the row's right-click menu goes on it too.
 pub(crate) fn hyperlink_with_hover(ui: &mut Ui, url: &str, width: f32) -> egui::Response {
-    let (rect, response) =
-        ui.allocate_exact_size(egui::vec2(width, ROW_HEIGHT), egui::Sense::click() | egui::Sense::hover());
+    // Leave modified clicks and empty site cells to the row.
+    let link = !url.trim().is_empty() && !ui.input(|i| i.modifiers.ctrl || i.modifiers.shift);
+    let sense = if link { egui::Sense::click() } else { egui::Sense::hover() };
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, ROW_HEIGHT), sense);
     if url.trim().is_empty() || !ui.is_rect_visible(rect) {
         return response;
     }
 
-    let hovered = response.hovered();
+    let hovered = link && response.hovered();
     // Change cursor to pointer on hover
     if hovered {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);

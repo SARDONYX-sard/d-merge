@@ -135,21 +135,29 @@ impl VisibleMods {
 }
 
 /// Shift+click in the draggable table: every mod between `anchor` and `clicked` gets `enabled`.
-pub(crate) fn apply_range(items: &mut [ModItem], anchor: &str, clicked: &str, enabled: bool) {
+pub(crate) fn apply_range(items: &mut [ModItem], anchor: &str, clicked: &str, enabled: bool) -> bool {
     let position = |id: &str| items.iter().position(|item| item.id == id);
-    let (Some(a), Some(b)) = (position(anchor), position(clicked)) else { return };
+    let (Some(a), Some(b)) = (position(anchor), position(clicked)) else { return false };
     for item in &mut items[a.min(b)..=a.max(b)] {
         item.enabled = enabled;
     }
+    true
 }
 
-/// Shift+click in the read-only view: the same, by the order on screen (`rows`).
-pub(crate) fn apply_visible_range(rows: &[u32], items: &mut [ModItem], anchor: &str, clicked: &str, enabled: bool) {
-    let position = |id: &str| rows.iter().position(|&row| items[row as usize].id == id);
-    let (Some(a), Some(b)) = (position(anchor), position(clicked)) else { return };
+/// Shift+click in the filtered or sorted view: the same, by the order on screen (`rows`).
+pub(crate) fn apply_visible_range(
+    rows: &[u32],
+    items: &mut [ModItem],
+    anchor: &str,
+    clicked: &str,
+    enabled: bool,
+) -> bool {
+    let position = |id: &str| rows.iter().position(|&row| items.get(row as usize).is_some_and(|item| item.id == id));
+    let (Some(a), Some(b)) = (position(anchor), position(clicked)) else { return false };
     for &row in &rows[a.min(b)..=a.max(b)] {
         items[row as usize].enabled = enabled;
     }
+    true
 }
 
 #[cfg(test)]

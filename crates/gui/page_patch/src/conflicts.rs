@@ -957,9 +957,9 @@ impl ConflictScan {
         self.stale = self.priorities.keys().any(|id| !found.mods.iter().any(|scanned| scanned.id == *id));
     }
 
-    /// A click on a mod's row: picks it, or puts it down if it is the one picked.
-    pub(crate) fn pick(&mut self, mod_id: &str) {
-        self.picked = if self.picked.as_deref() == Some(mod_id) { None } else { Some(mod_id.to_owned()) };
+    /// Conflict links have a single source only when exactly one row is selected.
+    pub(crate) fn set_picked(&mut self, id: Option<&str>) {
+        self.picked = id.map(str::to_owned);
     }
 
     pub(crate) fn picked(&self) -> Option<&str> {

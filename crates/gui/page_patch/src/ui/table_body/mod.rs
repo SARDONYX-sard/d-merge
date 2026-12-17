@@ -16,7 +16,6 @@ use gui_shared::settings::pages::patch::mod_item::ModItem;
 
 pub(super) use self::conflicts::{Links, RowConflicts, paint_links};
 use super::label_ext::ROW_HEIGHT;
-use crate::visible_mods::{apply_range, apply_visible_range};
 
 /// The widths of a row's cells, left to right. See the module docs.
 #[derive(Debug, Clone, Copy)]
@@ -35,24 +34,19 @@ impl Columns {
     const fn of([check, flag, path, name, mod_type, site, priority]: [f32; 7]) -> Self {
         Self { check, flag, path, name, mod_type, site, priority }
     }
-
-    /// All the cells together.
-    fn sum(self) -> f32 {
-        [self.check, self.flag, self.path, self.name, self.mod_type, self.site, self.priority].iter().sum()
-    }
 }
 
 /// A clicked checkbox: `(Shift held, mod id, its new state)`.
-type CheckClick = (bool, String, bool);
+pub(super) type CheckClick = (bool, String, bool);
 
 /// The first and the last row drawn, by their index in the list, and where they are: where a row off
 /// screen would be. See [`RowConflicts::place_picked_off_screen`].
 type Drawn = ((usize, egui::Rect), (usize, egui::Rect));
 
-/// A cell of the draggable row, as `TableRow::col` is one of the table's: the rows of both read
-/// alike.
-fn col<R>(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    add_contents(ui)
+/// Position each draggable cell independently so a widget cannot shift later columns.
+fn col<R>(ui: &mut egui::Ui, rect: egui::Rect, add_contents: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let layout = egui::Layout::left_to_right(egui::Align::Center);
+    ui.scope_builder(egui::UiBuilder::new().max_rect(rect).layout(layout), add_contents).inner
 }
 
 /// Keeps `checked`, the last checkbox clicked, in `click`.
@@ -67,85 +61,90 @@ fn note_click(click: &mut Option<CheckClick>, checked: Option<CheckClick>) {
 pub(super) struct TableBody<'a, 'c> {
     /// All the mods, by priority.
     pub(super) items: &'a mut [ModItem],
-    /// The cells' widths: see [`Columns`].
-    pub(super) widths: [f32; 7],
-    /// The mod whose checkbox was clicked last: a Shift-click checks from it to the one clicked.
-    pub(super) selection_anchor: &'a mut Option<String>,
+    /// Inner horizontal bounds measured from the header.
+    pub(super) cells: [egui::Rangef; 7],
     pub(super) conflicts: &'a mut RowConflicts<'c>,
+}
+
+/// Keep stripes neutral and never blend them into selection or conflict colors.
+fn paint_background(
+    painter: &egui::Painter,
+    visuals: &egui::Visuals,
+    rect: egui::Rect,
+    index: usize,
+    dragged: bool,
+    tint: Option<egui::Color32>,
+) {
+    if dragged {
+        painter.rect_filled(rect, egui::CornerRadius::ZERO, visuals.widgets.active.bg_fill);
+    }
+    let fill = if let Some(tint) = tint {
+        tint
+    } else if !dragged && index.is_multiple_of(2) {
+        if visuals.dark_mode { egui::Color32::from_white_alpha(12) } else { egui::Color32::from_black_alpha(12) }
+    } else {
+        return;
+    };
+    painter.rect_filled(rect, egui::CornerRadius::ZERO, fill);
 }
 
 impl TableBody<'_, '_> {
     /// Handle drag-and-drop reordering of mods and Shift-click range selection.
-    pub(super) fn draggable(self, body: &mut egui_extras::TableBody) {
-        /// The background of row `state.index`: every other one striped (egui's table does it, the
-        /// drag list does not), the dragged one stronger.
-        fn stripe(visuals: &egui::Visuals, state: egui_dnd::ItemState) -> egui::Color32 {
-            if state.index.is_multiple_of(2) {
-                visuals.widgets.active.bg_fill.gamma_multiply(0.5) // gray
-            } else if state.dragged {
-                visuals.widgets.active.bg_fill
-            } else {
-                egui::Color32::TRANSPARENT
-            }
-        }
-
-        let Self { items, widths, selection_anchor, conflicts } = self;
-        let columns = Columns::of(widths);
-        // The cells, and the gaps between them.
-        let row_size = egui::vec2(columns.sum() + 38.0, ROW_HEIGHT);
+    pub(super) fn draggable(self, body: &mut egui_extras::TableBody) -> Option<CheckClick> {
+        let Self { items, cells, conflicts } = self;
+        let columns = Columns::of(cells.map(|cell| cell.span()));
+        let margin = body.ui_mut().visuals().table.cell_margin;
+        let row_size = egui::vec2(cells[6].max - cells[0].min + margin.sum().x, ROW_HEIGHT);
         let mut click: Option<CheckClick> = None;
 
+        // Include vertical padding in the row itself so adjacent backgrounds meet.
+        body.ui_mut().spacing_mut().item_spacing.y = 0.0;
         let dnd = egui_dnd::dnd(body.ui_mut(), egui::Id::unique("mod_list_dnd"));
         let response = dnd.show_vec(items, |ui, item, handle, state| {
             let row_rect = egui::Rect::from_min_size(ui.min_rect().min, row_size);
             let row_rect = ui.allocate_rect(row_rect, egui::Sense::hover()).rect;
-            ui.painter().rect_filled(row_rect, egui::CornerRadius::ZERO, stripe(ui.visuals(), state));
-            conflicts.paint_tint((ui.painter(), ui.visuals()), row_rect, &item.id);
+            let visuals = ui.visuals();
+            let tint = conflicts.tint(visuals, &item.id);
+            paint_background(ui.painter(), visuals, row_rect, state.index, state.dragged, tint);
 
             // Under the row's widgets: a right click anywhere on the row.
             let row = ui.interact(row_rect, ui.scope_id().with("mod_row_menu"), egui::Sense::click());
             conflicts.menu(&row, &item.id);
             conflicts.link_row(&row, row_rect, &item.id);
 
-            ui.scope_builder(egui::UiBuilder::new().max_rect(row_rect), |ui| {
-                ui.horizontal(|ui| {
-                    col(ui, |ui| note_click(&mut click, cells::check(ui, item, columns.check, conflicts)));
-                    col(ui, |ui| cells::flag(ui, item, columns.flag, conflicts));
-                    col(ui, |ui| cells::path(ui, item, columns.path));
-                    col(ui, |ui| handle.ui(ui, |ui| cells::name(ui, item, columns.name)));
-                    col(ui, |ui| cells::mod_type(ui, item, columns.mod_type));
-                    col(ui, |ui| cells::site(ui, item, columns.site, conflicts));
-                    col(ui, |ui| cells::priority(ui, item, columns.priority));
-                });
-            });
+            // Translate with the dragged row, preserving the header's column offsets.
+            let dx = row_rect.left() + f32::from(margin.left) - cells[0].min;
+            let rects =
+                cells.map(|x| egui::Rect::from_x_y_ranges(x, row_rect.y_range()).translate(egui::vec2(dx, 0.0)));
+            col(ui, rects[0], |ui| note_click(&mut click, cells::check(ui, item, columns.check, conflicts)));
+            col(ui, rects[1], |ui| cells::flag(ui, item, columns.flag, conflicts));
+            col(ui, rects[2], |ui| cells::path(ui, item, columns.path));
+            col(ui, rects[3], |ui| handle.ui(ui, |ui| cells::name(ui, item, columns.name)));
+            col(ui, rects[4], |ui| cells::mod_type(ui, item, columns.mod_type));
+            col(ui, rects[5], |ui| cells::site(ui, item, columns.site, conflicts));
+            col(ui, rects[6], |ui| cells::priority(ui, item, columns.priority));
         });
 
-        // With Shift, the mods from the anchor to the one clicked take its state; else it is the anchor.
-        if let Some((shift, id, enabled)) = click {
-            match selection_anchor.as_deref() {
-                Some(from) if shift => apply_range(items, from, &id, enabled),
-                _ => *selection_anchor = Some(id),
-            }
-        }
         // Priorities by the new order: the first mod is `1`.
         if response.final_update().is_some() {
             for (index, item) in items.iter_mut().enumerate() {
                 item.priority = index + 1;
             }
         }
+        click
     }
 
     /// The read-only view: only the `enabled` checkboxes respond, as the rows are filtered or sorted.
     ///
     /// `rows`: indices into `items`, in the order to show. Only the rows on screen are laid out.
-    pub(super) fn check_only(self, body: egui_extras::TableBody, rows: &[u32]) {
-        let Self { items, widths, selection_anchor, conflicts } = self;
+    pub(super) fn check_only(self, body: egui_extras::TableBody, rows: &[u32]) -> Option<CheckClick> {
+        let Self { items, cells, conflicts } = self;
         // The last fetch found nothing: `items` is empty, while `rows` may still be the old list's.
         if items.is_empty() {
-            return;
+            return None;
         }
 
-        let columns = Columns::of(widths);
+        let columns = Columns::of(cells.map(|cell| cell.span()));
         let mut click: Option<CheckClick> = None;
         let mut drawn: Option<Drawn> = None;
 
@@ -156,10 +155,7 @@ impl TableBody<'_, '_> {
 
             let mut row_rect = egui::Rect::NOTHING;
             row.col(|ui| {
-                // The whole row, from its first cell: the cells' widths and the gaps between them.
-                let cell = ui.max_rect();
-                let gaps = ui.spacing().item_spacing.x * 6.0;
-                row_rect = egui::Rect::from_min_size(cell.min, egui::vec2(columns.sum() + gaps, cell.height()));
+                row_rect = egui::Rect::from_x_y_ranges(cells[0].min..=cells[6].max, ui.max_rect().y_range());
 
                 // The last row drawn so far, and the first if none was before.
                 let this = (index, row_rect);
@@ -167,7 +163,8 @@ impl TableBody<'_, '_> {
 
                 // A painter over the whole row: the cell's own would clip it to the checkbox.
                 let painter = egui::Painter::new(ui.ctx().clone(), ui.layer_id(), row_rect);
-                conflicts.paint_tint((&painter, ui.visuals()), row_rect, &item.id);
+                let tint = conflicts.tint(ui.visuals(), &item.id);
+                paint_background(&painter, ui.visuals(), row_rect, index, false, tint);
 
                 note_click(&mut click, cells::check(ui, item, columns.check, conflicts));
             });
@@ -185,15 +182,6 @@ impl TableBody<'_, '_> {
         });
         conflicts.place_picked_off_screen((rows, items), drawn);
 
-        // As the draggable table's, over the rows shown; then no anchor.
-        if let Some((shift, id, enabled)) = click {
-            match selection_anchor.as_deref() {
-                Some(from) if shift => {
-                    apply_visible_range(rows, items, from, &id, enabled);
-                    *selection_anchor = None;
-                }
-                _ => *selection_anchor = Some(id),
-            }
-        }
+        click
     }
 }

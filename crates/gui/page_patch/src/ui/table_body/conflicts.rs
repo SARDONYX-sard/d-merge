@@ -18,6 +18,7 @@ use crate::conflicts::{ConflictScan, Mark, Relation};
 /// What the rows need for their conflict flag and right-click menu.
 pub(in crate::ui) struct RowConflicts<'a> {
     pub(in crate::ui) scan: &'a ConflictScan,
+    pub(in crate::ui) selected: &'a fast_hash::HashSet<String>,
     /// The menu's "show conflicts".
     pub(in crate::ui) label: &'a str,
     /// The flag's hover: wins, loses, resolved in the user patch.
@@ -155,17 +156,9 @@ impl RowConflicts<'_> {
         ui.add_sized([width, ROW_HEIGHT], glyph).on_hover_markdown(&hover);
     }
 
-    /// Paints the background of mod `id`'s row at `rect` with `painter`: the picked mod's, or what it
-    /// is to it. Nothing if it is neither.
-    pub(super) fn paint_tint(&self, (painter, visuals): (&egui::Painter, &egui::Visuals), rect: egui::Rect, id: &str) {
-        if let Some(tint) = self.tint(visuals, id) {
-            painter.rect_filled(rect, egui::CornerRadius::ZERO, tint);
-        }
-    }
-
     /// The background of a row: the picked mod's, or what it is to it. `None`: none of them.
-    fn tint(&self, visuals: &egui::Visuals, id: &str) -> Option<egui::Color32> {
-        if self.scan.picked() == Some(id) {
+    pub(super) fn tint(&self, visuals: &egui::Visuals, id: &str) -> Option<egui::Color32> {
+        if self.selected.contains(id) {
             return Some(visuals.selection.bg_fill.gamma_multiply(PICKED_TINT));
         }
 
