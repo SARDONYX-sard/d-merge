@@ -78,8 +78,10 @@ pub struct PatchPage {
     visible: VisibleMods,
     /// Mirrors the enabled state of all visible mods: the "check all" box in the table header.
     check_all: bool,
-    /// The id of the mod a Shift+click selects from.
+    /// Row highlighting and checkbox ranges have independent anchors.
+    selected_rows: fast_hash::HashSet<String>,
     selection_anchor: Option<String>,
+    check_anchor: Option<String>,
     /// Last table width: a change resets the column widths for one frame.
     prev_table_width: f32,
     /// The status next to the reload button, e.g. `Fetched (0.12 s)`.
@@ -109,7 +111,9 @@ impl Default for PatchPage {
             run: PatchRun::default(),
             visible: VisibleMods::default(),
             check_all: false,
+            selected_rows: Default::default(),
             selection_anchor: None,
+            check_anchor: None,
             prev_table_width: 0.0,
             list_message: Notification::default(),
             first_frame: true,

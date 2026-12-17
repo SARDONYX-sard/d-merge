@@ -267,9 +267,11 @@ impl PatchView<'_> {
                 // one: its handle would be on the scroll bar, and take its drags.
                 let mut asked = None;
                 let mut links = Links::default();
+                let mut checked = None;
+                let mut cells = [egui::Rangef::NOTHING; 7];
                 ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
                     egui_extras::TableBuilder::new(ui)
-                        .striped(true)
+                        .striped(false) // Both views paint stripes only on unhighlighted rows.
                         .sense(egui::Sense::click()) // the rows' right-click menu
                         .auto_shrink([false, true])
                         .column(egui_extras::Column::exact(CHECKBOX_WIDTH)) // checkbox
@@ -279,15 +281,13 @@ impl PatchView<'_> {
                         .column(Self::resizable_column(mod_type_width, changed_width)) // mod type
                         .column(Self::resizable_column(site_width, changed_width).clip(true)) // site
                         .column(egui_extras::Column::exact(priority_width)) // priority
-                        .header(HEAD_HEIGHT, |mut header| self.render_table_header(&mut header, rows))
+                        .header(HEAD_HEIGHT, |mut header| self.render_table_header(&mut header, rows, &mut cells))
                         .body(|mut body| {
-                            let mut widths = [0.0_f32; 7];
-                            widths.clone_from_slice(body.widths());
-
                             let mut conflicts = {
                                 let i18n = self.ctx.i18n;
                                 RowConflicts {
                                     scan: &self.page.conflicts,
+                                    selected: &self.page.selected_rows,
                                     label: i18n.t(I18nKey::ConflictShow),
                                     hovers: (
                                         i18n.t(I18nKey::ConflictWinsHover),
@@ -302,21 +302,21 @@ impl PatchView<'_> {
 
                             let mod_list: &mut [_] =
                                 if self.page.fetch.last_was_empty { &mut [] } else { self.ctx.settings.mod_list_mut() };
-                            let selection_anchor = &mut self.page.selection_anchor;
-                            let table =
-                                TableBody { items: mod_list, widths, selection_anchor, conflicts: &mut conflicts };
-                            match rows {
+                            let table = TableBody { items: mod_list, cells, conflicts: &mut conflicts };
+                            checked = match rows {
                                 None => table.draggable(&mut body),
                                 Some(rows) => table.check_only(body, rows),
-                            }
+                            };
                             asked = conflicts.asked;
                             links = conflicts.links;
                         });
                 });
 
                 paint_links(ui.painter(), ui.visuals(), gutter, &links);
-                if let Some(id) = links.clicked {
-                    self.page.conflicts.pick(&id);
+                if let Some(click) = checked {
+                    self.handle_check(rows, click);
+                } else if let Some(id) = links.clicked {
+                    self.select_row(ui.input(|i| i.modifiers), rows, id);
                 }
 
                 if let Some(id) = asked {
@@ -326,6 +326,73 @@ impl PatchView<'_> {
                     }
                 }
             });
+    }
+
+    fn select_row(&mut self, modifiers: egui::Modifiers, rows: Option<&[u32]>, id: String) {
+        let selected = &mut self.page.selected_rows;
+        let anchor = &mut self.page.selection_anchor;
+        let items = self.ctx.settings.mod_list();
+        let displayed = |index: usize| {
+            let at = rows.map_or(index, |rows| rows[index] as usize);
+            items.get(at).map(|item| item.id.as_str())
+        };
+        let position = |id: &str| (0..rows.map_or(items.len(), <[u32]>::len)).find(|&i| displayed(i) == Some(id));
+        if modifiers.shift
+            && let Some(from) = anchor.as_deref().and_then(position)
+            && let Some(to) = position(&id)
+        {
+            if !modifiers.ctrl {
+                selected.clear();
+            }
+            selected.extend((from.min(to)..=from.max(to)).filter_map(displayed).map(str::to_owned));
+        } else {
+            let deselect = selected.contains(&id) && (modifiers.ctrl || selected.len() == 1) && !modifiers.shift;
+            if !modifiers.ctrl {
+                selected.clear();
+            }
+            if deselect {
+                selected.remove(&id);
+            } else {
+                selected.insert(id.clone());
+            }
+            *anchor = Some(id);
+        }
+        let single = if selected.len() == 1 { selected.iter().next() } else { None };
+        self.page.conflicts.set_picked(single.map(String::as_str));
+    }
+
+    fn handle_check(&mut self, rows: Option<&[u32]>, (shift, id, enabled): super::table_body::CheckClick) {
+        let anchor = &mut self.page.check_anchor;
+        let items = self.ctx.settings.mod_list_mut();
+        let selected = &self.page.selected_rows;
+        if selected.len() > 1 && selected.contains(&id) {
+            // The checkbox already toggled the clicked item. Match it without touching filtered-out mods.
+            let apply = |item: &mut mod_item::ModItem| {
+                if selected.contains(&item.id) {
+                    item.enabled = enabled;
+                }
+            };
+            if let Some(rows) = rows {
+                for &index in rows {
+                    if let Some(item) = items.get_mut(index as usize) {
+                        apply(item);
+                    }
+                }
+            } else {
+                items.iter_mut().for_each(apply);
+            }
+            *anchor = Some(id);
+            return;
+        }
+        let applied = shift
+            && anchor.as_deref().is_some_and(|from| match rows {
+                Some(rows) => visible_mods::apply_visible_range(rows, items, from, &id, enabled),
+                None => visible_mods::apply_range(items, from, &id, enabled),
+            });
+        // A search or reload may have removed the previous anchor.
+        if !applied {
+            *anchor = Some(id);
+        }
     }
 
     /// Creates a resizable column that also resets to `width`
@@ -341,54 +408,68 @@ impl PatchView<'_> {
     }
 
     /// Renders the table header row with sortable column buttons.
-    fn render_table_header(&mut self, header: &mut egui_extras::TableRow<'_, '_>, rows: Option<&[u32]>) {
+    fn render_table_header(
+        &mut self,
+        header: &mut egui_extras::TableRow<'_, '_>,
+        rows: Option<&[u32]>,
+        cells: &mut [egui::Rangef; 7],
+    ) {
         let i18n = self.ctx.i18n;
-        self.checkbox_header_button(header, rows);
+        // Keep the inner bounds, including the offsets from margins and resize handles.
         header.col(|ui| {
+            cells[0] = ui.max_rect().x_range();
+            self.checkbox_header_button(ui, rows);
+        });
+        header.col(|ui| {
+            cells[1] = ui.max_rect().x_range();
             ui.add(TableHead::new("±").plain()).on_hover_markdown(i18n.t(I18nKey::ConflictScanHover));
         });
-        self.header_button(header, i18n.t(I18nKey::ColumnId), SortColumn::Id);
-        self.header_button(header, i18n.t(I18nKey::ColumnName), SortColumn::Name);
-        self.header_button(header, i18n.t(I18nKey::ColumnModType), SortColumn::ModType);
-        self.header_button(header, i18n.t(I18nKey::ColumnSite), SortColumn::Site);
-        self.header_button(header, i18n.t(I18nKey::ColumnPriority), SortColumn::Priority);
+        let labels = [
+            (I18nKey::ColumnId, SortColumn::Id),
+            (I18nKey::ColumnName, SortColumn::Name),
+            (I18nKey::ColumnModType, SortColumn::ModType),
+            (I18nKey::ColumnSite, SortColumn::Site),
+            (I18nKey::ColumnPriority, SortColumn::Priority),
+        ];
+        for (cell, (key, column)) in cells[2..].iter_mut().zip(labels) {
+            header.col(|ui| {
+                *cell = ui.max_rect().x_range();
+                self.header_button(ui, i18n.t(key), column);
+            });
+        }
     }
 
     /// The "check all / uncheck all" box in the header. It affects the mods on screen: all of them
     /// in the draggable table (`rows` = `None`), else only those of the read-only view.
-    fn checkbox_header_button(&mut self, header: &mut egui_extras::TableRow<'_, '_>, rows: Option<&[u32]>) {
-        header.col(|ui| {
-            // The cell's look (its border), with the box in its middle.
-            let cell = ui.add(TableHead::new("").plain()).rect;
-            {
-                if ui.put(cell, Checkbox::without_text(&mut self.page.check_all)).clicked() {
-                    let check_all = self.page.check_all;
-                    let items = self.ctx.settings.mod_list_mut();
-                    match rows {
-                        None => items.iter_mut().for_each(|item| item.enabled = check_all),
-                        Some(rows) => {
-                            for &row in rows {
-                                if let Some(item) = items.get_mut(row as usize) {
-                                    item.enabled = check_all;
-                                }
+    fn checkbox_header_button(&mut self, ui: &mut egui::Ui, rows: Option<&[u32]>) {
+        // The cell's look (its border), with the box in its middle.
+        let cell = ui.add(TableHead::new("").plain()).rect;
+        {
+            if ui.put(cell, Checkbox::without_text(&mut self.page.check_all)).clicked() {
+                let check_all = self.page.check_all;
+                let items = self.ctx.settings.mod_list_mut();
+                match rows {
+                    None => items.iter_mut().for_each(|item| item.enabled = check_all),
+                    Some(rows) => {
+                        for &row in rows {
+                            if let Some(item) = items.get_mut(row as usize) {
+                                item.enabled = check_all;
                             }
                         }
                     }
                 }
             }
-        });
+        }
     }
 
     /// One sortable head cell: a click sorts by `column`, or turns the order if it is sorted by it
     /// already. The column sorted by shows its arrow.
-    fn header_button(&mut self, header: &mut egui_extras::TableRow<'_, '_>, label: &str, column: SortColumn) {
-        header.col(|ui| {
-            let view = &self.ctx.settings.view_state;
-            let sorted = (view.sort_column == column).then_some(view.sort_asc);
-            if ui.add(TableHead::new(label).sorted(sorted)).clicked() {
-                visible_mods::toggle_sort(&mut self.ctx.settings.view_state, column);
-            }
-        });
+    fn header_button(&mut self, ui: &mut egui::Ui, label: &str, column: SortColumn) {
+        let view = &self.ctx.settings.view_state;
+        let sorted = (view.sort_column == column).then_some(view.sort_asc);
+        if ui.add(TableHead::new(label).sorted(sorted)).clicked() {
+            visible_mods::toggle_sort(&mut self.ctx.settings.view_state, column);
+        }
     }
 }
 
@@ -398,4 +479,189 @@ fn text_width(ui: &egui::Ui, text: &str) -> f32 {
         .into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Button)
         .size()
         .x
+}
+
+#[cfg(test)]
+mod tests {
+    use gui_shared::{i18n::I18nMap, settings::pages::patch::PatchSettings};
+
+    use super::*;
+    use crate::{PatchPage, PatchPageCtx};
+
+    const URL: &str = "https://example.com/mod";
+
+    struct TableTest {
+        ctx: egui::Context,
+        runtime: tokio::runtime::Runtime,
+        i18n: I18nMap,
+        page: PatchPage,
+        settings: PatchSettings,
+    }
+
+    impl TableTest {
+        fn new() -> Self {
+            let ctx = egui::Context::default();
+            let palette = egui_glass::Palette::dark();
+            Palette::install(&ctx, palette, palette, 1.0);
+            let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
+            let mut settings = PatchSettings::default();
+            for id in ["first", "second", "third", "fourth"] {
+                settings.mod_list_mut().push(mod_item::ModItem {
+                    id: id.into(),
+                    site: URL.into(),
+                    ..Default::default()
+                });
+            }
+            Self { ctx, runtime, i18n: I18nMap::new(), page: PatchPage::default(), settings }
+        }
+
+        fn frame(&mut self, input: egui::RawInput, rows: Option<&[u32]>) -> egui::FullOutput {
+            let Self { ctx, runtime, i18n, page, settings } = self;
+            let mut output = ctx.run_ui(input, |ui| {
+                let ctx = PatchPageCtx {
+                    panel_frame: egui::Frame::NONE,
+                    settings,
+                    i18n,
+                    runtime,
+                    log: &mut Default::default(),
+                    notify: &mut Default::default(),
+                    show_log_window: &Default::default(),
+                };
+                PatchView { page, ctx }.render_table(ui, rows);
+            });
+            output.textures_delta.clear();
+            output
+        }
+
+        fn click(&mut self, rows: Option<&[u32]>, label: &str, modifiers: egui::Modifiers) {
+            self.click_cell(rows, label, modifiers, false);
+        }
+
+        fn click_cell(&mut self, rows: Option<&[u32]>, label: &str, modifiers: egui::Modifiers, checkbox: bool) {
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 500.0));
+            let mut input = egui::RawInput {
+                screen_rect: Some(screen),
+                events: vec![egui::Event::ModifiersChanged(modifiers)],
+                ..Default::default()
+            };
+            let output = self.frame(input.clone(), rows);
+            let mut pos = output
+                .shapes
+                .into_iter()
+                .find_map(|shape| match shape.shape {
+                    egui::Shape::Text(t) if t.galley.text() == label => Some(t.visual_bounding_rect().center()),
+                    _ => None,
+                })
+                .expect("row should be visible");
+            if checkbox {
+                // Left panel margin, conflict gutter, cell margin and half the checkbox column.
+                pos.x = 8.0 + 18.0 + 4.0 + 12.0;
+            }
+            for pressed in [true, false] {
+                input.events = vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers },
+                ];
+                self.frame(input.clone(), rows);
+            }
+        }
+    }
+
+    #[test]
+    fn checkbox_applies_to_selected_rows_and_preserves_their_anchor() {
+        use egui::Modifiers;
+        for rows in [None, Some(&[2, 3, 0][..])] {
+            let mut table = TableTest::new();
+            table.click(rows, "first", Modifiers::NONE);
+            table.click(rows, "third", Modifiers::CTRL);
+            let selected = table.page.selected_rows.clone();
+            table.click_cell(rows, "first", Modifiers::NONE, true);
+            let checks = |t: &TableTest| t.settings.mod_list().iter().map(|m| m.enabled).collect::<Vec<_>>();
+            assert_eq!(checks(&table), [true, false, true, false]);
+            table.click_cell(rows, "fourth", Modifiers::NONE, true);
+            assert_eq!(checks(&table), [true, false, true, true]);
+            table.click_cell(rows, "first", Modifiers::NONE, true);
+            assert_eq!(checks(&table), [false, false, false, true]);
+            assert_eq!(table.page.selected_rows, selected);
+            assert_eq!(table.page.selection_anchor.as_deref(), Some("third"));
+            assert_eq!(table.page.check_anchor.as_deref(), Some("first"));
+        }
+    }
+
+    #[test]
+    fn checking_a_range_matches_the_clicked_state_and_skips_hidden_mods() {
+        use egui::Modifiers;
+        let mut table = TableTest::new();
+        table.settings.mod_list_mut()[2].enabled = true;
+        table.click(None, "first", Modifiers::NONE);
+        table.click(None, "fourth", Modifiers::SHIFT);
+        let rows = Some(&[2, 3, 0][..]);
+        table.click_cell(rows, "fourth", Modifiers::NONE, true);
+        let checks = table.settings.mod_list().iter().map(|m| m.enabled).collect::<Vec<_>>();
+        assert_eq!(checks, [true, false, true, true]);
+        table.click_cell(rows, "third", Modifiers::NONE, true);
+        assert!(table.settings.mod_list().iter().all(|item| !item.enabled));
+    }
+
+    #[test]
+    fn row_selection_never_changes_checks() {
+        use egui::Modifiers;
+        for rows in [None, Some(&[2, 3, 0][..])] {
+            let mut table = TableTest::new();
+            table.settings.mod_list_mut()[1].enabled = true;
+            let checks = |t: &TableTest| t.settings.mod_list().iter().map(|m| m.enabled).collect::<Vec<_>>();
+            let before = checks(&table);
+            table.click(rows, "first", Modifiers::NONE);
+            table.click(rows, "third", Modifiers::CTRL);
+            assert_eq!(table.page.selected_rows.len(), 2);
+            assert_eq!(checks(&table), before);
+            table.click(rows, "first", Modifiers::SHIFT);
+            assert_eq!(table.page.selected_rows.len(), 3);
+            assert!(table.page.selected_rows.contains(if rows.is_none() { "second" } else { "fourth" }));
+            assert_eq!(checks(&table), before);
+            table.click(rows, "first", Modifiers::CTRL);
+            assert!(!table.page.selected_rows.contains("first"));
+            assert!(table.page.conflicts.picked().is_none());
+            table.click(rows, "third", Modifiers::NONE);
+            assert_eq!(table.page.conflicts.picked(), Some("third"));
+            assert_eq!(checks(&table), before);
+        }
+    }
+
+    #[test]
+    fn shift_click_replaces_a_filtered_out_anchor() {
+        let mut table = TableTest::new();
+        let rows = Some(&[1, 2, 3][..]);
+        table.click(None, "first", egui::Modifiers::NONE);
+        table.click(rows, "second", egui::Modifiers::SHIFT);
+        table.click(rows, "fourth", egui::Modifiers::SHIFT);
+        assert_eq!(table.page.selected_rows.len(), 3);
+        assert!(!table.page.selected_rows.contains("first"));
+        assert!(table.settings.mod_list().iter().all(|item| !item.enabled));
+    }
+
+    #[test]
+    fn site_starts_at_the_same_position_in_draggable_and_sorted_rows() {
+        let mut table = TableTest::new();
+        for width in [1200.0, 1500.0] {
+            let mut site_x = |rows: Option<&[u32]>| {
+                let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 500.0));
+                let input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+                table
+                    .frame(input, rows)
+                    .shapes
+                    .into_iter()
+                    .find_map(|shape| match shape.shape {
+                        egui::Shape::Text(t) if t.galley.text() == URL => Some(t.pos.x),
+                        _ => None,
+                    })
+                    .expect("URL should be visible")
+            };
+            // The table applies resized column widths on the following frame.
+            site_x(None);
+            let dragged = site_x(None);
+            let sorted = site_x(Some(&[0]));
+            assert!((dragged - sorted).abs() <= 1.0, "{width}: {dragged} vs {sorted}");
+        }
+    }
 }
