@@ -754,6 +754,10 @@ pub enum I18nKey {
     /// - It is the same work: a mod read in one format can be written in another
     ExportFormatHover,
 
+    /// Export
+    #[serde(alias = "pandora_export_label")]
+    ExportLabel,
+
     /// Exported
     ExportedMessage,
 
@@ -957,6 +961,10 @@ pub enum I18nKey {
 
     /// Writes a new translation file for this version of the application, with the English texts.
     I18nWriteNewJsonHover,
+
+    /// Import
+    #[serde(alias = "pandora_import_label")]
+    ImportLabel,
 
     /// Imported
     ImportedMessage,
@@ -1355,42 +1363,11 @@ pub enum I18nKey {
     /// Takes the settings of Pandora Behaviour Engine into d-merge's VFS mode, or gives them to it.
     PandoraButtonHover,
 
-    /// The directory with Pandora's `Settings.json` and `Pandora_Engine\ActiveMods.json`.
-    ///
-    /// # Notes
-    /// - Import reads them from here and Export writes them here: only these two buttons use it
-    PandoraDirHover,
+    /// Select the directory containing Settings.json and Pandora_Engine\ActiveMods.json.
+    PandoraDirHint,
 
     /// Open the Pandora patch of this template as text
     PandoraDocHover,
-
-    /// Exports d-merge's VFS settings to Pandora.
-    ///
-    /// # Targets
-    /// - `Settings.json`
-    ///   - The Skyrim SE Data directory
-    ///   - The output directory
-    /// - `ActiveMods.json`
-    ///   - Whether each Nemesis mod is on
-    ///   - The priority of each Nemesis mod
-    PandoraExportHover,
-
-    /// Export
-    PandoraExportLabel,
-
-    /// Imports Pandora's settings into d-merge's VFS settings.
-    ///
-    /// # Targets
-    /// - `Settings.json`
-    ///   - The Skyrim SE Data directory
-    ///   - The output directory
-    /// - `ActiveMods.json`
-    ///   - Whether each Nemesis mod is on
-    ///   - The priority of each Nemesis mod
-    PandoraImportHover,
-
-    /// Import
-    PandoraImportLabel,
 
     /// The version of Pandora to import from or export to.
     ///

@@ -51,7 +51,7 @@ mod tests {
     fn patch_controls_are_reachable_without_eliding_labels() {
         let i18n = I18nMap::new();
         let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
-        let import_export = format!("{}/{}", i18n.t(K::PandoraImportLabel), i18n.t(K::PandoraExportLabel));
+        let import_export = format!("{}/{}", i18n.t(K::ImportLabel), i18n.t(K::ExportLabel));
         let labels = [
             i18n.t(K::VfsMode),
             i18n.t(K::ManualMode),

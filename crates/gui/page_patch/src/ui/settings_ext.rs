@@ -26,10 +26,15 @@ use super::{PatchView, options::PATH_ACTIONS};
 
 const WINDOW_WIDTH: f32 = 620.0;
 const WINDOW_HEIGHT: f32 = 520.0;
-const TITLE: &str = "Import / Export";
 
-fn transfer_window(ctx: &egui::Context) -> egui_glass::GlassWindow {
-    egui_glass::GlassWindow::new("settings_transfer", TITLE)
+fn transfer_label(i18n: &I18nMap) -> String {
+    let import_label = i18n.t(K::ImportLabel);
+    let export_label = i18n.t(K::ExportLabel);
+    format!("{import_label}/{export_label}")
+}
+
+fn transfer_window(ctx: &egui::Context, i18n: &I18nMap) -> egui_glass::GlassWindow {
+    egui_glass::GlassWindow::new("settings_transfer", transfer_label(i18n))
         .size(WINDOW_WIDTH, WINDOW_HEIGHT.min(ctx.content_rect().height() * 0.9))
 }
 
@@ -53,6 +58,8 @@ fn transfer_body(
 
 #[derive(Clone)]
 struct SettingsExtraState {
+    /// true: DMerge import/export mode
+    /// false: Pandora
     native: bool,
     native_selected: [bool; NATIVE_FIELDS.len()],
     pandora_selected: [bool; PANDORA_FIELDS.len()],
@@ -76,11 +83,8 @@ impl Default for SettingsExtraState {
 
 impl PatchView<'_> {
     pub(super) fn settings_extra_button(&mut self, ui: &mut egui::Ui) {
-        let import_label = self.ctx.i18n.t(K::PandoraImportLabel);
-        let export_label = self.ctx.i18n.t(K::PandoraExportLabel);
-        let button = Button::new(format!("{import_label}/{export_label}"))
-            .glyph(Icon::FolderSearch)
-            .min_size(egui::vec2(120.0, 40.0));
+        let button =
+            Button::new(transfer_label(self.ctx.i18n)).glyph(Icon::FolderSearch).min_size(egui::vec2(120.0, 40.0));
         if ui.available_size_before_wrap().x < button.desired_size(ui).x {
             ui.end_row();
         }
@@ -96,7 +100,7 @@ impl PatchView<'_> {
             return;
         }
         let mut open = true;
-        transfer_window(ctx).show(ctx, &mut open, |ui| self.settings_extra_form(ui));
+        transfer_window(ctx, self.ctx.i18n).show(ctx, &mut open, |ui| self.settings_extra_form(ui));
         self.page.settings_extra_open = open;
     }
 
@@ -107,14 +111,14 @@ impl PatchView<'_> {
             ui,
             "transfer_direction",
             &mut state.import,
-            &[(true, self.ctx.i18n.t(K::PandoraImportLabel)), (false, self.ctx.i18n.t(K::PandoraExportLabel))],
+            &[(true, self.ctx.i18n.t(K::ImportLabel)), (false, self.ctx.i18n.t(K::ExportLabel))],
         );
         ui.horizontal(|ui| {
             ui.radio_value(&mut state.native, true, "DMerge");
             ui.radio_value(&mut state.native, false, "Pandora");
         });
         ui.separator();
-        let label = self.ctx.i18n.t(if state.import { K::PandoraImportLabel } else { K::PandoraExportLabel });
+        let label = self.ctx.i18n.t(if state.import { K::ImportLabel } else { K::ExportLabel });
         let action = transfer_body(ui, label, (state.import, state.native), |ui| {
             if !state.native {
                 self.pandora_version(ui);
@@ -150,11 +154,13 @@ impl PatchView<'_> {
             (&mut self.ctx.settings.pandora.output_dir, PATH_ACTIONS)
         };
         let mut reload = false;
-        let row = PathRow::new("Path", i18n.t(K::SelectButton), actions)
+        let row = PathRow::new(i18n.t(K::SettingsButton), i18n.t(K::SelectButton), actions)
             .open_hover(i18n.t(K::OpenSelectedPathHover))
             .show_with(ui, path, |ui| {
-                reload = Button::new("Reload").ui(ui).clicked();
+                reload = Button::new(i18n.t(K::ReloadButton)).ui(ui).clicked();
             });
+        let hint = if state.native { "d_merge_settings.json" } else { i18n.t(K::PandoraDirHint) };
+        ui.label(egui::RichText::new(hint).small().weak());
         if let Some(err) = row.open_error {
             self.ctx.notify.error(err);
         }
@@ -575,6 +581,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn transfer_label_uses_current_and_legacy_translations() {
+        assert_eq!(transfer_label(&I18nMap::new()), "Import/Export");
+        for json in [
+            r#"{"import_label":"インポート","export_label":"エクスポート"}"#,
+            r#"{"pandora_import_label":"インポート","pandora_export_label":"エクスポート"}"#,
+        ] {
+            let i18n = sonic_rs::from_str(json).unwrap();
+            assert_eq!(transfer_label(&i18n), "インポート/エクスポート");
+        }
+    }
+
+    #[test]
     fn transfer_button_stays_at_the_bottom_and_tracks_selection() {
         let ctx = egui::Context::default();
         let i18n = I18nMap::new();
@@ -590,7 +608,7 @@ mod tests {
             for _ in 0..3 {
                 let input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
                 let mut output = ctx.run_ui(input, |_| {
-                    transfer_window(&ctx).show(&ctx, &mut open, |ui| {
+                    transfer_window(&ctx, &i18n).show(&ctx, &mut open, |ui| {
                         let action = transfer_body(ui, "Import", (true, true), |ui| {
                             ui.add_space(height);
                             checklist(ui, &i18n, &rows, &mut [checked, true])
