@@ -20,7 +20,7 @@ use gui_shared::{
 
 use crate::{
     app::App,
-    ui::glass::{Button, ComboBox, Switch, TextEdit},
+    ui::glass::{Button, ComboBox, Slider, Switch, TextEdit},
 };
 
 const GRID_SPACING: [f32; 2] = [8.0, 6.0];
@@ -252,6 +252,38 @@ impl App {
     }
 
     fn ui_background_section(&mut self, ui: &mut egui::Ui) {
+        #[cfg(any(windows, target_os = "macos"))]
+        {
+            use gui_shared::settings::ui::WindowBackdrop;
+            let choices = [
+                (WindowBackdrop::Wallpaper, self.i18n.t(I18nKey::BackgroundBackdropWallpaper)),
+                (WindowBackdrop::Clear, self.i18n.t(I18nKey::BackgroundBackdropClear)),
+                (WindowBackdrop::Blur, egui_glass::Backdrop::Blur.label()),
+                #[cfg(windows)]
+                (WindowBackdrop::Mica, "Mica"),
+            ];
+            ui.horizontal(|ui| {
+                ui.label(self.i18n.t(I18nKey::BackgroundBackdropLabel))
+                    .on_hover_markdown(self.i18n.t(I18nKey::BackgroundBackdropHover));
+                let backdrop = &mut self.settings.ui.backdrop;
+                let mut index = choices.iter().position(|(b, _)| b == backdrop).unwrap_or(0);
+                if ComboBox::from_id_salt("window_backdrop")
+                    .show_index(ui, &mut index, choices.len(), |i| choices[i].1)
+                    .changed()
+                {
+                    *backdrop = choices[index].0;
+                }
+            });
+        }
+        ui.horizontal(|ui| {
+            ui.label(self.i18n.t(I18nKey::BackgroundGlassOpacityLabel));
+            if ui.add(Slider::new(&mut self.settings.ui.glass_opacity, 0.0..=2.0)).changed() {
+                crate::theme::set_theme(ui.ctx(), &self.settings.ui, self.theme_manager.editing.as_ref());
+            }
+        });
+        if self.backdrop() != egui_glass::Backdrop::Wallpaper {
+            return;
+        }
         egui::Grid::new("background_grid").num_columns(2).spacing(GRID_SPACING).show(ui, |ui| {
             if path_row(ui, &self.i18n, &mut self.settings.ui.background_image.path, &BACKGROUND_ROW) {
                 self.settings.ui.background_image.enabled = true;

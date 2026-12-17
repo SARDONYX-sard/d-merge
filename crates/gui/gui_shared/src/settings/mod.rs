@@ -172,6 +172,15 @@ mod tests {
     }
 
     #[test]
+    fn desktop_transparency_is_opt_in_and_survives_migration() {
+        assert_eq!(Settings::default().ui.backdrop, ui::WindowBackdrop::Wallpaper);
+        let settings = Settings::from_json(r#"{"transparent":true}"#).unwrap();
+        assert_eq!(settings.ui.backdrop, ui::WindowBackdrop::Clear);
+        let json = sonic_rs::to_string(&settings).unwrap();
+        assert_eq!(Settings::from_json(&json).unwrap().ui.backdrop, ui::WindowBackdrop::Clear);
+    }
+
+    #[test]
     fn migrates_legacy_fnis_bool() {
         let settings = Settings::from_json(r#"{"app_version":"2.8.0","behavior":{"generate_fnis_esp":true}}"#).unwrap();
         assert!(settings.pages.patch.behavior.generate_fnis_esp);

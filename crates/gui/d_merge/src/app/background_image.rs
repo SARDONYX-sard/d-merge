@@ -1,5 +1,6 @@
 use egui::{ColorImage, TextureHandle, TextureOptions};
-use egui_glass::{Palette, chrome, frost};
+use egui_glass::{Backdrop, Palette, chrome, frost};
+use gui_shared::settings::ui::WindowBackdrop;
 use image::DynamicImage;
 
 #[derive(Clone)]
@@ -47,6 +48,35 @@ impl Background {
 }
 
 impl super::App {
+    pub(super) const fn backdrop(&self) -> Backdrop {
+        if !self.transparent {
+            return Backdrop::Wallpaper;
+        }
+        match self.settings.ui.backdrop {
+            WindowBackdrop::Wallpaper => Backdrop::Wallpaper,
+            WindowBackdrop::Clear => Backdrop::Clear,
+            WindowBackdrop::Blur => Backdrop::Blur,
+            WindowBackdrop::Mica => Backdrop::Mica,
+        }
+    }
+
+    pub(super) fn apply_backdrop(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
+        let palette = Palette::get(ctx);
+        let effect = self.backdrop();
+        let key = (effect, palette.dark, palette.wall_base);
+        if self.applied_backdrop == Some(key) {
+            return;
+        }
+        let clear_previous = self.applied_backdrop.is_some_and(|(last, _, _)| last.is_os());
+        self.applied_backdrop = Some(key);
+        if (effect.is_os() || clear_previous)
+            && let Err(err) = chrome::apply_backdrop(frame, effect, &palette)
+        {
+            self.notify.warn(format!("{}: {err}", effect.label()));
+            self.settings.ui.backdrop = WindowBackdrop::Clear;
+        }
+    }
+
     pub(crate) fn reload_background(&mut self, ctx: &egui::Context) {
         let config = &mut self.settings.ui.background_image;
         self.background = None;
@@ -68,7 +98,7 @@ impl super::App {
     }
 
     pub(crate) fn paint_background(&mut self, ctx: &egui::Context) {
-        if self.settings.ui.background_image.enabled {
+        if self.backdrop() == Backdrop::Wallpaper && self.settings.ui.background_image.enabled {
             if self.background.is_none() {
                 self.reload_background(ctx);
             }
@@ -76,22 +106,23 @@ impl super::App {
                 background.update(ctx, &Palette::get(ctx));
             }
         }
-        paint_background(self.background_pictures().as_ref(), ctx);
+        paint_background(self.background_pictures().as_ref(), ctx, self.backdrop());
     }
 }
 
-pub(super) fn paint_background(pictures: Option<&Pictures>, ctx: &egui::Context) {
+pub(super) fn paint_background(pictures: Option<&Pictures>, ctx: &egui::Context, backdrop: Backdrop) {
+    let transparent = backdrop != Backdrop::Wallpaper;
+    let pictures = if transparent { None } else { pictures };
     frost::set_menu_picture(ctx, pictures.map(|p| p.menu.clone()));
     frost::set_picture(ctx, pictures.map(|p| (p.window.clone(), p.panel.clone(), 1.0)));
     let rect = chrome::paint_window(
         ctx,
-        &chrome::Surface {
-            backdrop: egui_glass::Backdrop::Wallpaper,
-            transparent: true,
-            custom_frame: false,
-            image: pictures.map(|p| (&p.original, 1.0)),
-        },
+        &chrome::Surface { backdrop, transparent, custom_frame: false, image: pictures.map(|p| (&p.original, 1.0)) },
     );
+    // With no wallpaper to sample, the fallback panel would cover the desktop.
+    if transparent {
+        return;
+    }
     // All page panels share one continuous pane, including the navigation and status bars.
     frost::paint_surface(&ctx.layer_painter(egui::LayerId::background()), rect, egui::CornerRadius::ZERO);
 }
@@ -99,6 +130,31 @@ pub(super) fn paint_background(pictures: Option<&Pictures>, ctx: &egui::Context)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn transparent_window_only_paints_the_glass_tint() {
+        let ctx = egui::Context::default();
+        let palette = Palette::dark();
+        Palette::install(&ctx, palette, palette, 1.0);
+        let mut output = ctx.run_ui(egui::RawInput::default(), |_| {
+            let bg = Background::new(&ctx, &DynamicImage::new_rgba8(16, 16));
+            paint_background(Some(&bg.pictures), &ctx, Backdrop::Clear);
+        });
+        output.textures_delta.clear();
+        let mut tint = false;
+        for shape in output.shapes {
+            match shape.shape {
+                egui::Shape::Rect(rect) => {
+                    assert_eq!(rect.fill, palette.glass);
+                    assert!(rect.fill.a() < 255);
+                    tint = true;
+                }
+                egui::Shape::Noop => {}
+                other => panic!("unexpected background layer: {other:?}"),
+            }
+        }
+        assert!(tint);
+    }
 
     #[test]
     fn blur_cache_updates_only_the_changed_material_and_zero_restores_original() {
