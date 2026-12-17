@@ -12,25 +12,30 @@ pub(crate) fn setup_theme(
         &settings.ui.custom_theme.themes_dir,
         settings.ui.custom_theme.selected_theme.as_deref(),
     );
-    set_theme(ctx, settings.ui.theme, theme_manager.editing.as_ref());
+    set_theme(ctx, &settings.ui, theme_manager.editing.as_ref());
 
     theme_manager
 }
 
-pub(crate) fn set_theme(ctx: &egui::Context, theme: Theme, theme_preset: Option<&ThemePreset>) {
-    let palette = match theme {
-        Theme::System => return Palette::install(ctx, Palette::light(), Palette::dark(), 1.0),
+pub(crate) fn set_theme(
+    ctx: &egui::Context,
+    ui: &gui_shared::settings::ui::UiSettings,
+    theme_preset: Option<&ThemePreset>,
+) {
+    let opacity = ui.glass_opacity.clamp(0.0, 2.0);
+    let palette = match ui.theme {
+        Theme::System => return Palette::install(ctx, Palette::light(), Palette::dark(), opacity),
         Theme::Dark => Palette::dark(),
         Theme::Light => Palette::light(),
         Theme::Custom => {
             if let Some(preset) = theme_preset {
-                crate::ui::theme::apply(preset, ctx);
+                crate::ui::theme::apply(preset, ctx, opacity);
                 return;
             }
             Palette::dark()
         }
     };
-    Palette::install(ctx, palette, palette, 1.0);
+    Palette::install(ctx, palette, palette, opacity);
 }
 
 /// Conversion between configuration colors and egui colors.

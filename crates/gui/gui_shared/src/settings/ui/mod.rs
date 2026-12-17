@@ -23,6 +23,13 @@ pub struct UiSettings {
     /// inside the `themes/` directory next to the settings file).
     pub custom_theme: CustomTheme,
 
+    /// What is behind the glass. Applies at once, except that leaving the wallpaper takes a
+    /// restart in `wgpu` builds.
+    pub backdrop: WindowBackdrop,
+
+    /// Multiplier for the theme's glass opacity.
+    pub glass_opacity: f32,
+
     /// background image settings
     pub background_image: BackgroundImageSettings,
 
@@ -40,6 +47,21 @@ pub struct UiSettings {
 
     /// Last-known window geometry, updated every frame and restored on startup.
     pub window: WindowGeometry,
+}
+
+/// The window background, independent of the rendering backend.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WindowBackdrop {
+    /// The app's own wallpaper or picture: the window is opaque.
+    #[default]
+    Wallpaper,
+    /// The desktop, not blurred.
+    Clear,
+    /// The desktop blurred by the OS: acrylic on Windows, vibrancy on macOS.
+    Blur,
+    /// Windows 11 mica.
+    Mica,
 }
 
 /// Top-level pages of the GUI.
@@ -78,6 +100,8 @@ impl Page {
 impl Default for UiSettings {
     fn default() -> Self {
         Self {
+            backdrop: WindowBackdrop::default(),
+            glass_opacity: 1.0,
             background_image: BackgroundImageSettings::default(),
             custom_theme: CustomTheme::default(),
             font: FontSettings::default(),

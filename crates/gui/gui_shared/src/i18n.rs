@@ -187,6 +187,21 @@ pub enum I18nKey {
     /// - The window does not close by itself, so that auto-run can still be turned off
     AutoRunHover,
 
+    /// Transparent
+    BackgroundBackdropClear,
+
+    /// Shows the desktop or a system effect behind the window. The log window uses plain transparency for system effects.
+    BackgroundBackdropHover,
+
+    /// Background effect
+    BackgroundBackdropLabel,
+
+    /// App wallpaper
+    BackgroundBackdropWallpaper,
+
+    /// Glass opacity
+    BackgroundGlassOpacityLabel,
+
     /// Enabled
     BackgroundImageEnabled,
 

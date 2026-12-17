@@ -95,6 +95,7 @@ pub(crate) mod v2 {
     pub(crate) struct UiSettings {
         pub theme: ui::theme::Theme,
         pub custom_theme: CustomTheme,
+        pub transparent: bool,
         pub background_image: BackgroundImageSettings,
         pub font: ui::FontSettings,
         pub i18n_path: String,
@@ -132,6 +133,7 @@ pub(crate) mod v2 {
                     apply_user_patch: true,
                 },
                 ui: UiSettings {
+                    transparent: old.transparent,
                     theme: Theme::Dark,
                     custom_theme: CustomTheme::default(),
                     background_image: BackgroundImageSettings::default(),
@@ -183,6 +185,8 @@ impl From<v2::Settings> for Settings {
         Self {
             app_version: super::LAYOUT_VERSION,
             ui: ui::UiSettings {
+                backdrop: if old.ui.transparent { ui::WindowBackdrop::Clear } else { ui::WindowBackdrop::Wallpaper },
+                glass_opacity: 1.0,
                 theme: old.ui.theme,
                 custom_theme: old.ui.custom_theme,
                 background_image: old.ui.background_image,

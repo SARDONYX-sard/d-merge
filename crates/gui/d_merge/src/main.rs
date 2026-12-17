@@ -41,13 +41,14 @@ fn main() -> Result<(), eframe::Error> {
     };
 
     let options = create_native_options(&settings);
+    let transparent = options.viewport.transparent.unwrap_or(false);
     eframe::run_native(
         APP_TITLE,
         options,
         Box::new(|cc| {
             crate::fonts::setup_fonts(&cc.egui_ctx, &settings.ui.font);
             let theme_manager = crate::theme::setup_theme(&cc.egui_ctx, &settings);
-            let app = self::app::App::new(settings, theme_manager);
+            let app = self::app::App::new(settings, theme_manager, transparent);
             Ok(Box::new(self::app::router::Root::new(app)))
         }),
     )
@@ -57,22 +58,20 @@ fn main() -> Result<(), eframe::Error> {
 fn create_native_options(settings: &settings::Settings) -> eframe::NativeOptions {
     let (icon_rgba, [icon_width, icon_height]) = gui_shared::d_merge_icon();
 
+    // A surface cannot gain an alpha channel later, so create it with one even for the
+    // wallpaper, which covers it: another backdrop then applies at once.
+    // Not on Linux, to avoid NoGlutinConfigs on systems without an alpha visual, nor for wgpu
+    // (opt-in) unless asked for: see the renderer below.
+    let transparent = !cfg!(target_os = "linux")
+        && (settings.ui.backdrop != settings::ui::WindowBackdrop::Wallpaper || !cfg!(feature = "wgpu"));
     eframe::NativeOptions {
+        // Some Windows wgpu surfaces only support opaque composition. Glow can use DWM.
+        renderer: if transparent && cfg!(windows) { eframe::Renderer::Glow } else { Default::default() },
         viewport: egui::ViewportBuilder {
             title: Some(APP_TITLE.to_string()),
             app_id: Some("D Merge".to_string()),
             position: Some(egui::Pos2::new(settings.ui.window.pos_x, settings.ui.window.pos_y)),
-            // Avoid `NoGlutinConfigs` on Linux.
-            transparent: Some({
-                #[cfg(target_os = "linux")]
-                {
-                    false
-                }
-                #[cfg(not(target_os = "linux"))]
-                {
-                    true
-                }
-            }),
+            transparent: Some(transparent),
             maximized: Some(settings.ui.window.maximized),
             inner_size: Some(egui::vec2(settings.ui.window.width, settings.ui.window.height)),
             resizable: Some(true),

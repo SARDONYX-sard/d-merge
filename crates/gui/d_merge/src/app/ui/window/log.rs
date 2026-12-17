@@ -35,6 +35,11 @@ impl App {
         };
 
         // cloned self fields(to avoid ownership err & DeadLock)
+        // The deferred viewport has no native frame for applying OS effects.
+        let backdrop = match self.backdrop() {
+            egui_glass::Backdrop::Wallpaper => egui_glass::Backdrop::Wallpaper,
+            _ => egui_glass::Backdrop::Clear,
+        };
         let bg_handle = self.background_pictures();
         let log_viewer_id = egui::ViewportId::from_hash_of("log_viewer");
         let copy_button_name = self.i18n.t(I18nKey::EditorCopy).to_string();
@@ -48,7 +53,6 @@ impl App {
                 // Keep Windows from showing a white client area before the first frame.
                 #[cfg(windows)]
                 visible: Some(false),
-                transparent: Some(true), // OK since egui 0.37
                 position,
                 maximized,
                 inner_size,
@@ -62,7 +66,7 @@ impl App {
                 );
 
                 let ctx = &ui.ctx().clone();
-                paint_background(bg_handle.as_ref(), ctx);
+                paint_background(bg_handle.as_ref(), ctx, backdrop);
                 egui::CentralPanel::default().frame(frame).show(ui, |ui| {
                     update_window_geometry(ctx, log_viewer_id, &mut log_window_info.write());
 

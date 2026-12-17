@@ -446,9 +446,10 @@ fn stroke_edit(ui: &mut egui::Ui, stroke: &mut StrokeConfig) -> bool {
 // ─── Integration helpers ──────────────────────────────────────────────────────
 
 /// Apply this preset to an egui `Context`.
-pub(crate) fn apply(preset: &ThemePreset, ctx: &egui::Context) {
+pub(crate) fn apply(preset: &ThemePreset, ctx: &egui::Context, opacity: f32) {
     let visuals = preset::to_egui_visuals(&preset.visuals);
-    let palette = preset.palette.unwrap_or_else(|| preset::palette(&preset.glass, visuals.dark_mode));
+    let mut palette = preset.palette.unwrap_or_else(|| preset::palette(&preset.glass, visuals.dark_mode));
+    palette.glass = palette.glass.gamma_multiply(opacity);
     palette.install_over(ctx, visuals);
 }
 
@@ -486,7 +487,7 @@ mod tests {
         std::fs::remove_dir(dir).unwrap();
         assert_eq!(restored.palette, Some(palette));
         let ctx = egui::Context::default();
-        apply(&restored, &ctx);
+        apply(&restored, &ctx, 1.0);
         assert_eq!(ctx.global_style().visuals.override_text_color, Some(palette.text));
     }
 
@@ -506,7 +507,7 @@ mod tests {
         for name in cache.names() {
             let preset = cache.get(&name).unwrap();
             let p = preset.palette.unwrap();
-            apply(&preset, &ctx);
+            apply(&preset, &ctx, 1.0);
             let style = ctx.global_style();
             let v = &style.visuals;
             assert_eq!(v.code.bg_color, preset.visuals.code_bg_color.to_egui_color32(), "{name}");

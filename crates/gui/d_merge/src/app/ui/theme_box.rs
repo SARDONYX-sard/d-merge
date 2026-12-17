@@ -31,7 +31,7 @@ impl App {
             .changed()
         {
             *theme = themes[index].0;
-            set_theme(ui.ctx(), self.settings.ui.theme, self.theme_manager.editing.as_ref());
+            set_theme(ui.ctx(), &self.settings.ui, self.theme_manager.editing.as_ref());
         }
         ui.add(Label::new(self.i18n.t(I18nKey::ThemeLabel))).on_hover_text(self.i18n.t(I18nKey::ThemeHover));
     }
@@ -54,7 +54,7 @@ impl App {
 
             // Live-apply whenever colors changed or a new preset was loaded.
             if let Some(preset) = &update.preset {
-                set_theme(ui.ctx(), self.settings.ui.theme, Some(preset));
+                set_theme(ui.ctx(), &self.settings.ui, Some(preset));
             }
         }
     }

@@ -51,6 +51,9 @@ pub(crate) struct App {
     /// Whether the theme editor window is open.
     pub show_theme_editor: bool,
 
+    /// Whether the window's surface has an alpha channel. Fixed at startup, unlike the setting.
+    transparent: bool,
+    applied_backdrop: Option<(egui_glass::Backdrop, bool, egui::Color32)>,
     background: Option<background_image::Background>,
 
     // ── Notification bar ──────────────────────────────────────────────────────
@@ -105,7 +108,7 @@ impl App {
     /// Loads the i18n map from `i18n_path`, falling back to
     /// the built-in English strings on failure.  All background-task state
     /// starts in its idle/empty variant.
-    pub(crate) fn new(settings: Settings, theme_manager: ThemeManager) -> Self {
+    pub(crate) fn new(settings: Settings, theme_manager: ThemeManager, transparent: bool) -> Self {
         let log_window_info = settings.log.window.clone();
         let mut notify = Notification::default();
         let hkanno = HkannoPage::restore(&settings.pages.hkanno, &mut notify);
@@ -126,6 +129,8 @@ impl App {
             theme_manager,
             show_theme_editor: false,
 
+            transparent,
+            applied_backdrop: None,
             background: None,
 
             notify,

@@ -1476,7 +1476,7 @@ dependencies = [
 [[package]]
 name = "egui_code_editor"
 version = "0.1.0"
-source = "git+https://github.com/SARDONYX-sard/egui_widgets?rev=d071edffaac1b3d19b7d1ceef1e773ed3de81b7a#d071edffaac1b3d19b7d1ceef1e773ed3de81b7a"
+source = "git+https://github.com/SARDONYX-sard/egui_widgets?rev=afd6c3acc127c473ec9e4337dbe68fc0ff43da55#afd6c3acc127c473ec9e4337dbe68fc0ff43da55"
 dependencies = [
  "egui",
  "egui_widgets",
@@ -1522,7 +1522,7 @@ dependencies = [
 [[package]]
 name = "egui_glass"
 version = "0.1.0"
-source = "git+https://github.com/SARDONYX-sard/egui_widgets?rev=d071edffaac1b3d19b7d1ceef1e773ed3de81b7a#d071edffaac1b3d19b7d1ceef1e773ed3de81b7a"
+source = "git+https://github.com/SARDONYX-sard/egui_widgets?rev=afd6c3acc127c473ec9e4337dbe68fc0ff43da55#afd6c3acc127c473ec9e4337dbe68fc0ff43da55"
 dependencies = [
  "eframe",
  "egui",
@@ -1572,7 +1572,7 @@ dependencies = [
 [[package]]
 name = "egui_tree"
 version = "0.1.0"
-source = "git+https://github.com/SARDONYX-sard/egui_widgets?rev=d071edffaac1b3d19b7d1ceef1e773ed3de81b7a#d071edffaac1b3d19b7d1ceef1e773ed3de81b7a"
+source = "git+https://github.com/SARDONYX-sard/egui_widgets?rev=afd6c3acc127c473ec9e4337dbe68fc0ff43da55#afd6c3acc127c473ec9e4337dbe68fc0ff43da55"
 dependencies = [
  "egui",
 ]
@@ -1580,7 +1580,7 @@ dependencies = [
 [[package]]
 name = "egui_widgets"
 version = "0.1.0"
-source = "git+https://github.com/SARDONYX-sard/egui_widgets?rev=d071edffaac1b3d19b7d1ceef1e773ed3de81b7a#d071edffaac1b3d19b7d1ceef1e773ed3de81b7a"
+source = "git+https://github.com/SARDONYX-sard/egui_widgets?rev=afd6c3acc127c473ec9e4337dbe68fc0ff43da55#afd6c3acc127c473ec9e4337dbe68fc0ff43da55"
 dependencies = [
  "egui",
  "egui_glass",

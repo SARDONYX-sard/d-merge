@@ -50,9 +50,10 @@ impl Root {
 }
 
 impl eframe::App for Root {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
 
+        self.app.apply_backdrop(&ctx, frame);
         self.app.frame_begin(&ctx);
 
         self.ui_page_nav(ui);
@@ -71,6 +72,10 @@ impl eframe::App for Root {
         }
 
         self.app.frame_end(&ctx);
+    }
+
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        if self.app.transparent { [0.0; 4] } else { [0.0, 0.0, 0.0, 1.0] }
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
