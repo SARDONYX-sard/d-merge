@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! ┌ User Patch ─────────────────────────────────────────────────────┐
-//! │ D:/out/.d_merge/user_patch       [Open work data] [Delete all]  │
+//! │ D:/out/.d_merge/user_patch  [Open work data] [Export] [Delete all] │
 //! │ (the side bar and the editor, as in the Patch Editor)           │
 //! └─────────────────────────────────────────────────────────────────┘
 //! ```
@@ -31,6 +31,12 @@ pub(in crate::patch) fn user_patch_bar(
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if clear_button(ui, i18n, &mut panels.confirm_clear) {
                 asks.push(BarAsk::ClearUserPatch);
+            }
+            let ready = work.user_patch_error.is_none()
+                && work.place.loaded_for.is_some()
+                && !work.workspace.behaviors.is_empty();
+            if ui.add_enabled(ready, Button::new(i18n.t(I18nKey::ExportButton)).primary()).clicked() {
+                asks.push(BarAsk::Export);
             }
             if super::top_bar::cache_button(ui, i18n, &work.place.cache_dir()) {
                 asks.push(BarAsk::OpenCache);

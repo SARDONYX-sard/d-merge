@@ -4,7 +4,10 @@ use gui_shared::settings::ui::theme::{
     GlassColors, Rgba, StrokeConfig, VisualsConfig, WidgetVisualsConfig, WidgetsConfig,
 };
 
-use crate::{theme::EguiColorExt, ui::glass::Palette};
+use crate::{
+    theme::{EguiColorExt, dark_palette},
+    ui::glass::Palette,
+};
 
 pub(super) fn to_egui_visuals(visual: &VisualsConfig) -> egui::Visuals {
     let mut v = if visual.dark_mode { egui::Visuals::dark() } else { egui::Visuals::light() };
@@ -48,11 +51,17 @@ pub(super) fn to_egui_visuals(visual: &VisualsConfig) -> egui::Visuals {
 }
 
 pub(super) fn palette(colors: &GlassColors, dark: bool) -> Palette {
-    let base = if dark { Palette::dark() } else { Palette::light() };
+    let base = if dark { dark_palette() } else { Palette::light() };
     let [wall1, wall2, wall3, wall4, wall_base] =
         colors.wallpaper.map_or([base.wall1, base.wall2, base.wall3, base.wall4, base.wall_base], |colors| {
             colors.map(EguiColorExt::to_egui_color32)
         });
+
+    // A theme file stores no link color: a theme with its own accent (e.g. amethyst `#B892FF`)
+    // links in that accent (`None`); one with the base accent keeps the base's link.
+    let accent = colors.highlight.to_egui_color32();
+    let link = if accent == base.accent { base.link } else { None };
+
     Palette {
         wall1,
         wall2,
@@ -61,7 +70,8 @@ pub(super) fn palette(colors: &GlassColors, dark: bool) -> Palette {
         wall_base,
         text: colors.text.to_egui_color32(),
         text2: colors.text2.to_egui_color32(),
-        accent: colors.highlight.to_egui_color32(),
+        accent,
+        link,
         danger: colors.danger.to_egui_color32(),
         control: colors.control.to_egui_color32(),
         line: colors.line.to_egui_color32(),
@@ -143,8 +153,8 @@ pub(super) fn from_palette(theme: &Palette) -> GlassColors {
 /// Rebase unchanged colors when changing mode, retaining deliberate customizations.
 pub(super) fn update_colors(before: Palette, palette: &mut Palette) {
     if palette.dark != before.dark {
-        let mut old = if before.dark { Palette::dark() } else { Palette::light() };
-        let mut new = if palette.dark { Palette::dark() } else { Palette::light() };
+        let mut old = if before.dark { dark_palette() } else { Palette::light() };
+        let mut new = if palette.dark { dark_palette() } else { Palette::light() };
         for ((_, _, current), ((_, _, old), (_, _, new))) in
             palette.colors_mut().into_iter().zip(old.colors_mut().into_iter().zip(new.colors_mut()))
         {
@@ -155,6 +165,16 @@ pub(super) fn update_colors(before: Palette, palette: &mut Palette) {
     }
     if before.accent != palette.accent && before.sel == palette.sel && before.sel == before.accent.gamma_multiply(0.9) {
         palette.sel = palette.accent.gamma_multiply(0.9);
+    }
+
+    // `link` is not among `colors_mut`: rebase it the same way, then let a new accent take
+    // over a link that was only the base's, like `palette` does.
+    let base_link = |dark: bool| if dark { dark_palette() } else { Palette::light() }.link;
+    if palette.dark != before.dark && palette.link == base_link(before.dark) {
+        palette.link = base_link(palette.dark);
+    }
+    if before.accent != palette.accent && before.link == palette.link && palette.link == base_link(palette.dark) {
+        palette.link = None;
     }
 }
 

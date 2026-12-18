@@ -9,7 +9,7 @@
 //! names         the events / variables / pointers of the active behavior, kept up to date
 //! edits         a counter of edits: what is found again after one (the changes)
 //! reloads       a counter of whole changes (read, loaded, closed): the problems are found again
-//! user_patch    this is the user patch: written at each save, no `Export`
+//! user_patch    written at each save, with optional export to another folder
 //! draft         what `Edit...` of a conflict proposed, until it is edited
 //! ```
 
@@ -52,7 +52,7 @@ pub(in crate::patch) struct Work {
     pub(super) pandora_edited: Vec<String>,
     /// The projects of the clip data template, read once. See [`crate::patch::anim::data::template_projects`].
     pub(super) template_projects: Option<Vec<String>>,
-    /// Shared user patch work for the page and window: see [`crate::patch::user_patch`].
+    /// Dedicated user patch workspace. See [`crate::patch::user_patch`].
     pub(in crate::patch) user_patch: bool,
     /// Never export an empty workspace over a user patch that failed to load.
     pub(in crate::patch) user_patch_error: Option<String>,

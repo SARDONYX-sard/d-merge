@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! Patch Editor
-//! [New] [Open an existing mod...] [User Patch] [Open work data]
+//! [New] [Open an existing mod...] [Open work data]
 //!
 //! Open Recent
 //! mymod  D:/mods/MyMod
@@ -66,13 +66,6 @@ fn start_buttons(ui: &mut egui::Ui, i18n: &I18nMap, work: &Work, new_work: &mut 
         let open = Button::new(i18n.t(I18nKey::ModOpen)).glyph(Icon::FolderSearch);
         if ui.add(open).on_hover_markdown(i18n.t(I18nKey::ModOpenHover)).clicked() {
             asked = Some(BarAsk::OpenMod);
-        }
-        if ui
-            .add(Button::new(i18n.t(I18nKey::UserPatchTitle)))
-            .on_hover_markdown(i18n.t(I18nKey::UserPatchHover))
-            .clicked()
-        {
-            asked = Some(BarAsk::OpenUserPatch);
         }
         if super::top_bar::cache_button(ui, i18n, &work.place.cache_dir()) {
             asked = Some(BarAsk::OpenCache);

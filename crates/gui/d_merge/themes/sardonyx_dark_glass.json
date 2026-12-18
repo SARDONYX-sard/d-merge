@@ -14,7 +14,7 @@
       "width": 1.0,
       "color": "#3C3C3C"
     },
-    "panel_fill": "#0F0F0F80",
+    "panel_fill": "#222121AC",
     "window_corner_radius": 24,
     "menu_corner_radius": 0,
     "button_frame": true,
@@ -112,7 +112,7 @@
   },
   "palette": {
     "dark": true,
-    "panel_blur": 1.0,
+    "panel_blur": 0.5,
     "window_blur": 1.0,
     "panel_opacity": 0.1,
     "menu_blur": 18.0,

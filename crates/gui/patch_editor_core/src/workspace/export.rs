@@ -66,11 +66,41 @@ impl Workspace {
         for file in &self.owned {
             remove_owned(output, file)?;
         }
-        self.owned.clear();
+        let mut owned = std::collections::BTreeSet::new();
+        let result = self.write_patches(output, code, self.export_format, Some(&mut owned));
+        self.owned = owned;
+        result
+    }
+
+    /// Write a Nemesis copy without applying the profile's file deletion list to another folder.
+    ///
+    /// # Errors
+    /// A file could not be written.
+    pub fn export_copy(
+        &self,
+        output: &Path,
+        code: &str,
+        format: super::ExportFormat,
+    ) -> Result<(usize, Vec<String>), String> {
+        if format == super::ExportFormat::PandoraV5 {
+            return Err("Use export_pandora for Pandora V5".into());
+        }
+        self.write_patches(output, code, format, None)
+    }
+
+    fn write_patches(
+        &self,
+        output: &Path,
+        code: &str,
+        format: super::ExportFormat,
+        mut owned: Option<&mut std::collections::BTreeSet<String>>,
+    ) -> Result<(usize, Vec<String>), String> {
         let info = self.info.exported();
 
         let (mut written, mut invalid) = (0, Vec::new());
-        let ext = self.export_format.is_ext();
+        let mut wrote_nemesis = false;
+        let mut wrote_ext = false;
+        let ext = format.is_ext();
         for behavior in &self.behaviors {
             let relative = behavior.patch_dir(code, ext);
             for id in behavior.edits.keys().chain(behavior.added.keys()) {
@@ -80,16 +110,21 @@ impl Workspace {
                 }
                 let file = Path::new(&relative).join(behavior.patch_file(id));
                 write(&output.join(&file), &patch)?;
-                self.owned.insert(owned_key(&file));
+                wrote_nemesis |= file.starts_with(ENGINES[0]);
+                wrote_ext |= file.starts_with(ENGINES[1]);
+                if let Some(files) = &mut owned {
+                    files.insert(owned_key(&file));
+                }
                 written += 1;
             }
         }
         let roots = ENGINES.map(|engine| joined(output, &[engine, "mod", code]));
         let [nemesis, ext] = roots;
-        if nemesis.is_dir() {
+        // A copy must leave metadata of other formats in the destination alone.
+        if wrote_nemesis || (owned.is_some() && nemesis.is_dir()) {
             write(&nemesis.join("info.ini"), &info)?;
         }
-        if ext.is_dir() {
+        if wrote_ext || (owned.is_some() && ext.is_dir()) {
             write(&ext.join("info.ini"), &self.ext_info(&info, code))?;
         }
         Ok((written, invalid))

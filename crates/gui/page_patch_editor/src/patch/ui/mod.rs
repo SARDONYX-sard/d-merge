@@ -5,6 +5,7 @@ pub(super) mod anim_data;
 pub(super) mod bulk;
 pub(super) mod class_picker;
 pub(super) mod code_choice;
+pub(super) mod export;
 pub(super) mod panels;
 pub(super) mod ref_mods;
 pub(super) mod repeat;

@@ -81,8 +81,9 @@ impl ThemeManager {
         let themes_dir = themes_dir.into();
         let cache = cache::ThemeCache::new(&themes_dir);
         // If we don't fall back to a default theme, we won't be able to edit anything when the Theme directory is empty.
-        let preset =
-            selected.and_then(|name| cache.get(name).ok()).unwrap_or_else(|| preset::from_glass(Palette::dark()));
+        let preset = selected
+            .and_then(|name| cache.get(name).ok())
+            .unwrap_or_else(|| preset::from_glass(crate::theme::dark_palette()));
 
         let names = cache.names();
         let selected_index = names.iter().position(|n| Some(n.as_str()) == selected).unwrap_or(0);
@@ -450,7 +451,15 @@ pub(crate) fn apply(preset: &ThemePreset, ctx: &egui::Context, opacity: f32) {
     let visuals = preset::to_egui_visuals(&preset.visuals);
     let mut palette = preset.palette.unwrap_or_else(|| preset::palette(&preset.glass, visuals.dark_mode));
     palette.glass = palette.glass.gamma_multiply(opacity);
+    let (panel, window) = (visuals.panel_fill, visuals.window_fill);
     palette.install_over(ctx, visuals);
+    // Glass installs its own defaults over both sets of visuals.
+    for theme in [egui::Theme::Light, egui::Theme::Dark] {
+        ctx.style_mut_of(theme, |style| {
+            style.visuals.panel_fill = panel;
+            style.visuals.window_fill = window;
+        });
+    }
 }
 
 #[cfg(test)]
@@ -493,7 +502,7 @@ mod tests {
 
     #[test]
     fn switching_base_keeps_custom_colors_and_updates_inherited_ones() {
-        let original = Palette { wall3: egui::Color32::GREEN, ..Palette::dark() };
+        let original = Palette { wall3: egui::Color32::GREEN, ..crate::theme::dark_palette() };
         let mut edited = Palette { dark: false, ..original };
         preset::update_colors(original, &mut edited);
         assert_eq!(edited, Palette { wall3: original.wall3, ..Palette::light() });
@@ -512,9 +521,11 @@ mod tests {
             let v = &style.visuals;
             assert_eq!(v.code.bg_color, preset.visuals.code_bg_color.to_egui_color32(), "{name}");
             assert_eq!(v.disabled_alpha.to_bits(), preset.visuals.disabled_alpha.to_bits(), "{name}");
-            assert_eq!(v.panel_fill, egui::Color32::TRANSPARENT, "{name}");
-            assert_eq!(v.window_fill, p.glass_strong, "{name}");
-            assert_eq!(v.hyperlink_color, p.accent, "{name}");
+            assert_eq!(v.panel_fill, preset.visuals.panel_fill.to_egui_color32(), "{name}");
+            assert_eq!(v.window_fill, preset.visuals.window_fill.to_egui_color32(), "{name}");
+            assert_eq!(v.hyperlink_color, p.link(), "{name}");
+            let base_accent = if p.dark { crate::theme::dark_palette() } else { Palette::light() }.accent;
+            assert!(p.accent == base_accent || p.link() == p.accent, "{name}: a theme's own accent is its link");
             assert_eq!(v.widgets.inactive.weak_bg_fill, p.control, "{name}");
             assert!(p.control.a() < 255 && p.fill.a() < 255 && p.fill2.a() < 255, "{name}");
         }

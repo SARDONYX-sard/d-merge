@@ -36,4 +36,5 @@ pub(in crate::patch) struct Panels {
     pub(super) new_clips: Option<ui::anim_data::NewClipsForm>,
     /// The user patch's bulk delete asks once more.
     pub(super) confirm_clear: bool,
+    pub(in crate::patch) choose_export: bool,
 }

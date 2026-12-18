@@ -66,12 +66,17 @@ pub fn behavior_patch(behavior: &Behavior, code: &str, problems: &mut Vec<String
 }
 
 impl Behavior {
+    /// The imported file name takes precedence over the default project mapping.
+    pub fn pandora_pack_name(&self) -> Option<String> {
+        self.pandora_file.clone().or_else(|| pack_file_name(&self.meshes_path))
+    }
+
     /// Its patch file in a Pandora mod: `<output>/Pandora_Engine/mod/<code>/patches/<pack file>.xml`.
     /// `None`: no project has this template, so Pandora has no name for it.
     ///
     /// e.g. `D:/mods/My/Pandora_Engine/mod/mymod/patches/defaultmale~0_master.xml`
     pub fn pandora_patch_path(&self, output: &Path, code: &str) -> Option<PathBuf> {
-        let name = self.pandora_file.clone().or_else(|| pack_file_name(&self.meshes_path))?;
+        let name = self.pandora_pack_name()?;
         let engine = super::ExportFormat::PandoraV5.to_static_str();
         Some(joined(output, &[engine, "mod", code, "patches", &format!("{name}.xml")]))
     }

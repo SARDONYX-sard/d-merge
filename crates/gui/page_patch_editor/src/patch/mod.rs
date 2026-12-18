@@ -102,11 +102,9 @@ pub(crate) struct PatchTool {
     user_patch: UserPatchView,
 }
 
-/// One user patch workspace shared by the editor page and the conflict window.
+/// The Patch page's user patch window and export dialog share one workspace.
 #[derive(Debug, Default)]
 struct UserPatchView {
-    /// The same workspace can occupy the editor page or the conflict dialog.
-    in_editor: bool,
     open: bool,
     /// Comes above what it was opened from, on the next frame.
     to_top: bool,
@@ -197,43 +195,6 @@ impl PatchTool {
         if !self.work.restored {
             self.restore_settings(settings, notify, i18n);
         }
-        if self.user_patch.in_editor && paths.patch_output_dir.trim().is_empty() {
-            self.close_user_patch(notify, i18n);
-            self.user_patch.in_editor = false;
-        }
-        if self.user_patch.in_editor && !self.user_patch.open {
-            use ui::top_bar::BarAsk;
-            let ask = ui
-                .horizontal(|ui| {
-                    let ask = ui::top_bar::file_menu(ui, i18n, &self.work.recent);
-                    ui.strong(i18n.t(I18nKey::UserPatchTitle));
-                    if ui
-                        .add(egui_widgets::glass::Button::new("").glyph(egui_widgets::glass::Icon::X).small())
-                        .on_hover_text(i18n.t(I18nKey::WorkClose))
-                        .clicked()
-                    {
-                        return Some(BarAsk::CloseWork);
-                    }
-                    ask
-                })
-                .inner;
-            if let Some(ask) = ask
-                && !matches!(ask, BarAsk::OpenUserPatch)
-            {
-                self.close_user_patch(notify, i18n);
-                self.user_patch.in_editor = false;
-                if !matches!(ask, BarAsk::CloseWork) {
-                    self.apply_bar(ask, notify, i18n);
-                    self.write_settings(settings);
-                }
-                return;
-            }
-            let tool = self.user_patch_tool_now(paths, notify, i18n);
-            tool.user_patch_ui(ui, i18n, notify, editor, keys);
-            let written = tool.take_mod_written();
-            self.work.user_patch_written |= written;
-            return;
-        }
         self.poll_job(ui.ctx(), notify, i18n);
         self.migrate_view(settings, notify, i18n);
         let shown = self.editor.shown(&self.sel);
@@ -258,13 +219,12 @@ impl PatchTool {
         place.mod_code.clone_from(&settings.mod_code);
         self.work.recent.clone_from(&settings.recent);
         // It has a window of its own.
-        self.work.recent.retain(|work| !work.mod_code.eq_ignore_ascii_case(gui_shared::patch::USER_PATCH_CODE));
+        self.work.recent.retain(|work| !work.mod_code.trim().eq_ignore_ascii_case(gui_shared::patch::USER_PATCH_CODE));
 
         // A work that is gone: the start screen rather than an empty work.
         let place = &self.work.place;
-        let code_is_free = place.mod_code.trim().eq_ignore_ascii_case(gui_shared::patch::USER_PATCH_CODE);
-        if place.patch_output.is_empty() || code_is_free || !Workspace::exists(&place.cache_root, place.mod_code.trim())
-        {
+        let reserved = place.mod_code.trim().eq_ignore_ascii_case(gui_shared::patch::USER_PATCH_CODE);
+        if place.patch_output.is_empty() || reserved || !Workspace::exists(&place.cache_root, place.mod_code.trim()) {
             let shown = self.editor.shown(&self.sel);
             let closed = self.work.close_work(shown, notify, i18n);
             self.reshow(closed);
@@ -416,6 +376,9 @@ impl PatchTool {
         for ask in asks {
             self.apply_bar(ask, notify, i18n);
         }
+        if !user_patch {
+            self.export_dialog(ui.ctx(), notify, i18n);
+        }
         if start {
             return;
         }
@@ -452,17 +415,12 @@ impl PatchTool {
 
     /// What a bar asked for: see [`ui::top_bar::apply`].
     fn apply_bar(&mut self, ask: ui::top_bar::BarAsk, notify: &mut Notification, i18n: &I18nMap) {
+        if matches!(ask, ui::top_bar::BarAsk::Export) {
+            self.work.sync_pandora_doc(self.sel.active);
+        }
         let shown = self.editor.shown(&self.sel);
         match ui::top_bar::apply(ask, (&mut self.work, &mut self.panels), shown, notify, i18n) {
             Some(BarDone::Reshow(reshow)) => self.reshow(reshow),
-            Some(BarDone::OpenUserPatch) => {
-                if self.work.place.patch_output.trim().is_empty() {
-                    notify.warn(i18n.t(I18nKey::WorkNeedPatchOutput));
-                    return;
-                }
-                self.work.save_now(self.editor.shown(&self.sel), notify, i18n);
-                self.user_patch.in_editor = true;
-            }
             Some(BarDone::Reload) => self.editor.reload(),
             None => {}
         }
@@ -535,6 +493,14 @@ impl PatchTool {
     /// See [`crate::PatchEditorPage::set_bulk_resolutions`].
     pub(crate) fn set_bulk_resolutions(&mut self, list: Vec<gui_shared::patch::BulkResolution>) {
         self.user_patch.bulk.set(list);
+    }
+
+    fn export_dialog(&mut self, ctx: &egui::Context, notify: &mut Notification, i18n: &I18nMap) {
+        if self.panels.choose_export
+            && let Some(format) = ui::export::choose(ctx, i18n, &self.work, &mut self.panels.choose_export)
+        {
+            self.apply_bar(ui::top_bar::BarAsk::ExportAs(format), notify, i18n);
+        }
     }
 
     /// Opens or closes the window of the user patch.
@@ -709,6 +675,9 @@ impl PatchTool {
                 }
             });
 
+        if let Some(tool) = tool {
+            tool.export_dialog(ctx, notify, i18n);
+        }
         self.user_patch.bulk = bulk;
         // The conflict check reads the user patch again now, not when the window closes: it offers
         // what is still left after that.
@@ -883,7 +852,7 @@ mod work_tests {
     use super::*;
 
     #[test]
-    fn file_menu_loads_user_patch_from_disk_in_the_editor() {
+    fn only_the_patch_page_can_open_the_user_patch_from_disk() {
         let dir = std::env::temp_dir().join(format!("d_merge_user_patch_file_{}", std::process::id()));
         let root = gui_shared::patch::user_patch_output(&dir.display().to_string());
         let source = root.join("Nemesis_EngineExt/mod/upatch");
@@ -892,30 +861,32 @@ mod work_tests {
         let mut main = tool_in(&dir);
         let mut notify = Notification::default();
         let i18n = I18nMap::new();
-        main.apply_bar(ui::top_bar::BarAsk::OpenUserPatch, &mut notify, &i18n);
-        assert!(main.user_patch.in_editor);
-        assert!(!main.user_patch.open);
+        open_mod(&mut main, &source, &mut notify, &i18n);
+        open_mod(&mut main, &root, &mut notify, &i18n);
+        assert!(!main.work.place.is_open());
+        assert!(main.user_patch.tool.is_none());
+
         let output = dir.display().to_string();
         let paths = PatchPaths { patch_output_dir: &output, template_dir: "" };
-        let mut settings = PatchEditorSettings::default();
-        egui::__run_test_ui(|ui| {
-            main.ui(
-                ui,
-                &i18n,
-                &mut notify,
-                paths,
-                (&mut settings, &mut LspOptions::default()),
-                &mut keybinding::Keybindings::default(),
-            );
-        });
-        let tool = main.user_patch.tool.as_mut().unwrap();
-        tool.wait_job(&mut notify, &i18n);
+        let settings = PatchEditorSettings {
+            mod_code: "upatch".into(),
+            recent: vec![RecentWork { mod_code: " UPATCH ".into(), output: output.clone() }],
+            ..Default::default()
+        };
+        main.restore_settings(&settings, &mut notify, &i18n);
+        assert!(!main.work.place.is_open());
+        assert!(main.work.recent.is_empty());
+        main.toggle_user_patch();
+        assert!(!main.work.place.is_open());
+        let tool = main.user_patch_tool(paths, &mut notify, &i18n);
         assert_eq!(Path::new(&tool.work.place.mod_dir), root);
         assert_eq!(tool.work.workspace.info.name, "From disk");
         assert_eq!(tool.work.place.loaded_for.as_deref(), Some(gui_shared::patch::USER_PATCH_CODE));
         assert_eq!(Path::new(&tool.work.place.output), root);
+        tool.apply_bar(ui::top_bar::BarAsk::Export, &mut notify, &i18n);
+        assert!(tool.panels.choose_export);
         assert_eq!(tool.work.workspace.export_format, workspace::ExportFormat::NemesisExt);
-        assert!(!main.user_patch.open);
+        assert!(main.user_patch.open);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -1280,6 +1251,28 @@ mod user_patch_tests {
         assert_eq!(text.as_deref(), Some("mine\n"));
         assert!(wrote);
         assert_eq!(on_disk.as_deref(), Some("mine\n"));
+    }
+
+    #[test]
+    fn incompatible_templates_require_a_choice_before_export() {
+        let dir = std::env::temp_dir().join(format!("d_merge_export_choice_{}", std::process::id()));
+        let (mut main, _, _) = proposed(&dir);
+        let tool = main.user_patch.tool.as_mut().unwrap();
+        let workspace = &mut tool.work.workspace;
+        workspace.export_format = workspace::ExportFormat::PandoraV5;
+        assert!(ui::export::needs_choice(workspace));
+        workspace.export_format = workspace::ExportFormat::Nemesis;
+        assert!(!ui::export::needs_choice(workspace));
+        workspace.behaviors[0].adsf = false;
+        workspace.behaviors[0].nemesis = None;
+        assert!(ui::export::needs_choice(workspace));
+        workspace.export_format = workspace::ExportFormat::NemesisExt;
+        assert!(!ui::export::needs_choice(workspace));
+        workspace.behaviors[0].added.clear();
+        workspace.behaviors[0].edits.clear();
+        workspace.export_format = workspace::ExportFormat::Nemesis;
+        assert!(!ui::export::needs_choice(workspace));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     /// Its window draws, on any page, and the main tool does not take its code.

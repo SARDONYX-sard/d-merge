@@ -34,8 +34,36 @@ use crate::patch::{
     workspace::{ExportFormat, ModInfo, Workspace},
 };
 
-/// The width of the export format box.
-const EXPORT_FORMAT_WIDTH: f32 = 112.0;
+/// Keep the suffix in "Nemesis Ext" visible at the current button font and padding.
+fn export_format_width(ui: &egui::Ui) -> f32 {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let widest = ExportFormat::ALL
+        .into_iter()
+        .map(|format| {
+            ui.painter().layout_no_wrap(format.label().to_owned(), font.clone(), egui::Color32::PLACEHOLDER).size().x
+        })
+        .fold(0.0, f32::max);
+    let spacing = ui.spacing();
+    (spacing.button_padding.x.mul_add(2.0, widest) + spacing.icon_width + spacing.icon_spacing).ceil() + 2.0
+}
+
+#[test]
+fn nemesis_ext_is_not_truncated_in_the_format_picker() {
+    let ctx = egui::Context::default();
+    let palette = egui_widgets::glass::Palette::dark();
+    egui_widgets::glass::Palette::install(&ctx, palette, palette, 1.0);
+    let i18n = I18nMap::new();
+    let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+        ui.style_mut().text_styles.insert(egui::TextStyle::Button, egui::FontId::proportional(20.0));
+        ui.horizontal(|ui| {
+            export_buttons(ui, &i18n, true, ExportFormat::NemesisExt);
+        });
+    });
+    output.textures_delta.clear();
+    assert!(output.shapes.iter().any(|shape| matches!(&shape.shape,
+        egui::Shape::Text(text) if text.galley.job.text == "Nemesis Ext" && !text.galley.elided
+    )));
+}
 
 /// See [`PathRow`].
 pub(super) const PATH_ACTIONS: PathActions =
@@ -47,10 +75,10 @@ pub(in crate::patch) enum BarAsk {
     /// `File > New`: a new work, its output next to the open one's.
     NewWork,
     OpenMod,
-    OpenUserPatch,
     OpenRecent(RecentWork),
     CloseWork,
     Export,
+    ExportAs(ExportFormat),
     ExportFormat(ExportFormat),
     OpenCache,
     /// The output or the `info.ini` was edited.
@@ -68,7 +96,6 @@ pub(in crate::patch) enum BarAsk {
 /// What the editor shows after a [`BarAsk`].
 #[derive(Debug)]
 pub(in crate::patch) enum BarDone {
-    OpenUserPatch,
     /// The work changed as a whole.
     Reshow(Reshow),
     /// The objects changed under the editor: it loads the open one again.
@@ -178,7 +205,21 @@ pub(in crate::patch) fn apply(
             return Some(BarDone::Reshow(work.close_work(shown, notify, i18n)));
         }
 
-        BarAsk::Export => work.export(shown, notify, i18n),
+        BarAsk::Export => {
+            if work.user_patch || super::export::needs_choice(&work.workspace) {
+                panels.choose_export = true;
+            } else {
+                work.export(shown, notify, i18n);
+            }
+        }
+        BarAsk::ExportAs(format) if work.user_patch => work.export_user_copy(shown, format, notify, i18n),
+        BarAsk::ExportAs(format) => {
+            work.workspace.export_format = format;
+            work.mark_dirty();
+            work.export(shown, notify, i18n);
+            return Some(BarDone::Reload);
+        }
+        BarAsk::ExportFormat(_) if work.user_patch => {}
         BarAsk::ExportFormat(format) => {
             work.workspace.export_format = format;
             work.mark_dirty();
@@ -200,7 +241,6 @@ pub(in crate::patch) fn apply(
             return Some(refs_changed(work));
         }
 
-        BarAsk::OpenUserPatch => return Some(BarDone::OpenUserPatch),
         BarAsk::ClearUserPatch => return Some(BarDone::Reshow(work.clear_user_patch(notify, i18n))),
     }
     None
@@ -222,7 +262,7 @@ fn open_cache(work: &mut Work, shown: Shown<'_>, notify: &mut Notification, i18n
 }
 
 /// `File ▾`: `New`, `Open`, `Open Recent`, `Close`, like VS Code's.
-pub(in crate::patch) fn file_menu(ui: &mut egui::Ui, i18n: &I18nMap, recent: &[RecentWork]) -> Option<BarAsk> {
+fn file_menu(ui: &mut egui::Ui, i18n: &I18nMap, recent: &[RecentWork]) -> Option<BarAsk> {
     let mut asked = None;
     // With a frame and an arrow: it should be seen to be a menu.
     let button = Button::new(format!("{} ▾", i18n.t(I18nKey::FileLabel)));
@@ -230,7 +270,6 @@ pub(in crate::patch) fn file_menu(ui: &mut egui::Ui, i18n: &I18nMap, recent: &[R
         let items = [
             (I18nKey::WorkNew, I18nKey::WorkNewHover, Icon::FilePlus, BarAsk::NewWork),
             (I18nKey::ModOpen, I18nKey::ModOpenHover, Icon::FolderOpen, BarAsk::OpenMod),
-            (I18nKey::UserPatchTitle, I18nKey::UserPatchHover, Icon::FolderOpen, BarAsk::OpenUserPatch),
         ];
         for (label, hover, icon, ask) in items {
             if ui
@@ -272,7 +311,7 @@ fn export_buttons(ui: &mut egui::Ui, i18n: &I18nMap, ready: bool, format: Export
 
     // What `Export` writes: beside it, as it belongs to it and not to what opens something.
     let mut selected = ExportFormat::ALL.iter().position(|known| *known == format).unwrap_or(0);
-    let format_box = ComboBox::from_id_salt("nemesis_export_format").width(EXPORT_FORMAT_WIDTH).show_index(
+    let format_box = ComboBox::from_id_salt("nemesis_export_format").width(export_format_width(ui)).show_index(
         ui,
         &mut selected,
         ExportFormat::ALL.len(),

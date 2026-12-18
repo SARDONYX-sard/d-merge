@@ -164,7 +164,7 @@ impl Work {
             return;
         }
 
-        // It has no `Export`: what is edited is what the next merge gets.
+        // Manual exports are copies. The next merge always reads the profile.
         if self.user_patch {
             match self.workspace.export(Path::new(&self.place.output), &code) {
                 Ok((_, invalid)) if invalid.is_empty() => {}
@@ -467,15 +467,44 @@ impl Work {
         self.save_now(shown, notify, i18n);
     }
 
+    pub(in crate::patch) fn export_user_copy(
+        &mut self,
+        shown: Shown<'_>,
+        format: workspace::ExportFormat,
+        notify: &mut Notification,
+        i18n: &I18nMap,
+    ) {
+        let Some(code) = self.place.loaded_for.clone() else { return };
+        let Some(output) = gui_shared::rfd::FileDialog::new().pick_folder() else { return };
+        self.save_now(shown, notify, i18n);
+        if format == workspace::ExportFormat::PandoraV5 {
+            self.export_pandora(&output, &code, notify, i18n);
+        } else {
+            let exported = self.workspace.export_copy(&output, &code, format);
+            Self::report_export(exported, &output, &code, format, notify, i18n);
+        }
+    }
+
     /// `Export` as Nemesis, to `output`.
     fn export_nemesis(&mut self, output: &Path, code: &str, notify: &mut Notification, i18n: &I18nMap) {
         let exported = self.workspace.export(output, code);
         self.mod_written |= exported.is_ok();
+        Self::report_export(exported, output, code, self.workspace.export_format, notify, i18n);
+    }
+
+    fn report_export(
+        exported: Result<(usize, Vec<String>), String>,
+        output: &Path,
+        code: &str,
+        format: workspace::ExportFormat,
+        notify: &mut Notification,
+        i18n: &I18nMap,
+    ) {
         match exported {
             Ok((written, invalid)) if invalid.is_empty() => notify.success(format!(
                 "{} ({written}): {}",
                 i18n.t(I18nKey::ExportedMessage),
-                workspace::joined(output, &[workspace::ExportFormat::Nemesis.to_static_str(), "mod", code]).display()
+                workspace::joined(output, &[format.to_static_str(), "mod", code]).display()
             )),
             Ok((_, invalid)) => {
                 notify.warn(format!(

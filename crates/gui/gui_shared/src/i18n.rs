@@ -746,12 +746,15 @@ pub enum I18nKey {
     /// - `D:\MO2\mods\MyMod` -> `D:\MO2\mods\MyMod\Nemesis_Engine\mod\<mod code>`
     ///
     /// # Notes
-    /// - Templates Nemesis does not support go to `Nemesis_EngineExt`
+    /// - If Nemesis cannot handle a template, choose another format before exporting
     /// - Only the files this work read or wrote are replaced
     ExportDirHover,
 
     /// Set the output directory and add a behavior first.
     ExportDisabledHover,
+
+    /// There are no changes to export.
+    ExportEmpty,
 
     /// Export failed
     ExportFailed,
@@ -759,7 +762,7 @@ pub enum I18nKey {
     /// What Export writes.
     ///
     /// - Nemesis:
-    ///   `Nemesis_Engine`, and `Nemesis_EngineExt` for the templates Nemesis does not support
+    ///   `Nemesis_Engine` for supported templates
     /// - Nemesis Ext:
     ///   every template to `Nemesis_EngineExt` (only d-merge reads it)
     /// - Pandora v5:
@@ -772,6 +775,12 @@ pub enum I18nKey {
     /// Export
     #[serde(alias = "pandora_export_label")]
     ExportLabel,
+
+    /// Nemesis does not support the following templates. Choose a format for the entire patch.
+    ExportNemesisUnsupported,
+
+    /// Pandora v5 cannot write the following templates.
+    ExportPandoraUnsupported,
 
     /// Exported
     ExportedMessage,
@@ -1730,17 +1739,17 @@ pub enum I18nKey {
     /// - It cannot be undone
     UserPatchClearHover,
 
+    /// Export User Patch
+    UserPatchExport,
+
     /// All that the user patch has: the values chosen in conflicts and what was edited by hand.
     UserPatchHover,
 
-    /// Decided by the output directory of the Patch page: each profile has its own conflicts.
-    ///
-    /// # Notes
-    /// - It cannot be changed here
-    /// - Edits are written a moment later
+    /// Edits are saved automatically under the Patch page's output directory for this profile.
+    /// Click Export to choose a format and save a copy in another directory.
     UserPatchOutputHover,
 
-    /// The User Patch is edited in its own window: the User Patch button.
+    /// Edit or export the user patch from the Patch page.
     UserPatchReserved,
 
     /// User Patch

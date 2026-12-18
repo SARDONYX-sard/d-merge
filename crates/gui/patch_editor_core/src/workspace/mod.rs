@@ -832,6 +832,17 @@ mod tests {
         let was_written = patch.is_file();
         let kept = (readme.is_file(), unknown.is_file());
 
+        let copy = dir.join("copy");
+        let other_info = copy.join("Nemesis_Engine/mod/abcd/info.ini");
+        write(&other_info, "keep");
+        let owned = workspace.owned.clone();
+        let original_format = workspace.export_format;
+        assert_eq!(workspace.export_copy(&copy, &code, ExportFormat::NemesisExt).unwrap().0, 1);
+        assert!(copy.join("Nemesis_EngineExt/mod/abcd/info.ini").is_file());
+        assert_eq!(std::fs::read_to_string(other_info).unwrap(), "keep");
+        assert_eq!(workspace.owned, owned);
+        assert_eq!(workspace.export_format, original_format);
+
         // The object is removed from the work: its file goes with it, and its folder that is left empty.
         workspace.behaviors[0].added.clear();
         workspace.export(&root, &code).unwrap();

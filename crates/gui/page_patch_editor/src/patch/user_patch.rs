@@ -1,11 +1,10 @@
 //! The user patch: what the conflict tool decided. A mod of its own (`upatch`) that loads last.
 //!
-//! File > User Patch opens this directory in the Patch Editor. The conflict window on other pages
-//! shares the same workspace, so the two views cannot overwrite each other. What it is written to is decided by the
-//! patch page's output directory, as its conflicts are: `<output>/.d_merge/user_patch`.
+//! The Patch page opens a dedicated window and exports copies from the same workspace.
+//! Each profile keeps its user patch in `<output>/.d_merge/user_patch`.
 //!
 //! `Use this` in the conflict window decides at once: the value goes in, and the mod is written, so
-//! that the next merge has it. So does an edit in the window, a moment later. There is no `Export`.
+//! that the next merge has it. Edits are autosaved. Export writes a separate copy.
 //!
 //! The window is [`super::ui::user_patch`].
 

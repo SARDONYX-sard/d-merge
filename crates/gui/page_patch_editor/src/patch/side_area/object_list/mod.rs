@@ -79,14 +79,6 @@ impl SideArea {
         let behavior = &work.workspace.behaviors[sel.active];
         let uncommitted = Uncommitted { behavior: &behavior.meshes_path, changes: &self.scm.pending.changes };
 
-        if !anim {
-            egui_widgets::glass::frost::paint_surface(
-                ui.painter(),
-                ui.available_rect_before_wrap(),
-                egui::CornerRadius::ZERO,
-            );
-        }
-
         // A tree from the root container, unless filtering: a filter wants the flat list.
         let output = if anim {
             let is_adsf = behavior.adsf;
