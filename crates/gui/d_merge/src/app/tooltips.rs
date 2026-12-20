@@ -1,27 +1,38 @@
 //! Native tooltips from ActivityBar, SearchView, CutHover and markdown all use
 //! egui's popup frame. Replace only its fill, keeping the shadow, border and text.
 use egui::{Context, LayerId, Order, Shape};
-use egui_widgets::glass::{Palette, frost};
+use egui_glass::{Palette, frost};
 
-pub(super) fn painted(ctx: &Context) -> Vec<LayerId> {
+fn painted(ctx: &Context) -> Vec<LayerId> {
     let mut layers = ctx.memory(|m| m.layer_ids().filter(|id| id.order == Order::Tooltip).collect::<Vec<_>>());
     layers.retain(|id| ctx.graphics(|g| g.get(*id).is_some_and(|list| !list.is_empty())));
     layers
 }
 
-pub(super) fn frost_new(ctx: &Context, previous: &[LayerId]) {
-    for id in painted(ctx).into_iter().filter(|id| !previous.contains(id)) {
+pub(super) fn paint_glass(ctx: &Context) {
+    for id in painted(ctx) {
+        // Drag previews also use the tooltip order, but are not popup areas.
+        if egui::AreaState::load(ctx, id.id).is_none() {
+            continue;
+        }
         // Frame::paint emits either the frame alone or [shadow, frame].
         let frame = ctx.graphics(|g| {
-            let entry = g.get(id)?.all_entries().next()?;
-            match &entry.shape {
-                Shape::Rect(rect) => Some(rect.clone()),
+            let mut entries = g.get(id)?.all_entries();
+            let frame = match &entries.next()?.shape {
+                Shape::Rect(rect) => rect,
                 Shape::Vec(parts) => match parts.last()? {
-                    Shape::Rect(rect) => Some(rect.clone()),
-                    _ => None,
+                    Shape::Rect(rect) => rect,
+                    _ => return None,
                 },
-                _ => None,
+                _ => return None,
+            };
+            // The code editor paints its own glass immediately after the frame.
+            if let Some(Shape::Vec(parts)) = entries.next().map(|entry| &entry.shape)
+                && matches!(parts.first(), Some(Shape::Rect(fill)) if fill.rect == frame.rect)
+            {
+                return None;
             }
+            Some(frame.clone())
         });
         let Some(mut frame) = frame else { continue };
         let mut background = frost::popup_background(ctx, frame.rect, frame.corner_radius, &Palette::get(ctx));
@@ -54,12 +65,11 @@ mod tests {
         let mut found = false;
         for _ in 0..3 {
             let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-                let before = painted(&ctx);
                 let button = ui.button("Object");
                 egui::Tooltip::for_widget(&button).show(|ui| {
-                    ui.label("Full name");
+                    egui_widgets::markdown::hover_markdown(ui, "Full `name`");
                 });
-                frost_new(&ctx, &before);
+                paint_glass(&ctx);
                 for id in painted(&ctx) {
                     found |= ctx.graphics(|g| {
                         let first = &g.get(id).unwrap().all_entries().next().unwrap().shape;

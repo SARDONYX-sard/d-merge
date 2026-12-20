@@ -26,7 +26,6 @@ mod changes_view;
 mod explorer;
 mod object_list;
 mod search;
-mod tooltips;
 mod tree;
 mod vars_panel;
 
@@ -243,7 +242,6 @@ impl SideArea {
         }
 
         let id = if work.user_patch { "user_patch" } else { "nemesis" };
-        let previous = tooltips::painted(ui.ctx());
         let clicked = egui::Panel::left((id, "activity_bar"))
             .resizable(false)
             .exact_size(egui_widgets::ActivityBar::SIZE)
@@ -256,7 +254,6 @@ impl SideArea {
             self.toggle_view(view);
         }
         if self.bar.hidden {
-            tooltips::frost_new(ui.ctx(), &previous);
             return asks;
         }
 
@@ -280,7 +277,6 @@ impl SideArea {
                 }
             });
         });
-        tooltips::frost_new(ui.ctx(), &previous);
         if hide {
             asks.extend(self.toggle_hidden());
         }

@@ -4,6 +4,7 @@ mod background_image;
 mod log;
 mod pages;
 pub(crate) mod router;
+mod tooltips;
 mod ui;
 
 use std::sync::{Arc, atomic::AtomicBool};
@@ -205,6 +206,7 @@ impl App {
     pub(crate) fn frame_end(&mut self, ctx: &egui::Context) {
         self.ui_log_window(ctx);
         self.ui_settings_window(ctx);
+        tooltips::paint_glass(ctx);
     }
 
     /// Persists everything on shutdown.
