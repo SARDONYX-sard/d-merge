@@ -1,6 +1,6 @@
-//! `cargo x gen <what>`: code generated from `resource/` (git submodule) and `xtask/data/`.
+//! `cargo xtask gen <what>`: code generated from `resource/` (git submodule) and `xtask/data/`.
 //!
-//! A separate binary (`xtask-gen`), built only with the `gen` feature; `cargo x gen` runs it.
+//! A separate binary (`xtask-gen`), built only with the `gen` feature; `cargo xtask gen` runs it.
 //! Separate, so that building it never has to replace the running `xtask` executable
 //! (Windows cannot overwrite a running exe).
 
@@ -27,7 +27,7 @@ fn main() -> ExitCode {
 
 fn run(args: &[String]) -> Result {
     let ws = workspace_root();
-    let (what, rest) = args.split_first().ok_or("usage: cargo x gen <what> (see `cargo x help gen`)")?;
+    let (what, rest) = args.split_first().ok_or("usage: cargo xtask gen <what> (see `cargo xtask help gen`)")?;
     match what.as_str() {
         "alt-groups" => alt_groups::run(&ws),
         "behavior-table" => behavior_table::run(&ws),
@@ -37,7 +37,7 @@ fn run(args: &[String]) -> Result {
             behaviors::run(&input, &output)
         }
         "nemesis-indexes" => nemesis_indexes::run(&ws),
-        other => Err(format!("unknown `gen {other}` (see `cargo x help gen`)").into()),
+        other => Err(format!("unknown `gen {other}` (see `cargo xtask help gen`)").into()),
     }
 }
 

@@ -1,4 +1,4 @@
-//! `cargo x release <level>`: bump the version, commit and tag (nothing is pushed).
+//! `cargo xtask release <level>`: bump the version, commit and tag (nothing is pushed).
 
 use crate::{
     Result,
@@ -22,7 +22,7 @@ Push with: git push origin HEAD <new>  (a pushed tag starts the release workflow
 const FILES: [&str; 2] = ["Cargo.toml", "Cargo.lock"];
 
 pub(crate) fn run(args: &[String]) -> Result {
-    let level = args.first().ok_or_else(|| format!("usage: cargo x release {USAGE}"))?;
+    let level = args.first().ok_or_else(|| format!("usage: cargo xtask release {USAGE}"))?;
     let sign = args.iter().any(|a| a == "--sign");
     let dry_run = args.iter().any(|a| a == "--dry-run");
     // `git commit -S` signs a commit, `git tag -s` a tag (and makes it annotated).

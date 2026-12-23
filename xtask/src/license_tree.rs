@@ -1,4 +1,4 @@
-//! `cargo x license-tree`: the license tree of `README.md`, made from `cargo metadata`, so that it
+//! `cargo xtask license-tree`: the license tree of `README.md`, made from `cargo metadata`, so that it
 //! follows the crates as they are.
 //!
 //! ```text
@@ -33,7 +33,7 @@ const ROOT: &str = "d_merge";
 const LEFT_OUT: [&str; 2] = ["fast_hash", "stdx"];
 
 /// The lines around the tree in `README.md`.
-const START: &str = "<!-- license-tree:start (cargo x license-tree) -->";
+const START: &str = "<!-- license-tree:start (cargo xtask license-tree) -->";
 const END: &str = "<!-- license-tree:end -->";
 
 /// The column of `<- crates/..` on a line, as in the README.
@@ -54,7 +54,7 @@ pub(crate) fn run(args: &[String]) -> Result {
     let check = match args {
         [] => false,
         [flag] if flag == "--check" => true,
-        _ => return Err(format!("usage: cargo x license-tree {USAGE}").into()),
+        _ => return Err(format!("usage: cargo xtask license-tree {USAGE}").into()),
     };
 
     let tree = {
@@ -71,7 +71,7 @@ pub(crate) fn run(args: &[String]) -> Result {
         return Ok(());
     }
     if check {
-        return Err("README.md: the license tree is old (run `cargo x license-tree`)".into());
+        return Err("README.md: the license tree is old (run `cargo xtask license-tree`)".into());
     }
     std::fs::write(&path, updated)?;
     println!("README.md: the license tree is written");

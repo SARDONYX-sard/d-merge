@@ -1,6 +1,6 @@
-//! `cargo x gen behaviors`: behavior table json -> `fnis_patch_gen/src/patch_gen/generated_behaviors.rs`.
+//! `cargo xtask gen behaviors`: behavior table json -> `fnis_patch_gen/src/patch_gen/generated_behaviors.rs`.
 //!
-//! The json (`dummy/debug/behaviors_table.json`) is made by `cargo x gen behavior-table` and then
+//! The json (`dummy/debug/behaviors_table.json`) is made by `cargo xtask gen behavior-table` and then
 //! completed by hand (e.g., `anim_data_key`).
 
 use std::{fs::File, io::Write as _, path::Path};

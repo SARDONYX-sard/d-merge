@@ -1,4 +1,4 @@
-//! `cargo x gen nemesis-indexes`: indexes of `hkbBehaviorGraphStringData` / `hkbBehaviorGraphData`
+//! `cargo xtask gen nemesis-indexes`: indexes of `hkbBehaviorGraphStringData` / `hkbBehaviorGraphData`
 //! in each 3rd person template -> `dummy/extracted_indexes.json` (for checking the template tables).
 
 use std::path::Path;

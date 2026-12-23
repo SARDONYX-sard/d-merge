@@ -1,8 +1,8 @@
-//! `cargo x gen behavior-table`: FNIS behavior table + templates -> `dummy/behaviors_table.json`.
+//! `cargo xtask gen behavior-table`: FNIS behavior table + templates -> `dummy/behaviors_table.json`.
 //!
 //! Reads `dummy/debug/FNIS_output/fnis_table.json` (dumped from FNIS) and looks up, in each
 //! template, the indexes `generated_behaviors.rs` needs (root state, string data, ...).
-//! The output is the input of `cargo x gen behaviors` (after adding `anim_data_key` by hand).
+//! The output is the input of `cargo xtask gen behaviors` (after adding `anim_data_key` by hand).
 
 use std::path::Path;
 

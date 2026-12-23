@@ -1,6 +1,6 @@
-//! Repository tasks, run with `cargo x <task>` (alias in `.cargo/config.toml`).
+//! Repository tasks, run with `cargo xtask <task>` (alias in `.cargo/config.toml`).
 //!
-//! `cargo x help` lists the tasks; `cargo x help <task>` shows the options of one.
+//! `cargo xtask help` lists the tasks; `cargo xtask help <task>` shows the options of one.
 //!
 //! # Adding a task
 //! Add a module with `run(args)`, then a row to [`TASKS`].
@@ -48,7 +48,7 @@ fn main() -> ExitCode {
     }
 
     let Some(task) = TASKS.iter().find(|task| task.name == name) else {
-        return fail(&format!("unknown task `{name}` (see `cargo x help`)"));
+        return fail(&format!("unknown task `{name}` (see `cargo xtask help`)"));
     };
     match (task.run)(args) {
         Ok(()) => ExitCode::SUCCESS,
@@ -68,7 +68,7 @@ fn help(name: Option<&str>) -> Result {
         }
         None => TASKS.iter().collect(),
     };
-    println!("usage: cargo x <task> [options]\n");
+    println!("usage: cargo xtask <task> [options]\n");
     for task in tasks {
         println!("{} {}\n  {}\n", task.name, task.usage, task.help.replace('\n', "\n  "));
     }
@@ -93,7 +93,7 @@ Generates code from the resources (builds the heavy crates on first use).
   nemesis-indexes                 3rd person template indexes -> dummy/extracted_indexes.json";
 
 /// `gen` needs heavy crates (`behavior_merge`, ...), so it is a separate binary built with the
-/// `gen` feature: `cargo x release` stays fast and `cargo x gen` still just works.
+/// `gen` feature: `cargo xtask release` stays fast and `cargo xtask gen` still just works.
 fn run_gen(args: &[String]) -> Result {
     let mut cargo_args = vec!["run", "-q", "-p", "xtask", "--bin", "xtask-gen", "--features", "gen", "--"];
     cargo_args.extend(args.iter().map(String::as_str));

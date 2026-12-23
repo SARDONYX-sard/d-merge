@@ -1,7 +1,7 @@
 [package]
 name        = "xtask"
 version     = "0.0.0"
-description = "Repository tasks: release, tags and code/asset generation (`cargo x help`)"
+description = "Repository tasks: release, tags and code/asset generation (`cargo xtask help`)"
 publish     = false
 
 authors.workspace      = true
@@ -10,8 +10,8 @@ license                = "MIT OR Apache-2.0"
 repository.workspace   = true
 rust-version.workspace = true
 
-# NOTE: `cargo x release` must stay fast, so the heavy crates are only built for `cargo x gen ..`
-#       (the `gen` feature; `cargo x gen` turns it on by itself).
+# NOTE: `cargo xtask release` must stay fast, so the heavy crates are only built for `cargo xtask gen ..`
+#       (the `gen` feature; `cargo xtask gen` turns it on by itself).
 [dependencies]
 serde_json = { workspace = true, features = ["preserve_order"] } # license-tree: `cargo metadata` (no derive: stays light)
 
