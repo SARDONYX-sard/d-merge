@@ -241,10 +241,11 @@ fn find_case_insensitive(path: &Path) -> Option<PathBuf> {
 /// This stage **performs no IO** and only calculates paths. The final job list can be
 /// safely passed to `run_conversion_jobs`.
 ///
-/// The behavior file path is appended as the last job.
-///
-/// # Returns
-/// Vector of `ConversionJob` ready for parallel processing.
+/// The output has the path of the input inside its mod, so that it replaces the input when the output
+/// directory is loaded as a mod after it (e.g. in MO2):
+/// ```txt
+/// mods/FNIS Zoo/meshes/actors/cow/animations/FNISZoo/a.hkx -> <output_dir>/meshes/actors/cow/animations/FNISZoo/a.hkx
+/// ```
 #[must_use]
 pub(crate) fn prepare_conversion_jobs(
     animations: &[&str],
@@ -262,6 +263,7 @@ pub(crate) fn prepare_conversion_jobs(
             let input_path = owned_data.animations_mod_dir.join(&anim_file);
             let mut output_path = output_dir.join("meshes");
             output_path.push(base_dir);
+            output_path.push("animations");
             output_path.push(namespace);
             output_path.push(&anim_file);
 
@@ -285,5 +287,31 @@ pub(crate) fn prepare_behavior_conversion_job(owned_data: &OwnedFnisInjection, c
             );
             None
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::patch_gen::generated_behaviors::HUMANOID;
+
+    #[test]
+    fn a_converted_animation_replaces_the_one_of_the_mod() {
+        let inner = Path::new("meshes/actors/character/animations/FNISFlyer");
+        let owned_data = OwnedFnisInjection::new(
+            Path::new("mods/FNIS Flyer").join(inner),
+            HUMANOID.get("character").unwrap(),
+            "FNISFlyer".to_string(),
+            0,
+            String::new(),
+            String::new(),
+        );
+        let config = Config { output_dir: PathBuf::from("out"), ..Default::default() };
+
+        let jobs = prepare_conversion_jobs(&["sub\\fly.hkx"], &owned_data, &config);
+
+        let [AnimIoJob::Hkx(job)] = jobs.as_slice() else { panic!("one hkx job: {jobs:?}") };
+        assert_eq!(job.input_path, Path::new("mods/FNIS Flyer").join(inner).join("sub/fly.hkx"));
+        assert_eq!(job.output_path, Path::new("out").join(inner).join("sub/fly.hkx"));
     }
 }
