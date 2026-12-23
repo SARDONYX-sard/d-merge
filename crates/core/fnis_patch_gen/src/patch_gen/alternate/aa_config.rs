@@ -208,7 +208,16 @@ fn write_aa_config(mods: Vec<AAMod>, output_dir: &Path) -> Result<BaseMap, Error
 /// # Output path
 /// `SKSE/Plugins/fnis_aa/config.json`
 pub(crate) fn build_aa_config_from_jobs(jobs: &[AnimIoJob], output_dir: &Path) -> Result<BaseMap, Error> {
-    // IndexMap preserves insertion order = mod load order, giving a stable CRC.
+    let mut aa_mods = collect_aa_mods(jobs);
+
+    // `mod_id`/`base` and the CRC depend on the order: load order, and the prefix within the same priority.
+    aa_mods.sort_unstable_by(|_, a, _, b| (a.priority, &a.prefix).cmp(&(b.priority, &b.prefix)));
+
+    write_aa_config(aa_mods.into_values().collect(), output_dir)
+}
+
+/// The groups that the jobs of each prefix use, e.g. `xpe` -> `_1hmeqp`, `_dageqp`.
+fn collect_aa_mods(jobs: &[AnimIoJob]) -> IndexMap<Arc<str>, AAMod, fast_hash::RandomState> {
     let mut aa_mods = IndexMap::<_, _, fast_hash::RandomState>::default();
 
     for job in jobs {
@@ -228,22 +237,20 @@ pub(crate) fn build_aa_config_from_jobs(jobs: &[AnimIoJob], output_dir: &Path) -
             priority: *priority,
         });
 
-        // Each group appears once per mod regardless of how many animation
-        // files reference it.
-        if !aa_mod.groups.iter().any(|g| g.name == *group_name) {
-            aa_mod.groups.push(AAGroup {
+        // Each group appears once per mod regardless of how many animation files reference it.
+        match aa_mod.groups.iter_mut().find(|group| group.name == *group_name) {
+            // Two versions of a mod may register different numbers of slots. All of them are written, so the
+            // next mod must start after the larger number.
+            Some(group) => group.slot_count = group.slot_count.max(*slot_count),
+            None => aa_mod.groups.push(AAGroup {
                 name: *group_name,
                 base: 0, // assigned later by compute_bases()
                 slot_count: *slot_count,
-            });
+            }),
         }
     }
 
-    // NOTE: `jobs` come in the parallel completion order, which changes every run.
-    // Sort only the AA mods(not all jobs) into load order here, because `mod_id`/`base` and the CRC depend on it.
-    aa_mods.sort_unstable_by(|_, a, _, b| (a.priority, &a.prefix).cmp(&(b.priority, &b.prefix)));
-
-    write_aa_config(aa_mods.into_values().collect(), output_dir)
+    aa_mods
 }
 
 // =============================================================================
@@ -295,6 +302,14 @@ mod tests {
     }
 
     #[test]
+    fn two_versions_of_a_mod_take_the_larger_slot_count() {
+        let jobs =
+            vec![make_fnis_job("xpe", AAGroupName::OneHmEqp, 0, 5), make_fnis_job("xpe", AAGroupName::OneHmEqp, 0, 7)];
+        let config = collect_aa_mods(&jobs);
+        assert_eq!(config["xpe"].groups[0].slot_count, 7);
+    }
+
+    #[test]
     fn base_starts_at_one() {
         let jobs = vec![make_fnis_job("xpe", AAGroupName::OneHmEqp, 0, 5)];
         let mut mods: Vec<AAMod> = collect_aa_mods(&jobs).into_values().collect();
@@ -337,30 +352,5 @@ mod tests {
         ];
         let output_dir = Path::new("../../../dummy/debug");
         build_aa_config_from_jobs(&jobs, output_dir).unwrap();
-    }
-
-    // Helper used by tests to inspect intermediate state without file I/O.
-    fn collect_aa_mods(jobs: &[AnimIoJob]) -> IndexMap<Arc<str>, AAMod, fast_hash::RandomState> {
-        let mut aa_mods = IndexMap::<_, _, fast_hash::RandomState>::default();
-        for job in jobs {
-            let AnimIoJob::Hkx(ConversionJob {
-                kind: AnimKind::FnisAA { prefix, group_name, slot_count, is_male_subdir: false, priority },
-                ..
-            }) = job
-            else {
-                continue;
-            };
-            let aa_mod = aa_mods.entry(Arc::clone(prefix)).or_insert_with(|| AAMod {
-                prefix: Arc::clone(prefix),
-                name: Arc::clone(prefix),
-                mod_id: 0,
-                groups: vec![],
-                priority: *priority,
-            });
-            if !aa_mod.groups.iter().any(|g| g.name == *group_name) {
-                aa_mod.groups.push(AAGroup { name: *group_name, base: 0, slot_count: *slot_count });
-            }
-        }
-        aa_mods
     }
 }

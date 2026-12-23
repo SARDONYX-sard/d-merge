@@ -4,14 +4,17 @@ use std::{
     sync::Arc,
 };
 
-use rayon::prelude::*;
+use rayon::{iter::Either, prelude::*};
 
 use crate::{
     Config,
     collect::owned::OwnedFnisInjection,
     config::OutPutTarget,
     errors::Error,
-    patch_gen::{alternate::group_names::AAGroupName, io_jobs::AnimIoJob},
+    patch_gen::{
+        alternate::group_names::AAGroupName,
+        io_jobs::{AnimIoJob, unique::keep_last_writers},
+    },
 };
 
 // ---------------------------------------------------------------------------
@@ -58,23 +61,36 @@ pub(crate) enum AnimKind {
 // ---------------------------------------------------------------------------
 
 /// Runs the full HKX read -> convert -> write pipeline in parallel.
+///
+/// `jobs`: in load order. Of those with the same output, the last one whose input exists is written.
 #[must_use]
 pub(crate) fn run(jobs: Vec<ConversionJob>, output_target: OutPutTarget) -> Vec<Error> {
-    // Stage 1: read
+    // Stage 1: find the inputs
+    let (jobs, mut errors): (Vec<ConversionJob>, Vec<Error>) =
+        jobs.into_par_iter().filter_map(find_input).partition_map(|job| match job {
+            Ok(job) => Either::Left(job),
+            Err(e) => Either::Right(e),
+        });
+
+    // NOTE: Only after the missing inputs are gone: a mod may lack a file that an earlier one has.
+    let jobs = keep_last_writers(jobs, |job| &job.output_path);
+
+    // Stage 2: read
     let read_results: Vec<Result<ConversionBytes, Error>> =
         jobs.into_par_iter().filter_map(|job| read(job, output_target)).collect();
 
-    // Stage 2: convert (in-memory)
-    let (converted, mut errors): (Vec<ConversionBytes>, Vec<Error>) =
+    // Stage 3: convert (in-memory)
+    let (converted, convert_errors): (Vec<ConversionBytes>, Vec<Error>) =
         read_results.into_par_iter().partition_map(|res| match res {
             Ok(mut b) => match convert(&b.input_path, &mut b.bytes, output_target) {
-                Ok(()) => rayon::iter::Either::Left(b),
-                Err(e) => rayon::iter::Either::Right(e),
+                Ok(()) => Either::Left(b),
+                Err(e) => Either::Right(e),
             },
-            Err(e) => rayon::iter::Either::Right(e),
+            Err(e) => Either::Right(e),
         });
+    errors.extend(convert_errors);
 
-    // Stage 3: write
+    // Stage 4: write
     errors.par_extend(converted.into_par_iter().filter_map(|b| super::write_file(&b.output_path, &b.bytes).err()));
 
     errors
@@ -90,60 +106,71 @@ struct ConversionBytes {
     bytes: Vec<u8>,
 }
 
-fn read(job: ConversionJob, output_target: OutPutTarget) -> Option<Result<ConversionBytes, Error>> {
-    use std::{borrow::Cow, fs::File, io::Read, path::Path};
+/// The job with an input that exists. `None`: nothing to do.
+///
+/// A mod registers more slots of an alternate animation than it has files for, so a missing one is no error.
+fn find_input(mut job: ConversionJob) -> Option<Result<ConversionJob, Error>> {
+    if job.input_path.exists() {
+        return Some(Ok(job));
+    }
 
-    let actual_input: Cow<Path> = if !job.input_path.exists() {
-        if matches!(job.kind, AnimKind::FnisAA { .. }) {
-            #[cfg(feature = "tracing")]
-            tracing::info!(
-                path = %job.input_path.display(),
-                "Input file does not exist; skipping (FNIS AltAnim -> OAR)."
-            );
-            return None;
-        } else if let Some(found) = find_case_insensitive(&job.input_path) {
-            Cow::Owned(found)
-        } else {
-            return Some(Err(Error::FNISHkxIoError {
-                path: job.input_path.clone(),
-                source: std::io::Error::new(std::io::ErrorKind::NotFound, "File not found"),
-            }));
-        }
-    } else {
-        Cow::Borrowed(&job.input_path)
-    };
+    if matches!(job.kind, AnimKind::FnisAA { .. }) {
+        #[cfg(feature = "tracing")]
+        tracing::info!(
+            path = %job.input_path.display(),
+            "Input file does not exist; skipping (FNIS AltAnim -> OAR)."
+        );
+        return None;
+    }
+
+    if let Some(found) = find_case_insensitive(&job.input_path) {
+        job.input_path = found;
+        return Some(Ok(job));
+    }
+
+    Some(Err(Error::FNISHkxIoError {
+        path: job.input_path,
+        source: std::io::Error::new(std::io::ErrorKind::NotFound, "File not found"),
+    }))
+}
+
+/// `None`: the file is in the target format already.
+fn read(job: ConversionJob, output_target: OutPutTarget) -> Option<Result<ConversionBytes, Error>> {
+    use std::{fs::File, io::Read};
+
+    let ConversionJob { input_path, output_path, kind } = job;
 
     // --- Step 1: Read only 17 bytes (header) ---
-    let mut file = match File::open(actual_input.as_ref()) {
+    let mut file = match File::open(&input_path) {
         Ok(f) => f,
         Err(e) => {
-            return Some(Err(Error::FNISHkxIoError { path: actual_input.into_owned(), source: e }));
+            return Some(Err(Error::FNISHkxIoError { path: input_path, source: e }));
         }
     };
 
     let mut header = [0_u8; 17];
     if let Err(e) = file.read_exact(&mut header) {
-        return Some(Err(Error::FNISHkxIoError { path: actual_input.into_owned(), source: e }));
+        return Some(Err(Error::FNISHkxIoError { path: input_path, source: e }));
     }
 
-    let current_format = match check_header(header, &actual_input, output_target) {
+    let current_format = match check_header(header, &input_path, output_target) {
         Ok(f) => f,
         Err(e) => return Some(Err(e)),
     };
 
-    if matches!(job.kind, AnimKind::Standard) && current_format == output_target {
+    if matches!(kind, AnimKind::Standard) && current_format == output_target {
         return None; // If no conversion needed -> skip without full read
     }
 
     // --- Step 2: Read full file only if needed ---
-    let bytes = match std::fs::read(actual_input.as_ref()) {
+    let bytes = match std::fs::read(&input_path) {
         Ok(b) => b,
         Err(e) => {
-            return Some(Err(Error::FNISHkxIoError { path: actual_input.into_owned(), source: e }));
+            return Some(Err(Error::FNISHkxIoError { path: input_path, source: e }));
         }
     };
 
-    Some(Ok(ConversionBytes { input_path: actual_input.into_owned(), output_path: job.output_path, bytes }))
+    Some(Ok(ConversionBytes { input_path, output_path, bytes }))
 }
 
 fn convert(input_path: &Path, bytes: &mut Vec<u8>, output_target: OutPutTarget) -> Result<(), Error> {
