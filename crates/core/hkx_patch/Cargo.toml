@@ -1,0 +1,22 @@
+[package]
+name        = "hkx_patch"
+version     = "0.0.0"
+description = "D merge core: reads patches of havok files, and applies them"
+
+authors.workspace      = true
+categories             = ["development-tools"]
+edition.workspace      = true
+keywords               = ["skyrim", "havok"]
+license                = "GPL-3.0-or-later"
+readme                 = "../../../README.md"
+repository.workspace   = true
+rust-version.workspace = true
+
+[dependencies]
+array_patch = { workspace = true }
+fast_hash   = { workspace = true }
+hkx         = { workspace = true }
+snafu       = { workspace = true }
+
+[lints]
+workspace = true

@@ -20,7 +20,7 @@
 
 use crate::{
     attribute,
-    schema::{FieldSchema, holds_pointers, xml_fields},
+    schema::{Field, holds_pointers, xml_fields},
 };
 
 /// A piece of the text: where it starts, and what it is.
@@ -43,7 +43,7 @@ impl Token<'_> {
 pub struct ObjectField<'a> {
     pub name: &'a str,
     /// `None`: a field the schema does not know.
-    pub schema: Option<&'static FieldSchema>,
+    pub schema: Option<&'static Field>,
     /// 0-based, of its `<hkparam` line.
     pub line: usize,
     /// The byte offset of that line.
@@ -187,7 +187,7 @@ fn param_line<'a>(line: &'a str, start: usize, (class, line_index): (Option<&str
 /// A field whose value is on the lines after its `<hkparam`.
 struct Open<'a> {
     name: &'a str,
-    schema: Option<&'static FieldSchema>,
+    schema: Option<&'static Field>,
     /// Its `<hkparam` line, and where it starts.
     line: (usize, usize),
     count: Option<Token<'a>>,

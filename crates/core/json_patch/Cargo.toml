@@ -13,7 +13,6 @@ repository.workspace   = true
 rust-version.workspace = true
 
 [dependencies]
-rayon     = { workspace = true, optional = true }
 serde     = { workspace = true, optional = true } # Implement (De)Serializer
 simd-json = { workspace = true }
 snafu     = { workspace = true }
@@ -27,7 +26,6 @@ workspace = true
 
 [features]
 default = [] # for debug
-# default = ["tracing", "rayon"] # for debug
+# default = ["tracing"] # for debug
 tracing = ["dep:tracing"]
 serde   = ["dep:serde"]
-rayon   = ["dep:rayon"]

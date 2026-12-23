@@ -1,168 +1,282 @@
-//! The **only** place that turns havok classes into bytes / XML / JSON and back.
+//! Reads and writes havok files by their format.
 //!
-//! # Why this crate exists (binary size)
-//! (De)serializing a [`ClassMap`] goes through code generated for each of the ~700 havok
-//! classes, and that code is generic (`from_bytes::<T>`, `process_serde_with::<F, G, T>`, ...).
-//! Rust copies generic code into **every crate that uses it** (and LTO does not merge the copies
-//! back), so each crate that called `serde_hkx` directly added 15-25 MB to the executable.
-//!
-//! Here every entry point is a plain (non-generic, `#[inline(never)]`) function, so the
-//! generic code is built once, in this crate. Other crates must call these instead of
-//! `serde_hkx` / `serde_hkx_features::convert::process_serde_with` directly.
-//!
-//! | Function             | From / to                                                   |
-//! | -------------------- | ----------------------------------------------------------- |
-//! | [`from_bytes`]       | `.hkx` bytes -> [`ClassMap`]                                |
-//! | [`from_xml`]         | XML -> [`ClassMap`]                                         |
-//! | [`from_json_value`]  | `simd_json` value -> [`ClassMap`] (patched templates)       |
-//! | [`with_class_map`]   | any format, by file extension (`.hkx`, `.xml`, `.json`, ...) |
-//! | [`to_bytes`] / [`to_bytes_with_maps`] | [`ClassMap`] -> `.hkx` bytes               |
-//! | [`to_xml`]           | [`ClassMap`] -> XML                                         |
-//! | [`template_bin_to_xml`] | d-merge template `.bin` -> XML (ids kept)                 |
-//! | [`convert`]          | a file or directory -> another format (the Convert page)   |
+//! | Function          | From / to                                          |
+//! | ----------------- | -------------------------------------------------- |
+//! | [`with_document`] | `.hkx` or `.xml` bytes -> [`Document`]             |
+//! | [`to_bytes`]      | [`Document`] -> bytes of a [`Format`]              |
+//! | [`template_xml`]  | hkx template -> the XML that Nemesis patches use   |
+//! | [`convert`]       | a file or directory -> another format              |
+#![deny(clippy::arithmetic_side_effects, clippy::as_conversions, clippy::indexing_slicing)]
+#![cfg_attr(test, allow(clippy::indexing_slicing))]
 
 use std::{
-    cell::RefCell,
-    future::Future,
+    fs, io,
     path::{Path, PathBuf},
-    pin::Pin,
 };
 
-pub use havok_types::Pointer;
-pub use serde_hkx::{EventIdMap, VariableIdMap, bytes::serde::hkx_header::HkxHeader};
-pub use serde_hkx_features::{ClassMap, Format};
+pub use hkx::{Document, ObjId, Object, Value, schema};
+use hkx::{Header, IdMaps, read_bytes, read_xml, write_bytes, write_xml};
+use rayon::prelude::*;
 
-/// Deserialization error of `serde_hkx`.
-pub(crate) type DeError = serde_hkx::errors::de::Error;
-/// Serialization error of `serde_hkx`.
-pub(crate) type SerError = serde_hkx::errors::ser::Error;
+pub type Result<T, E = Error> = core::result::Result<T, E>;
 
-/// `.hkx` bytes -> classes.
-///
-/// # Errors
-/// Invalid or unsupported hkx data.
-#[inline(never)]
-pub fn from_bytes(bytes: &[u8]) -> Result<ClassMap<'_>, DeError> {
-    serde_hkx::from_bytes(bytes)
+/// Output format.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Format {
+    /// 64 bit hkx (Skyrim SE)
+    Amd64,
+    /// 32 bit hkx (Skyrim LE)
+    Win32,
+    Xml,
 }
 
-/// Havok XML -> classes.
-///
-/// # Errors
-/// Invalid XML or unknown classes.
-#[inline(never)]
-pub fn from_xml(xml: &str) -> Result<ClassMap<'_>, DeError> {
-    serde_hkx::from_str(xml)
+impl Format {
+    /// e.g. `hkx`
+    #[must_use]
+    pub const fn as_extension(self) -> &'static str {
+        match self {
+            Self::Amd64 | Self::Win32 => "hkx",
+            Self::Xml => "xml",
+        }
+    }
 }
 
-/// A `simd_json` value (e.g., a patched template) -> classes.
-///
-/// # Errors
-/// The JSON does not describe valid classes.
-#[inline(never)]
-pub fn from_json_value(value: simd_json::BorrowedValue<'_>) -> Result<ClassMap<'_>, simd_json::Error> {
-    simd_json::serde::from_borrowed_value(value)
+#[derive(Debug, snafu::Snafu)]
+#[non_exhaustive]
+pub enum Error {
+    #[snafu(display("{}: expected the extension `.hkx` or `.xml`", path.display()))]
+    UnsupportedExtension { path: PathBuf },
+
+    #[snafu(display("{}: {source}", path.display()))]
+    Io { path: PathBuf, source: io::Error },
+
+    /// The content of the file is wrong.
+    #[snafu(display("{}:\n{message}", path.display()))]
+    Read { path: PathBuf, message: String },
+
+    #[snafu(display("{}:\n{message}", path.display()))]
+    Write { path: PathBuf, message: String },
+
+    #[snafu(display(
+        "{} of {total} files could not be converted:\n{}",
+        errors.len(),
+        errors.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n")
+    ))]
+    Directory { total: usize, errors: Vec<Self> },
 }
 
-/// Reads `bytes` in the format of `path`'s extension (`.hkx`, `.xml`, `.json`, `.yaml`, ...)
-/// and passes the classes to `f`.
+/// Reads `.hkx` or `.xml` and passes the document to `f`. `path` has the extension, and is shown in errors.
 ///
-/// A callback instead of a return value, because XML is decoded into a temporary string the
-/// classes borrow from.
+/// A callback, because XML in another encoding is decoded to a temporary string that the document borrows from.
 ///
 /// # Errors
-/// Unknown extension, a parse error, or an error of `f`.
-#[inline(never)]
-pub fn with_class_map(
-    bytes: &[u8],
-    path: &Path,
-    f: &mut dyn FnMut(ClassMap<'_>) -> serde_hkx_features::Result<()>,
-) -> serde_hkx_features::Result<()> {
-    // `process_serde_with` takes one callback per lifetime case; only one of them runs.
-    let f = RefCell::new(f);
-    serde_hkx_features::convert::process_serde_with(
-        bytes,
-        path,
-        |classes| (f.borrow_mut())(classes),
-        |classes| (f.borrow_mut())(classes),
-    )
+/// Another extension, or the content is wrong.
+pub fn with_document<T>(bytes: &[u8], path: &Path, f: impl FnOnce(Document<'_>) -> T) -> Result<T> {
+    let read_error = |message| Error::Read { path: path.to_path_buf(), message };
+    if has_extension(path, "hkx") {
+        let document = read_bytes(bytes).map_err(|error| read_error(error.to_string()))?;
+        return Ok(f(document));
+    }
+    if has_extension(path, "xml") {
+        let text = auto_charset::decode_str_to_utf8(bytes).map_err(|error| read_error(error.to_string()))?;
+        let document = read_xml(&text).map_err(|error| read_error(error.to_string()))?;
+        return Ok(f(document));
+    }
+    Err(Error::UnsupportedExtension { path: path.to_path_buf() })
 }
 
-/// Classes -> `.hkx` bytes.
+/// Writes a document. `path` is only shown in errors.
 ///
 /// # Errors
-/// A class cannot be serialized.
-#[inline(never)]
-pub fn to_bytes(classes: &ClassMap<'_>, header: &HkxHeader) -> Result<Vec<u8>, SerError> {
-    serde_hkx::to_bytes(classes, header)
+/// A value does not fit in the format.
+pub fn to_bytes(document: &mut Document<'_>, format: Format, path: &Path) -> Result<Vec<u8>> {
+    let header = match format {
+        Format::Amd64 => Header::skyrim_se(),
+        Format::Win32 => Header::skyrim_le(),
+        Format::Xml => {
+            document.sort_for_xml();
+            return Ok(to_xml(document, path)?.into_bytes());
+        }
+    };
+    document.sort_for_bytes();
+    write_bytes(document, &header, &IdMaps::default())
+        .map_err(|error| Error::Write { path: path.to_path_buf(), message: error.to_string() })
 }
 
-/// Classes -> `.hkx` bytes, replacing Nemesis event / variable names with their ids.
-///
-/// # Errors
-/// A class cannot be serialized.
-#[inline(never)]
-pub fn to_bytes_with_maps(
-    classes: &ClassMap<'_>,
-    header: &HkxHeader,
-    event_ids: EventIdMap,
-    variable_ids: VariableIdMap,
-) -> Result<Vec<u8>, SerError> {
-    serde_hkx::to_bytes_with_maps(classes, header, event_ids, variable_ids)
+fn to_xml(document: &Document<'_>, path: &Path) -> Result<String> {
+    write_xml(document).map_err(|error| Error::Write { path: path.to_path_buf(), message: error.to_string() })
 }
 
-/// Classes -> Havok XML. `top_ptr`: from `HavokSort::sort_for_xml`.
+/// hkx template -> XML with the object ids of hkxcmd (`#0106`), which the patches of Nemesis use.
+///
+/// There are no comments, because the patches of Nemesis are made and applied by matching lines.
 ///
 /// # Errors
-/// A class cannot be serialized.
-#[inline(never)]
-pub fn to_xml(classes: &ClassMap<'_>, top_ptr: &Pointer<'_>) -> Result<String, SerError> {
-    serde_hkx::to_string(classes, top_ptr, &HkxHeader::new_skyrim_se())
-}
+/// Not an hkx, or it has no root object.
+pub fn template_xml(bytes: &[u8], path: &Path) -> Result<String> {
+    let read_error = |message| Error::Read { path: path.to_path_buf(), message };
+    let mut document = read_bytes(bytes).map_err(|error| read_error(error.to_string()))?;
+    hkxcmd_ids::assign_ids(&mut document).map_err(|error| read_error(error.to_string()))?;
+    let xml = to_xml(&document, path)?;
 
-/// d-merge's template `.bin` (MessagePack of the classes, `assets/templates/meshes/**`) -> Havok
-/// XML. Object ids (`#0106`) are kept as they were in the template.
-///
-/// # Errors
-/// Not a template bin, or the classes cannot be written as XML.
-#[inline(never)]
-pub fn template_bin_to_xml(bytes: &[u8]) -> Result<String, String> {
-    use serde_hkx::HavokSort as _;
-    let value: simd_json::BorrowedValue<'_> = rmp_serde::from_slice(bytes).map_err(|e| e.to_string())?;
-    let mut classes = from_json_value(value).map_err(|e| e.to_string())?;
-    let top = classes.sort_for_xml().map_err(|e| e.to_string())?;
-    let xml = to_xml(&classes, &top).map_err(|e| e.to_string())?;
-
-    // `<!-- referenceCount SERIALIZE_IGNORED -->` lines: the template xml (and Nemesis' own
-    // templates) do not have them, and Nemesis patch parsers reject comments in objects.
     let mut out = String::with_capacity(xml.len());
     for line in xml.split_inclusive('\n') {
-        let trimmed = line.trim();
-        if !(trimmed.starts_with("<!--") && trimmed.ends_with("SERIALIZE_IGNORED -->")) {
+        if !line.trim_start().starts_with("<!--") {
             out.push_str(line);
         }
     }
     Ok(out)
 }
 
-/// Converts the file or directory `input` into `format`, written to `output` (or next to the
-/// input). Boxed, so the async body is also built here, not in the caller.
-#[inline(never)]
-pub fn convert(
-    input: PathBuf,
-    output: Option<PathBuf>,
-    format: Format,
-) -> Pin<Box<dyn Future<Output = serde_hkx_features::Result<()>> + Send>> {
-    Box::pin(async move { serde_hkx_features::convert(&input, output.as_deref(), format).await })
-}
-
-/// Reads `path` (any supported format) for [`with_class_map`].
+/// Converts a file, or all `.hkx` and `.xml` files of a directory.
+///
+/// `output`: a file or a directory, as `input` is. `None`: next to the input.
 ///
 /// # Errors
-/// The file cannot be read.
-#[inline]
-pub fn read_file(path: &Path) -> serde_hkx_features::Result<Vec<u8>> {
-    use serde_hkx_features::error::Error;
-    std::fs::read(path)
-        .map_err(|err| Error::WithPath { source: Box::new(Error::Io { source: err }), path: path.to_path_buf() })
+/// The first error of a file, or all errors of a directory. The other files of the directory are converted.
+pub fn convert(input: &Path, output: Option<&Path>, format: Format) -> Result<()> {
+    if !input.is_dir() {
+        return convert_file(input, output, format);
+    }
+    let files: Vec<PathBuf> = jwalk::WalkDir::new(input)
+        .into_iter()
+        .filter_map(|entry| Some(entry.ok()?.path()))
+        .filter(|path| (has_extension(path, "hkx") || has_extension(path, "xml")) && path.is_file())
+        .collect();
+    let errors: Vec<Error> = files
+        .par_iter()
+        .filter_map(|file| {
+            let output = match (output, file.strip_prefix(input)) {
+                (Some(output), Ok(inner)) => Some(output.join(inner).with_extension(format.as_extension())),
+                _ => None,
+            };
+            convert_file(file, output.as_deref(), format).err()
+        })
+        .collect();
+    if errors.is_empty() { Ok(()) } else { Err(Error::Directory { total: files.len(), errors }) }
+}
+
+fn convert_file(input: &Path, output: Option<&Path>, format: Format) -> Result<()> {
+    let bytes = fs::read(input).map_err(|source| Error::Io { path: input.to_path_buf(), source })?;
+    let converted = with_document(&bytes, input, |mut document| {
+        // Objects of hkx have no names. The ones of hkxcmd are those that the patches of mods use.
+        // A file that hkxcmd cannot number keeps the numbers of the file order.
+        if format == Format::Xml && has_extension(input, "hkx") && hkxcmd_ids::assign_ids(&mut document).is_ok() {
+            return Ok(to_xml(&document, input)?.into_bytes());
+        }
+        to_bytes(&mut document, format, input)
+    })??;
+
+    let output = match output {
+        Some(output) => output.to_path_buf(),
+        None => input.with_extension(format.as_extension()),
+    };
+    if let Some(parent) = output.parent() {
+        fs::create_dir_all(parent).map_err(|source| Error::Io { path: parent.to_path_buf(), source })?;
+    }
+    fs::write(&output, converted).map_err(|source| Error::Io { path: output, source })
+}
+
+fn has_extension(path: &Path, extension: &str) -> bool {
+    path.extension().is_some_and(|actual| actual.eq_ignore_ascii_case(extension))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use super::*;
+
+    const XML: &str = r##"<?xml version="1.0" encoding="ascii"?>
+<hkpackfile classversion="8" contentsversion="hk_2010.2.0-r1" toplevelobject="#0010">
+<hksection name="__data__">
+<hkobject name="#0010" class="hkRootLevelContainer" signature="0x2772c11e">
+    <hkparam name="namedVariants" numelements="1">
+        <hkobject>
+            <hkparam name="name">strings</hkparam>
+            <hkparam name="className">hkbProjectStringData</hkparam>
+            <hkparam name="variant">#0011</hkparam>
+        </hkobject>
+    </hkparam>
+</hkobject>
+<hkobject name="#0011" class="hkbProjectStringData" signature="0x76ad60a">
+    <hkparam name="animationPath">Animations</hkparam>
+</hkobject>
+</hksection>
+</hkpackfile>"##;
+
+    #[test]
+    fn a_directory_is_converted_and_its_errors_are_told() {
+        let dir = std::env::temp_dir().join(format!("hkx_io_{}", std::process::id()));
+        let (xml, hkx, back) = (dir.join("xml"), dir.join("hkx"), dir.join("back"));
+        fs::create_dir_all(xml.join("inner")).unwrap();
+        fs::write(xml.join("inner/a.xml"), XML).unwrap();
+        fs::write(xml.join("notes.txt"), "not converted").unwrap();
+
+        convert(&xml, Some(&hkx), Format::Win32).unwrap();
+        assert_eq!(fs::read(hkx.join("inner/a.hkx")).unwrap()[16], 4, "pointer size");
+        convert(&hkx, Some(&back), Format::Xml).unwrap();
+        let text = fs::read_to_string(back.join("inner/a.xml")).unwrap();
+        assert!(text.contains("<hkparam name=\"animationPath\">Animations</hkparam>"), "{text}");
+
+        fs::write(xml.join("broken.xml"), "<hkpackfile>").unwrap();
+        let error = convert(&xml, Some(&hkx), Format::Amd64).unwrap_err();
+        assert!(matches!(&error, Error::Directory { total: 2, errors } if errors.len() == 1), "{error}");
+        assert!(error.to_string().contains("broken.xml"), "{error}");
+        assert_eq!(fs::read(hkx.join("inner/a.hkx")).unwrap()[16], 8, "the other file is converted");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn other_extensions_are_an_error() {
+        let result = with_document(b"", Path::new("a.json"), |_| ());
+        assert!(matches!(result, Err(Error::UnsupportedExtension { .. })));
+    }
+
+    /// Patches of Nemesis are made by comparing lines with its templates. So the same objects have the same text.
+    #[test]
+    #[ignore = "needs the template files of the repository"]
+    fn a_template_has_the_text_of_nemesis() {
+        /// Objects by id.
+        fn objects(xml: &str) -> BTreeMap<&str, Vec<&str>> {
+            let mut objects = BTreeMap::new();
+            let mut current = None;
+            for line in xml.lines() {
+                if let Some(name) = line.strip_prefix("\t\t<hkobject name=\"") {
+                    current = name.split('"').next();
+                }
+                if let Some(id) = current {
+                    objects.entry(id).or_insert_with(Vec::new).push(line);
+                }
+                if line == "\t\t</hkobject>" {
+                    current = None;
+                }
+            }
+            objects
+        }
+
+        /// Flags are written in another order than by Nemesis, which a patch reads the same.
+        fn flags_sorted(line: &str) -> Vec<&str> {
+            let mut parts: Vec<&str> = line.split(['|', '<', '>']).collect();
+            if line.contains('|') {
+                parts.sort_unstable();
+            }
+            parts
+        }
+
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../resource");
+        // Not each template: the XML are of LE, and some values of SE are others (e.g. of the draugr).
+        let file = "meshes/actors/character/behaviors/idlebehavior";
+        let path = root.join("assets/templates").join(file).with_extension("hkx");
+        let from_hkx = template_xml(&fs::read(&path).unwrap(), &path).unwrap();
+        let xml = fs::read_to_string(root.join("xml/templates").join(file).with_extension("xml")).unwrap();
+        let (actual, expected) = (objects(&from_hkx), objects(&xml));
+        assert!(actual.keys().eq(expected.keys()));
+        for (id, lines) in expected {
+            for (actual, expected) in actual[id].iter().zip(&lines) {
+                assert_eq!(flags_sorted(actual), flags_sorted(expected), "{id}");
+            }
+            assert_eq!(actual[id].len(), lines.len(), "{id}");
+        }
+    }
 }

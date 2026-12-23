@@ -6,7 +6,7 @@
 //! cache_root    <patch output>/.d_merge/...   where every work is kept (`workspace::cache_root_of`)
 //! output        D:/mods/mymod/                where it is exported to
 //! mod_dir       D:/mods/Nemesis mymod/        the mod it was read from; empty: made here
-//! template_dir  <skyrim data>/meshes/...      the templates (`.bin` / `.xml`)
+//! template_dir  <skyrim data>/meshes/...      the templates (`.hkx` / `.xml`)
 //! patch_output  the patch page's output, the cache follows it
 //! ```
 
@@ -27,7 +27,7 @@ pub(in crate::patch) struct WorkPlace {
     pub(in crate::patch) output: String,
     /// The root of the mod the work was read from. Empty: it was made here.
     pub(in crate::patch) mod_dir: String,
-    /// `settings.behavior.template_dir` (`.bin` or `.xml` templates under `meshes/`).
+    /// `settings.behavior.template_dir` (`.hkx` or `.xml` templates under `meshes/`).
     pub(in crate::patch) template_dir: String,
     /// The patch page's output directory, see [`crate::patch::PatchPaths`].
     pub(in crate::patch) patch_output: String,

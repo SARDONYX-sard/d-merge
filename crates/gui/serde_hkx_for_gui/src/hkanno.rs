@@ -74,11 +74,15 @@
 
 use std::{borrow::Cow, fmt, path::Path};
 
-use havok_classes::Classes;
-use rayon::prelude::*;
-use serde_hkx_features::ClassMap;
-pub use serde_hkx_features::Format;
-use snafu::ResultExt as _;
+pub use hkx_io::Format;
+use hkx_io::{
+    Document, ObjId, Object, Value,
+    schema::{Class, Field},
+    to_bytes, with_document,
+};
+
+/// XML and the hkanno text have no null string, so this is used.
+pub(crate) const NULL_STR: &str = "\u{2400}";
 
 /// # hkanno module
 ///
@@ -111,12 +115,12 @@ impl<'a> Hkanno<'a> {
             duration: self.duration,
             annotation_tracks: self
                 .annotation_tracks
-                .into_par_iter()
+                .into_iter()
                 .map(|track| AnnotationTrack {
                     track_name: track.track_name.map(|t| Cow::Owned(t.into_owned())),
                     annotations: track
                         .annotations
-                        .into_par_iter()
+                        .into_iter()
                         .map(|ann| Annotation { time: ann.time, text: ann.text.map(|t| Cow::Owned(t.into_owned())) })
                         .collect(),
                 })
@@ -124,113 +128,70 @@ impl<'a> Hkanno<'a> {
         }
     }
 
-    /// Write the edited Hkanno back into an existing ClassMap
+    /// Replaces the frame count, the duration and the annotations of the animation.
     ///
     /// # Errors
-    /// If missing/multiple `hkaSplineCompressedAnimation`.
-    pub(crate) fn write_to_classmap(self, class_map: &mut ClassMap<'a>) -> Result<(), HkannoError> {
-        use havok_classes::Classes;
-        use havok_types::{I32, StringPtr};
-
-        let mut animations: Vec<_> =
-            class_map.par_iter_mut().filter(|(_, class)| is_hka_animation_derived(class)).collect();
-        let (_, animation_class) = {
-            match animations.len() {
-                0 => return MissingHkaAnimationClassSnafu.fail(),
-                1 => animations.swap_remove(0),
-                _ => {
-                    return Err(HkannoError::MultipleHkaAnimationFound { count: animations.len() });
-                }
-            }
+    /// The document does not have exactly one animation.
+    fn write_to(&self, document: &mut Document<'_>) -> Result<(), HkannoError> {
+        let id = find_animation(document)?;
+        let Some(animation) = document.get_mut(id) else {
+            return Err(HkannoError::MissingHkaAnimationClass);
         };
+        // Only `hkaSplineCompressedAnimation` has it.
+        if let Some(frames) = animation.get_mut("numFrames") {
+            *frames = Value::I32(self.num_original_frames);
+        }
+        set(animation, "duration", Value::F32(self.duration))?;
 
-        let (num_original_frames, duration, annotation_tracks) = match animation_class {
-            Classes::hkaAnimation(class) => (&mut I32::Number(0), &mut class.m_duration, &mut class.m_annotationTracks),
-            Classes::hkaDeltaCompressedAnimation(class) => {
-                (&mut I32::Number(0), &mut class.parent.m_duration, &mut class.parent.m_annotationTracks)
+        let tracks_class = struct_of(animation.class, "annotationTracks")?;
+        let annotations_class = struct_of(tracks_class, "annotations")?;
+        let mut tracks = Vec::with_capacity(self.annotation_tracks.len());
+        for track in &self.annotation_tracks {
+            let mut annotations = Vec::with_capacity(track.annotations.len());
+            for annotation in &track.annotations {
+                let mut new = Object::new(annotations_class);
+                set(&mut new, "time", Value::F32(annotation.time))?;
+                set(&mut new, "text", string(annotation.text.as_deref()))?;
+                annotations.push(Value::Struct(new.fields));
             }
-            Classes::hkaInterleavedUncompressedAnimation(class) => {
-                (&mut I32::Number(0), &mut class.parent.m_duration, &mut class.parent.m_annotationTracks)
-            }
-            Classes::hkaQuantizedAnimation(class) => {
-                (&mut I32::Number(0), &mut class.parent.m_duration, &mut class.parent.m_annotationTracks)
-            }
-            Classes::hkaSplineCompressedAnimation(class) => {
-                (&mut class.m_numFrames, &mut class.parent.m_duration, &mut class.parent.m_annotationTracks)
-            }
-            Classes::hkaWaveletCompressedAnimation(class) => {
-                (&mut I32::Number(0), &mut class.parent.m_duration, &mut class.parent.m_annotationTracks)
-            }
-            _ => return Err(HkannoError::MissingHkaAnimationClass),
-        };
-
-        // Safety: Assuming the frontend correctly maintains the following values, they can be overwritten.
-        *num_original_frames = I32::Number(self.num_original_frames);
-        *duration = self.duration;
-
-        *annotation_tracks = self
-            .annotation_tracks
-            .into_par_iter()
-            .map(|track| havok_classes::hkaAnnotationTrack {
-                __ptr: None,
-                m_trackName: StringPtr::new(track.track_name),
-                m_annotations: track
-                    .annotations
-                    .into_par_iter()
-                    .map(|ann| havok_classes::hkaAnnotationTrackAnnotation {
-                        __ptr: None,
-                        m_time: ann.time,
-                        m_text: StringPtr::from_option(ann.text),
-                    })
-                    .collect(),
-            })
-            .collect();
-
-        Ok(())
+            let mut new = Object::new(tracks_class);
+            set(&mut new, "trackName", string(track.track_name.as_deref()))?;
+            set(&mut new, "annotations", Value::Array(annotations))?;
+            tracks.push(Value::Struct(new.fields));
+        }
+        set(animation, "annotationTracks", Value::Array(tracks))
     }
 
-    /// Updates the given HKX/XML file bytes with the annotation data in `self`.
+    /// Puts the annotations of `self` into an hkx or XML file, and returns the new file.
     ///
-    /// This function performs no file I/O. The caller is responsible for reading
-    /// and writing the file contents. It only mutates and serializes the
-    /// in-memory `ClassMap`.
-    ///
-    /// # Arguments
-    /// * `bytes` - Raw HKX or XML file bytes.
-    /// * `format` - output format
-    /// * `input` - The source file path (used only for error context and extension check).
-    ///
-    /// # Returns
-    /// A new byte vector containing the updated HKX data.
+    /// * `bytes` - content of the original file
+    /// * `input` - path of the original file. It is only used for its extension and in errors.
     ///
     /// # Errors
-    /// Returns a [`HkannoError`] if:
-    /// - Deserialization of the input bytes fails.
-    /// - Annotation update fails.
-    /// - Serialization of the updated data fails.
-    #[inline(never)] // keep the generic (de)serialization in this crate (see `parse_as_hkanno`)
-    pub fn update_hkx_bytes(self, bytes: &[u8], output_format: Format, input: &Path) -> Result<Vec<u8>, HkannoError> {
-        let mut output = Vec::new();
-        hkx_io::with_class_map(bytes, input, &mut |mut classes| {
-            self.clone()
-                .into_static()
-                .write_to_classmap(&mut classes)
-                .map_err(|e| serde_hkx_features::error::Error::Io { source: std::io::Error::other(e) })?;
+    /// The file is wrong, or it does not have exactly one animation.
+    pub fn update_hkx_bytes(&self, bytes: &[u8], output_format: Format, input: &Path) -> Result<Vec<u8>, HkannoError> {
+        with_document(bytes, input, |mut document| {
+            self.write_to(&mut document)?;
+            Ok(to_bytes(&mut document, output_format, input)?)
+        })?
+    }
+}
 
-            output = match output_format {
-                Format::Amd64 | Format::Win32 | Format::Xml => {
-                    serde_hkx_features::serde::ser::to_bytes(&mut classes, output_format)
-                }
-                Format::Json => {
-                    let mut classes = serde_hkx_features::types_wrapper::ClassPtrMap::from_class_map(classes);
-                    serde_hkx_features::serde_extra::ser::to_bytes(&mut classes, output_format)
-                }
-            }
-            .map_err(|err| err.with_path(input))?;
-            Ok(())
-        })
-        .context(SerdeHkxFeatureSnafu)?;
-        Ok(output)
+fn set<'a>(object: &mut Object<'a>, field: &'static str, value: Value<'a>) -> Result<(), HkannoError> {
+    let class = object.class.name;
+    *object.get_mut(field).ok_or(HkannoError::MissingField { class, field })? = value;
+    Ok(())
+}
+
+fn string(text: Option<&str>) -> Value<'static> {
+    Value::String(text.map(|text| Cow::Owned(text.to_owned())))
+}
+
+/// The class of the structs in a field.
+fn struct_of(class: &'static Class, field: &'static str) -> Result<&'static Class, HkannoError> {
+    match class.field(field) {
+        Some((_, Field { class: Some(inner), .. })) => Ok(inner),
+        _ => Err(HkannoError::MissingField { class: class.name, field }),
     }
 }
 
@@ -268,11 +229,11 @@ impl<'a> fmt::Display for Hkanno<'a> {
 
         // Each track block
         for track in &self.annotation_tracks {
-            writeln!(f, "trackName: {}", track.track_name.as_deref().unwrap_or(havok_types::NULL_STR))?;
+            writeln!(f, "trackName: {}", track.track_name.as_deref().unwrap_or(NULL_STR))?;
             writeln!(f, "# numAnnotations: {}", track.annotations.len())?;
 
             for ann in &track.annotations {
-                let text = ann.text.as_deref().unwrap_or(havok_types::NULL_STR);
+                let text = ann.text.as_deref().unwrap_or(NULL_STR);
                 writeln!(f, "{:.6} {}", ann.time, text)?;
             }
 
@@ -309,7 +270,7 @@ impl<'a> fmt::Display for Hkanno<'a> {
 pub fn annotation_tracks_from_text(text: &str) -> Vec<AnnotationTrack<'_>> {
     /// `␀` is how `Display` writes a null string.
     fn non_null(s: &str) -> Option<Cow<'_, str>> {
-        (s != havok_types::NULL_STR).then_some(Cow::Borrowed(s))
+        (s != NULL_STR).then_some(Cow::Borrowed(s))
     }
 
     let mut tracks = Vec::new();
@@ -350,167 +311,97 @@ fn parse_float_prefix(s: &str) -> f32 {
     (1..=end).rev().find_map(|len| s[..len].parse::<f32>().ok()).unwrap_or(f32::NAN)
 }
 
-/// Parses a borrowed `Hkanno` structure from an already deserialized `ClassMap`.
-///
-/// This function expects a `ClassMap` containing Havok animation data and extracts
-/// annotation tracks and entries without cloning strings unnecessarily.
-/// All annotation text is returned as `Cow<'a, str>` references into the `ClassMap`.
-///
-/// # Behavior
-///
-/// - Searches for the class derived from `hkaAnimation` (e.g., `hkaSplineCompressedAnimation`) in the `ClassMap`.
-/// - If none is found, returns [`HkannoError::MissingHkaAnimationClass`].
-/// - If multiple are found, returns [`HkannoError::MultipleHkaAnimationFound`] with the count.
-/// - Each annotation track and annotation is converted into [`AnnotationTrack`] and [`Annotation`] structures.
-///
-/// # Errors
-///
-/// Returns a [`HkannoError`] for any of the following cases:
-///
-/// - [`HkannoError::MissingHkaAnimationClass`] – no `hkaAnimation` found in the `ClassMap`.
-/// - [`HkannoError::MultipleHkaAnimationFound`] – more than one found.
-/// - [`HkannoError::UnsupportedI32Variant`] – the number-of-frames field is an unsupported variant (`EventId` or `VariableId`).
-pub(crate) fn parse_hkanno_borrowed<'a>(class_map: ClassMap<'a>) -> Result<Hkanno<'a>, HkannoError> {
-    use havok_types::I32;
-
-    // Find the one `hkaAnimation`
-    let (ptr, animation_class) = {
-        // Find C++ classes that inherit from `hkaAnimation` C++
-        let mut animation_classes: Vec<_> =
-            class_map.into_par_iter().filter(|(_, class)| is_hka_animation_derived(class)).collect();
-
-        match animation_classes.len() {
-            0 => return MissingHkaAnimationClassSnafu.fail(),
-            1 => animation_classes.swap_remove(0),
-            _ => {
-                return Err(HkannoError::MultipleHkaAnimationFound { count: animation_classes.len() });
-            }
-        }
-    };
-
-    const FPS: f32 = 30.0;
-    let (num_original_frames, duration, annotation_tracks): (f32, _, _) = match animation_class {
-        Classes::hkaAnimation(class) => (class.m_duration * FPS, class.m_duration, class.m_annotationTracks),
-        Classes::hkaDeltaCompressedAnimation(class) => {
-            (class.parent.m_duration * FPS, class.parent.m_duration, class.parent.m_annotationTracks)
-        }
-        Classes::hkaInterleavedUncompressedAnimation(class) => {
-            (class.parent.m_duration * FPS, class.parent.m_duration, class.parent.m_annotationTracks)
-        }
-        Classes::hkaQuantizedAnimation(class) => {
-            (class.parent.m_duration * FPS, class.parent.m_duration, class.parent.m_annotationTracks)
-        }
-        Classes::hkaSplineCompressedAnimation(class) => (
-            match &class.m_numFrames {
-                I32::Number(n) => *n as f32,
-                I32::EventId(event) => {
-                    return Err(HkannoError::UnsupportedI32Variant { variant: event.to_string() });
-                }
-                I32::VariableId(var) => {
-                    return Err(HkannoError::UnsupportedI32Variant { variant: var.to_string() });
-                }
-            },
-            class.parent.m_duration,
-            class.parent.m_annotationTracks,
-        ),
-        Classes::hkaWaveletCompressedAnimation(class) => {
-            (class.parent.m_duration * FPS, class.parent.m_duration, class.parent.m_annotationTracks)
-        }
-        _ => return Err(HkannoError::MissingHkaAnimationClass),
-    };
-
-    let tracks = annotation_tracks
-        .into_par_iter()
-        .map(|track| {
-            let annotations = track
-                .m_annotations
-                .into_par_iter()
-                .map(|ann| Annotation { time: ann.m_time, text: ann.m_text.into_inner() })
-                .collect::<Vec<_>>();
-            AnnotationTrack { track_name: track.m_trackName.into_inner(), annotations }
-        })
-        .collect::<Vec<_>>();
-
-    Ok(Hkanno {
-        ptr,
-        num_original_frames: num_original_frames.ceil() as i32, // Rather than adding 1, it's likely rounding up.
-        duration,
-        annotation_tracks: tracks,
-    })
+/// The one object whose class inherits from `hkaAnimation`. e.g. `hkaSplineCompressedAnimation`
+fn find_animation(document: &Document<'_>) -> Result<ObjId, HkannoError> {
+    let base = document.schema.find("hkaAnimation").ok_or(HkannoError::MissingHkaAnimationClass)?;
+    let mut animations = document.objects().filter(|(_, object)| object.class.is_a(base)).map(|(id, _)| id);
+    match (animations.next(), animations.count()) {
+        (None, _) => Err(HkannoError::MissingHkaAnimationClass),
+        (Some(id), 0) => Ok(id),
+        (Some(_), others) => Err(HkannoError::MultipleHkaAnimationFound { count: others.saturating_add(1) }),
+    }
 }
 
-/// Does this class inherit from `hkaAnimation`?
-const fn is_hka_animation_derived(class: &Classes<'_>) -> bool {
-    matches!(
-        class,
-        Classes::hkaAnimation(_)
-            | Classes::hkaDeltaCompressedAnimation(_)
-            | Classes::hkaInterleavedUncompressedAnimation(_)
-            | Classes::hkaQuantizedAnimation(_)
-            | Classes::hkaSplineCompressedAnimation(_)
-            | Classes::hkaWaveletCompressedAnimation(_)
-    )
-}
-
-/// Parses a HKX or XML file into an `Hkanno` structure directly from raw bytes.
+/// Reads the annotations of an hkx or XML file.
 ///
-/// This function is a convenience wrapper that deserializes the input bytes
-/// using `serde_hkx_features::serde::de::deserialize` and then calls
-/// [`parse_hkanno_borrowed`] to extract animation annotation data.
-///
-/// # Arguments
-///
-/// * `bytes` - Raw file contents.
-/// * `input` - File path, used for error reporting and extension checking.
-///
-/// # Behavior
-///
-/// - Automatically detects and parses `.hkx` or `.xml` files.
-/// - Returns an [`Hkanno`] structure containing annotation tracks and entries as `Cow<'a, str>`.
+/// `input`: path of the file. It is only used for its extension and in errors.
 ///
 /// # Errors
-///
-/// Returns a [`HkannoError`] if:
-///
-/// - The bytes cannot be deserialized ([`HkannoError::SerdeHkxFeatureError`]),
-///   e.g., an unsupported extension or broken data.
-/// - No / multiple `hkaAnimation` classes exist
-///   ([`HkannoError::MissingHkaAnimationClass`], [`HkannoError::MultipleHkaAnimationFound`]).
+/// The file is wrong, or it does not have exactly one animation.
 ///
 /// # Example
-///
 /// ```no_run
 /// use std::path::Path;
-/// use std::error::Error;
 ///
 /// use serde_hkx_for_gui::hkanno::parse_as_hkanno;
 ///
-/// fn example() -> Result<(), Box<dyn Error>> {
-///     let path = Path::new("example.hkx"); // or xml(from hkx)
-///     let bytes = std::fs::read(path)?;
-///
-///     let hkanno = parse_as_hkanno(&bytes, path)?;
-///
-///     println!("Number of frames: {}", hkanno.num_original_frames);
-///     Ok(())
-/// }
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// let path = Path::new("example.hkx"); // or xml
+/// let hkanno = parse_as_hkanno(&std::fs::read(path)?, path)?;
+/// println!("Number of frames: {}", hkanno.num_original_frames);
+/// # Ok(())
+/// # }
 /// ```
-///
-/// # Binary size
-/// `#[inline(never)]`: the deserialization inside is huge generic code; inlined into a caller
-/// crate it would be copied there (~15 MB in a non-LTO build).
-#[inline(never)]
-pub fn parse_as_hkanno<'a>(bytes: &'a [u8], input: &Path) -> Result<Hkanno<'a>, HkannoError> {
-    // Owned (`into_static`): XML is decoded into a temporary string the classes borrow from.
-    let mut hkanno = None;
-    hkx_io::with_class_map(bytes, input, &mut |classes| {
-        let parsed = parse_hkanno_borrowed(classes)
-            .map_err(|e| serde_hkx_features::error::Error::Io { source: std::io::Error::other(e) })?;
-        hkanno = Some(parsed.into_static());
-        Ok(())
+pub fn parse_as_hkanno(bytes: &[u8], input: &Path) -> Result<Hkanno<'static>, HkannoError> {
+    with_document(bytes, input, |document| read_hkanno(&document))?
+}
+
+fn read_hkanno(document: &Document<'_>) -> Result<Hkanno<'static>, HkannoError> {
+    const FPS: f32 = 30.0;
+
+    let id = find_animation(document)?;
+    let animation = document.get(id).ok_or(HkannoError::MissingHkaAnimationClass)?;
+    let duration = match animation.get("duration") {
+        Some(Value::F32(duration)) => *duration,
+        _ => return Err(HkannoError::MissingField { class: animation.class.name, field: "duration" }),
+    };
+    let num_original_frames = match animation.get("numFrames") {
+        Some(Value::I32(frames)) => *frames,
+        // Rather than adding 1, it's likely rounding up.
+        _ => (duration * FPS).ceil() as i32,
+    };
+
+    let tracks_class = struct_of(animation.class, "annotationTracks")?;
+    let annotations_class = struct_of(tracks_class, "annotations")?;
+    let annotation_tracks = structs(animation.get("annotationTracks"))
+        .map(|track| AnnotationTrack {
+            track_name: text_of(tracks_class, track, "trackName"),
+            annotations: structs(field_of(tracks_class, track, "annotations"))
+                .map(|annotation| Annotation {
+                    time: match field_of(annotations_class, annotation, "time") {
+                        Some(Value::F32(time)) => *time,
+                        _ => 0.0,
+                    },
+                    text: text_of(annotations_class, annotation, "text"),
+                })
+                .collect(),
+        })
+        .collect();
+    Ok(Hkanno { ptr: Cow::Owned(document.name(id).to_string()), num_original_frames, duration, annotation_tracks })
+}
+
+/// The fields of each struct in an array.
+fn structs<'d, 'a>(array: Option<&'d Value<'a>>) -> impl Iterator<Item = &'d [Value<'a>]> {
+    let elements = match array {
+        Some(Value::Array(elements)) => elements.as_slice(),
+        _ => &[],
+    };
+    elements.iter().filter_map(|element| match element {
+        Value::Struct(fields) => Some(&**fields),
+        _ => None,
     })
-    .context(SerdeHkxFeatureSnafu)?;
-    hkanno.ok_or(HkannoError::MissingHkaAnimationClass)
+}
+
+fn field_of<'d, 'a>(class: &Class, fields: &'d [Value<'a>], name: &str) -> Option<&'d Value<'a>> {
+    let (index, _) = class.field(name)?;
+    fields.get(index)
+}
+
+fn text_of(class: &Class, fields: &[Value<'_>], name: &str) -> Option<Cow<'static, str>> {
+    match field_of(class, fields, name) {
+        Some(Value::String(Some(text))) => Some(Cow::Owned(text.to_string())),
+        _ => None,
+    }
 }
 
 /// The root motion of an animation: how the whole character moves over time.
@@ -522,25 +413,39 @@ pub fn parse_as_hkanno<'a>(bytes: &'a [u8], input: &Path) -> Result<Hkanno<'a>, 
 /// # Errors
 /// If the file cannot be parsed.
 pub fn parse_root_motion(bytes: &[u8], input: &Path) -> Result<Vec<[f32; 4]>, HkannoError> {
-    let mut samples = Vec::new();
-    hkx_io::with_class_map(bytes, input, &mut |classes| {
-        for class in classes.values() {
-            if let Classes::hkaDefaultAnimatedReferenceFrame(frame) = class {
-                samples = frame.m_referenceFrameSamples.iter().map(|v| [v.x, v.y, v.z, v.w]).collect();
-            }
+    let samples = with_document(bytes, input, |document| {
+        let mut samples = Vec::new();
+        for (_, object) in document.objects().filter(|(_, o)| o.class.name == "hkaDefaultAnimatedReferenceFrame") {
+            samples = match object.get("referenceFrameSamples") {
+                Some(Value::Pod(bytes)) => vectors(bytes).collect(),
+                Some(Value::Array(elements)) => elements
+                    .iter()
+                    .flat_map(|element| match element {
+                        Value::Pod(bytes) => vectors(bytes),
+                        _ => vectors(&[]),
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            };
         }
-        Ok(())
-    })
-    .context(SerdeHkxFeatureSnafu)?;
+        samples
+    })?;
     Ok(samples)
+}
+
+/// Little endian bytes -> vectors
+fn vectors(bytes: &[u8]) -> impl Iterator<Item = [f32; 4]> {
+    let (numbers, _) = bytes.as_chunks::<4>();
+    let (vectors, _) = numbers.as_chunks::<4>();
+    vectors.iter().map(|vector| vector.map(f32::from_le_bytes))
 }
 
 /// Custom error type for hkanno parsing operations.
 #[derive(Debug, snafu::Snafu)]
 pub enum HkannoError {
-    /// Raised when the HKX data could not be parsed into a valid ClassMap.
-    #[snafu(display("internal serde_hkx_features err: {source}"))]
-    SerdeHkxFeatureError { source: serde_hkx_features::error::Error },
+    /// The file could not be read or written.
+    #[snafu(transparent)]
+    Hkx { source: hkx_io::Error },
 
     /// No `hkaAnimation`-derived class found
     MissingHkaAnimationClass,
@@ -548,13 +453,8 @@ pub enum HkannoError {
     /// expected one `hkaAnimation` per `hkx`, but multiple were obtained. Got count: {count}
     MultipleHkaAnimationFound { count: usize },
 
-    /// Raised when an unsupported I32 variant was encountered.
-    #[snafu(display("Unsupported i32 in animation field: {variant}"))]
-    UnsupportedI32Variant { variant: String },
-
-    /// Raised when file IO fails.
-    #[snafu(display("Failed to read file: {source}"))]
-    IoError { source: std::io::Error },
+    /// `{class}` has no `{field}`
+    MissingField { class: &'static str, field: &'static str },
 }
 
 #[cfg(test)]

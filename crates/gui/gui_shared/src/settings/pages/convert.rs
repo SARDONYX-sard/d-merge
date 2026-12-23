@@ -32,14 +32,13 @@ pub enum OutputFormat {
     /// 32-bit hkx (Skyrim LE).
     Win32,
     /// Havok XML.
+    #[serde(alias = "json")] // Settings of old versions can have it.
     Xml,
-    /// JSON (for diffing / scripting).
-    Json,
 }
 
 impl OutputFormat {
     /// All variants in UI order.
-    pub const ALL: [Self; 4] = [Self::Amd64, Self::Win32, Self::Xml, Self::Json];
+    pub const ALL: [Self; 3] = [Self::Amd64, Self::Win32, Self::Xml];
 
     /// Label shown in the UI. e.g., `HKX SE (64-bit)`
     #[inline]
@@ -48,7 +47,6 @@ impl OutputFormat {
             Self::Amd64 => "HKX SE (64-bit)",
             Self::Win32 => "HKX LE (32-bit)",
             Self::Xml => "XML",
-            Self::Json => "JSON",
         }
     }
 
@@ -58,7 +56,6 @@ impl OutputFormat {
         match self {
             Self::Amd64 | Self::Win32 => "hkx",
             Self::Xml => "xml",
-            Self::Json => "json",
         }
     }
 }

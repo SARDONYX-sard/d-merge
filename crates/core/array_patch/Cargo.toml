@@ -1,0 +1,20 @@
+[package]
+name        = "array_patch"
+version     = "0.0.0"
+description = "Edits of one array by several mods, applied by priority"
+
+authors.workspace      = true
+categories             = ["development-tools"]
+edition.workspace      = true
+keywords               = ["skyrim"]
+license                = "MIT OR Apache-2.0"
+readme                 = "../../../README.md"
+repository.workspace   = true
+rust-version.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+snafu = { workspace = true }
+
+[lints]
+workspace = true

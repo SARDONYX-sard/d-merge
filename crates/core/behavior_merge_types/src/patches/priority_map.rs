@@ -30,7 +30,7 @@
 
 use std::hash::{BuildHasher, Hash};
 
-use super::key_index::{KeyIndex, group_by_key, group_refs_by_key};
+use super::key_index::{KeyIndex, group_refs_by_key};
 
 /// A value that knows its priority: the higher one wins a key. On equal priorities, the one inserted
 /// first stays the winner.
@@ -38,14 +38,14 @@ pub trait Prioritized {
     fn priority(&self) -> usize;
 }
 
-impl Prioritized for json_patch::ValueWithPriority<'_> {
+impl<T> Prioritized for array_patch::Ranked<T> {
     #[inline]
     fn priority(&self) -> usize {
         self.priority
     }
 }
 
-/// One key with everything at it: what [`PriorityMap::into_entries`] gives.
+/// One key with everything at it: what [`PriorityMap::entries`] gives.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PriorityEntry<K, V> {
     pub key: K,
@@ -55,13 +55,20 @@ pub struct PriorityEntry<K, V> {
 }
 
 /// See the module docs.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct PriorityMap<K, V, S = fast_hash::RandomState> {
     keys: KeyIndex<K, S>,
     /// At each key's position.
     winners: Vec<V>,
     /// `(key's position, value)`: everything that lost, in the order it lost.
     losers: Vec<(u32, V)>,
+}
+
+// Not derived: that would also ask it of `K` and `V`.
+impl<K, V, S: Default> Default for PriorityMap<K, V, S> {
+    fn default() -> Self {
+        Self { keys: KeyIndex::with_capacity(0), winners: Vec::new(), losers: Vec::new() }
+    }
 }
 
 impl<K: Hash + Eq, V: Prioritized, S: BuildHasher + Default> PriorityMap<K, V, S> {
@@ -152,19 +159,19 @@ impl<K, V, S> PriorityMap<K, V, S> {
         self.keys.keys().zip(groups).filter(|(_, lost)| !lost.is_empty()).collect()
     }
 
-    /// Each key and its winner, the map gone: what is applied. The losers are dropped unread.
-    pub fn into_winners(self) -> impl Iterator<Item = (K, V)> {
-        self.keys.into_keys().zip(self.winners)
-    }
-
-    /// Each key with its winner and losers, the map gone.
-    pub fn into_entries(self) -> impl Iterator<Item = PriorityEntry<K, V>> {
-        let losers = group_by_key(self.keys.len(), self.losers);
-        self.keys.into_keys().zip(self.winners).zip(losers).map(|((key, winner), losers)| PriorityEntry {
+    /// Each key with its winner and losers, in the order the keys came. For what only reads them.
+    pub fn entries(&self) -> impl Iterator<Item = PriorityEntry<&K, &V>> {
+        let losers = group_refs_by_key(self.keys.len(), &self.losers);
+        self.keys.keys().zip(&self.winners).zip(losers).map(|((key, winner), losers)| PriorityEntry {
             key,
             winner,
             losers,
         })
+    }
+
+    /// Each key and its winner, the map gone: what is applied. The losers are dropped unread.
+    pub fn into_winners(self) -> impl Iterator<Item = (K, V)> {
+        self.keys.into_keys().zip(self.winners)
     }
 }
 
@@ -180,8 +187,10 @@ mod tests {
 
     type Map = PriorityMap<&'static str, (usize, &'static str)>;
 
-    fn entry(map: Map, key: &str) -> PriorityEntry<&'static str, (usize, &'static str)> {
-        map.into_entries().find(|entry| entry.key == key).unwrap()
+    /// The winner and the losers of `key`.
+    fn entry(map: &Map, key: &str) -> ((usize, &'static str), Vec<(usize, &'static str)>) {
+        let entry = map.entries().find(|entry| *entry.key == key).unwrap();
+        (*entry.winner, entry.losers.into_iter().copied().collect())
     }
 
     /// The module docs' example.
@@ -195,9 +204,8 @@ mod tests {
 
         assert_eq!(map.len(), 2);
         assert_eq!(map.losers(), [(&"enable", vec![&(3, "true"), &(5, "1")])]);
-        let enable = entry(map, "enable");
-        assert_eq!(enable.winner, (7, "false"));
-        assert_eq!(enable.losers, [(3, "true"), (5, "1")]);
+        assert_eq!(entry(&map, "enable"), ((7, "false"), vec![(3, "true"), (5, "1")]));
+        assert_eq!(entry(&map, "other"), ((1, "x"), vec![]));
     }
 
     #[test]
@@ -205,8 +213,7 @@ mod tests {
         let mut map = Map::default();
         map.insert("a", (3, "first"));
         map.insert("a", (3, "second"));
-        let a = entry(map, "a");
-        assert_eq!((a.winner, a.losers), ((3, "first"), vec![(3, "second")]));
+        assert_eq!(entry(&map, "a"), ((3, "first"), vec![(3, "second")]));
     }
 
     /// The order the keys came: the same each run.
@@ -230,10 +237,8 @@ mod tests {
         other.insert("b", (1, "only other"));
 
         map.merge(other);
-        let a = entry(map.clone(), "a");
-        assert_eq!(a.winner, (9, "other high"));
-        assert_eq!(a.losers, [(5, "self"), (7, "other low")]);
-        assert_eq!(entry(map, "b").winner, (1, "only other"));
+        assert_eq!(entry(&map, "a"), ((9, "other high"), vec![(5, "self"), (7, "other low")]));
+        assert_eq!(entry(&map, "b"), ((1, "only other"), vec![]));
     }
 
     #[test]
@@ -244,7 +249,7 @@ mod tests {
         map.insert("b", (9, "b again")); // found, though it came without being compared
 
         assert_eq!(map.len(), 3);
-        assert_eq!(entry(map, "b").winner, (9, "b again"));
+        assert_eq!(entry(&map, "b").0, (9, "b again"));
     }
 
     /// Growing the index uses the hashes kept: every key is still found after many.
@@ -256,7 +261,7 @@ mod tests {
         }
 
         assert_eq!(map.len(), 1000);
-        let entries: Vec<_> = map.into_entries().collect();
+        let entries: Vec<_> = map.entries().collect();
         assert!(entries.iter().all(|entry| entry.losers.len() == 9));
         // The winner of key `k` is the last of `k`, `k + 1000`, .. `k + 9000`.
         assert!(entries.iter().all(|entry| entry.winner.0 == entry.key + 9000));

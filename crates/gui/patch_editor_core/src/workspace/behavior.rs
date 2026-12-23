@@ -149,7 +149,7 @@ pub(crate) fn index(object: XmlObject<'_>) -> TemplateObject {
 
 impl Behavior {
     /// Reads and indexes the template (behavior xml, or the anim set data txt).
-    /// A `.bin` (d-merge's shipped template) is converted to text first; ids are the template's.
+    /// A `.hkx` (d-merge's shipped template) is converted to XML first, with the ids of hkxcmd.
     ///
     /// # Errors
     /// The template could not be read or parsed.
@@ -208,8 +208,8 @@ impl Behavior {
                 pandora_doc_ids: Vec::new(),
             });
         }
-        let xml = if is_bin {
-            hkx_io::template_bin_to_xml(&bytes).map_err(error)?
+        let xml = if template_path.extension().is_some_and(|e| e.eq_ignore_ascii_case("hkx")) {
+            hkx_io::template_xml(&bytes, template_path).map_err(|e| e.to_string())?
         } else {
             String::from_utf8_lossy(&bytes).replace("\r\n", "\n")
         };

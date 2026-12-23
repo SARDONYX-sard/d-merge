@@ -23,7 +23,7 @@ use egui_code_editor::{
 };
 use fast_hash::HashMap;
 use nemesis_diff::{
-    schema::{self, FieldSchema, TypeKind},
+    schema::{self, Field, Kind as FieldKind, Shape},
     vars,
 };
 use stdx::text::{contains_ignore_case, push_joined, starts_with_ignore_case};
@@ -125,9 +125,9 @@ pub struct NemesisXml<'a> {
     /// Every object's id and description, for `#` completion and hovers.
     pub graph: &'a Graph,
     /// The class around the cursor and its XML fields (class schema).
-    pub fields: Option<(&'a str, &'a [&'static FieldSchema])>,
+    pub fields: Option<(&'a str, &'a [&'static Field])>,
     /// The array of pointers the cursor line is an element of: what its objects have to be.
-    pub pointer_field: Option<&'static FieldSchema>,
+    pub pointer_field: Option<&'static Field>,
     /// The hover of a push to an empty array that keeps its line (translated).
     pub kept_array_hover: &'a str,
     /// The cursor line is in an array of strings: its elements are `<hkcstring>`.
@@ -152,7 +152,7 @@ impl Language for NemesisXml<'_> {
     /// ```text
     /// **eventNames[12]** of 279        an array element
     /// **$eventID[moveStart]$**: Event #12     or     **#0106**: hkbModifierList GetUpModList
-    /// **hkbClipGenerator.mode**: `Enum(Int8)`   a field of the class around that line
+    /// **hkbClipGenerator.mode**: `Enum(hkInt8)`   a field of the class around that line
     /// ```
     fn hover_at(&self, text: &str, line_no: usize, column: usize) -> Option<String> {
         let line = text.split('\n').nth(line_no)?;
@@ -313,11 +313,12 @@ impl Language for NemesisXml<'_> {
     /// `hkbClipGenerator.mode: String` for the field of the cursor line.
     fn signature_help(&self, line: &str, _column: usize) -> Option<egui_code_editor::SignatureHelp> {
         let (class, field) = self.field_of_line(line)?;
+        let names = schema::value_names(field);
         Some(egui_code_editor::SignatureHelp {
             label: format!("{class}.{}: {}", field.name, schema::type_label(field)),
             // Enum / flags values, the current one emphasized.
-            params: field.values.iter().map(|v| (*v).to_string()).collect(),
-            active: field.values.iter().position(|v| line.contains(v)).unwrap_or(usize::MAX),
+            params: names.iter().map(|v| (*v).to_string()).collect(),
+            active: names.iter().position(|v| line.contains(v)).unwrap_or(usize::MAX),
             documentation: None,
         })
     }
@@ -366,17 +367,19 @@ impl NemesisXml<'_> {
         let (name, value) = before.rsplit_once("<hkparam name=\"")?.1.split_once('"')?;
         let value = value.split_once('>')?.1;
         let field = self.fields?.1.iter().find(|f| f.name == name)?;
-        let is_integer = matches!(
-            field.kind,
-            TypeKind::Int8
-                | TypeKind::Uint8
-                | TypeKind::Int16
-                | TypeKind::Uint16
-                | TypeKind::Int32
-                | TypeKind::Uint32
-                | TypeKind::Int64
-                | TypeKind::Uint64
-        );
+        let is_integer = field.shape == Shape::One
+            && field.names.is_none()
+            && matches!(
+                field.kind,
+                FieldKind::I8
+                    | FieldKind::U8
+                    | FieldKind::I16
+                    | FieldKind::U16
+                    | FieldKind::I32
+                    | FieldKind::U32
+                    | FieldKind::I64
+                    | FieldKind::U64
+            );
         if !is_integer || value.contains('<') {
             return None;
         }
@@ -501,7 +504,7 @@ impl NemesisXml<'_> {
     }
 
     /// The field of the `<hkparam name="..">` on `line`.
-    fn field_of_line(&self, line: &str) -> Option<(&str, &'static FieldSchema)> {
+    fn field_of_line(&self, line: &str) -> Option<(&str, &'static Field)> {
         let (class, fields) = self.fields?;
         let name = field_name_of(line)?;
         fields.iter().find(|field| field.name == name).map(|field| (class, *field))
@@ -542,12 +545,12 @@ impl NemesisXml<'_> {
         let (name, value) = rest.split_once('"')?;
         let value = value.split_once('>')?.1;
         let field = self.fields?.1.iter().find(|f| f.name == name)?;
-        if value.contains('<') || (field.kind != TypeKind::Pointer && field.sub_kind != TypeKind::Pointer) {
+        if value.contains('<') || !schema::holds_pointers(field) {
             return None;
         }
         let typed = value.rsplit(char::is_whitespace).next().unwrap_or_default();
         let fits = |doc: &str| schema::pointer_accepts(field, class_of_doc(doc));
-        let null = (field.kind == TypeKind::Pointer && starts_with_ignore_case("null", typed))
+        let null = (!schema::is_list(field) && starts_with_ignore_case("null", typed))
             .then(|| item("null", "∅", "null", "No object"));
         let graph = self.graph;
         let items = null
@@ -597,11 +600,11 @@ impl NemesisXml<'_> {
         // The schema's enum / flags values; else what the template uses for this field name.
         let schema_field = self.fields.and_then(|(_, fields)| fields.iter().find(|f| f.name == field));
         let schema_values = schema_field
-            .map(|f| if f.kind == TypeKind::Bool { BOOL_VALUES } else { f.values })
+            .map(|f| if f.kind == FieldKind::Bool { BOOL_VALUES.to_vec() } else { schema::value_names(f) })
             .filter(|values| !values.is_empty());
-        let (values, doc): (Cow<'_, [&str]>, &str) = match schema_values {
-            Some(values) => (Cow::Borrowed(values), "class schema"),
-            None => (Cow::Owned(self.values.get(field)?.iter().map(String::as_str).collect()), "used in the template"),
+        let (values, doc): (Vec<&str>, &str) = match schema_values {
+            Some(values) => (values, "class schema"),
+            None => (self.values.get(field)?.iter().map(String::as_str).collect(), "used in the template"),
         };
         // The token after the last `|` (flags) or the start of the value.
         let typed = value.rsplit('|').next().unwrap_or_default().trim_start();
@@ -640,11 +643,11 @@ fn class_hover(class: &str) -> String {
 /// Hovering a field: what it is. What it holds is on the line, and the values it could hold are for
 /// the completion.
 ///
-/// e.g., `hkbClipGenerator.flags: Flags(Int8)`
-fn field_hover(class: &str, field: &FieldSchema) -> String {
+/// e.g., `hkbClipGenerator.flags: Flags(hkInt8)`
+fn field_hover(class: &str, field: &Field) -> String {
     let mut doc = format!("⟦class|{class}⟧.**{}**: `{}`", field.name, schema::type_label(field));
     if let Some(target) = field.class {
-        let _ = write!(doc, " → ⟦class|{target}⟧");
+        let _ = write!(doc, " → ⟦class|{}⟧", target.name);
     }
     doc
 }
@@ -665,16 +668,17 @@ fn missing_fields_fix(text: &str) -> Option<QuickFix> {
     Some(QuickFix { title: format!("Add the missing fields: {}", missing.join(", ")), line, columns: 0..0, new_text })
 }
 
-/// `**hkbClipGenerator.mode**: Enum(Int8)` + its values.
-fn field_doc(class: &str, field: &FieldSchema) -> String {
+/// `**hkbClipGenerator.mode**: Enum(hkInt8)` + its values.
+fn field_doc(class: &str, field: &Field) -> String {
     let mut doc = format!("**{class}.{}**: `{}`", field.name, schema::type_label(field));
     if let Some(target) = field.class {
-        let _ = write!(doc, " → `{target}`");
+        let _ = write!(doc, " → `{}`", target.name);
     }
-    if !field.values.is_empty() {
-        let sep = if field.kind == TypeKind::Flags { " | " } else { ", " };
+    let names = schema::value_names(field);
+    if !names.is_empty() {
+        let sep = if matches!(field.names, Some(schema::EnumRef::Flags(_))) { " | " } else { ", " };
         doc.push_str("\n\n");
-        push_joined(&mut doc, field.values.iter().copied(), sep);
+        push_joined(&mut doc, names, sep);
     }
     doc
 }
@@ -807,7 +811,7 @@ mod tests {
         let behavior = Behavior::open(&Path::new("meshes").join(format!("{ADSF}.bin"))).unwrap();
         let (graph, values) = (Graph::new(&behavior), FieldValues::default());
         let (events, variables) = (["a".to_owned(), "b".to_owned()], ["v".to_owned()]);
-        let fields: Vec<&'static FieldSchema> = schema::xml_fields("hkbStateMachine").collect();
+        let fields: Vec<&'static Field> = schema::xml_fields("hkbStateMachine").collect();
         let states = [ids::assist::StateChoice { state_id: 3, label: "`#b` Idle".to_owned() }];
         let language = NemesisXml {
             code_action: false,

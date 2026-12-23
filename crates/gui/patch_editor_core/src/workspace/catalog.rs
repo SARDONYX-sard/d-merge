@@ -7,7 +7,7 @@ use std::{
 
 use super::{
     TemplateScope,
-    behavior::ASDSF,
+    behavior::{ADSF, ASDSF},
     locations::{meshes_path, nemesis_folder},
     read_dir,
 };
@@ -26,8 +26,8 @@ pub struct TemplateEntry {
     pub nemesis: bool,
 }
 
-/// Every `.bin` / `.xml` template under `template_dir` that a work of `scope` can patch (sorted; a
-/// `.bin` wins over its `.xml`).
+/// Every `.hkx` / `.xml` template under `template_dir`, and the animation data (`.bin`), that a work of
+/// `scope` can patch (sorted; an `.xml` comes last if there is another file of the same template).
 pub fn catalog(template_dir: &Path, scope: TemplateScope) -> Vec<TemplateEntry> {
     let mut found: BTreeMap<String, TemplateEntry> = BTreeMap::new();
     let mut stack = vec![template_dir.to_path_buf()];
@@ -39,17 +39,22 @@ pub fn catalog(template_dir: &Path, scope: TemplateScope) -> Vec<TemplateEntry> 
                 continue;
             }
             let ext = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase());
-            let is_asdsf_txt =
-                ext.as_deref() == Some("txt") && path.file_stem().is_some_and(|s| s.eq_ignore_ascii_case(ASDSF));
-            if !matches!(ext.as_deref(), Some("bin" | "xml")) && !is_asdsf_txt {
+            let is_stem = |stem: &str| path.file_stem().is_some_and(|s| s.eq_ignore_ascii_case(stem));
+            let is_template = match ext.as_deref() {
+                Some("hkx" | "xml") => true,
+                Some("bin") => is_stem(ASDSF) || is_stem(ADSF),
+                Some("txt") => is_stem(ASDSF),
+                _ => false,
+            };
+            if !is_template {
                 continue;
             }
             let meshes_path = meshes_path(&path);
             if !meshes_path.starts_with("meshes/") {
                 continue;
             }
-            let is_bin = ext.as_deref() == Some("bin");
-            if is_bin || !found.contains_key(&meshes_path) {
+            let is_shipped = matches!(ext.as_deref(), Some("hkx" | "bin"));
+            if is_shipped || !found.contains_key(&meshes_path) {
                 let nemesis = nemesis_folder(&meshes_path).is_some();
                 found.insert(meshes_path.clone(), TemplateEntry { meshes_path, path, nemesis });
             }

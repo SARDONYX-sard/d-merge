@@ -86,8 +86,6 @@ fn workspace_root() -> PathBuf {
 const GEN_USAGE: &str = "<what> [options]";
 const GEN_HELP: &str = "\
 Generates code or assets from the resources (builds the heavy crates on first use).
-  templates [<dir>..] [-o <dir>]  template xml -> msgpack .bin
-                                  (default: resource/xml/templates -> resource/assets/templates)
   anim-data                       animation(set)datasinglefile.txt -> .bin (+ debug json in dummy/debug)
   alt-groups                      xtask/data/Alternate_AnimationGroups.json -> fnis_patch_gen generated_group_table.rs
   behavior-table                  dummy/debug/FNIS_output/fnis_table.json + templates -> dummy/behaviors_table.json

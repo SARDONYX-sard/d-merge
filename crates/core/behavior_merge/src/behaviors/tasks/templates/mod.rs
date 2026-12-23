@@ -1,5 +1,4 @@
 pub(crate) mod collect;
-pub(crate) mod gen_bin;
 pub(crate) mod types;
 
 // Shared with `fnis_patch_gen`.

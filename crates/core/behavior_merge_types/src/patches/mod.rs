@@ -13,8 +13,8 @@ use fast_hash::HashMap;
 
 pub use self::{
     list_map::ListMap,
-    patch_json::{PatchJson, ReadPatchJson},
-    patch_map::{HkxPatchMaps, OnePatchMap, Overridden, SeqPatchMap},
+    patch_json::{PatchJson, array_edit_text, edit_text},
+    patch_map::HkxPatchMaps,
     priority_map::{Prioritized, PriorityEntry, PriorityMap},
 };
 use crate::template_key::TemplateKey;

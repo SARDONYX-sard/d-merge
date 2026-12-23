@@ -157,7 +157,7 @@ fn templates_by_pack_file(template_root: &Path) -> Result<HashMap<String, (PathB
                 folders.push(path);
             } else if path
                 .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("bin") || ext.eq_ignore_ascii_case("xml"))
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("hkx") || ext.eq_ignore_ascii_case("xml"))
             {
                 found.push(path);
             }

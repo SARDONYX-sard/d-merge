@@ -20,13 +20,10 @@ rayon     = { workspace = true }
 serde     = { workspace = true }
 
 # workspace members
-json_patch       = { workspace = true, features = ["serde"] }
-nemesis_xml      = { workspace = true }
+array_patch      = { workspace = true }
+hkx_patch        = { workspace = true }
 skyrim_anim_data = { workspace = true, features = ["alt_map", "serde"] }
 stdx             = { workspace = true }
-
-[dev-dependencies]
-dashmap = { workspace = true } # the benchmarks compare against what the maps replaced
 
 [lints]
 workspace = true

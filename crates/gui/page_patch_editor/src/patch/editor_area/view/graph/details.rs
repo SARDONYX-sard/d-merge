@@ -18,7 +18,7 @@
 use nemesis_diff::{
     details::{DetailKind, DetailRow, Label},
     fields::Token,
-    schema::TypeKind,
+    schema::{Field, Kind, element_label, type_label},
 };
 
 /// The share of a row's width its name takes.
@@ -67,8 +67,8 @@ fn rows_ui(
                 header.show(ui, |ui| rows_ui(ui, (id, &rows[at + 1..end]), open_all, out));
             }
             DetailKind::Value { token, schema, .. } => {
-                let kind = row.kind.value_type();
-                if let Some(done) = value_row(ui, (id, row.label, row.at), (token, schema, kind)) {
+                let typed_by = row.kind.typed_by();
+                if let Some(done) = value_row(ui, (id, row.label, row.at), (token, schema, typed_by)) {
                     *out = Some(done);
                 }
             }
@@ -90,7 +90,7 @@ fn group_title(label: Label<'_>, count: Option<&str>) -> String {
 fn value_row(
     ui: &mut egui::Ui,
     (id, label, at): (&str, Label<'_>, usize),
-    (token, schema, kind): (Token<'_>, Option<&'static nemesis_diff::schema::FieldSchema>, Option<TypeKind>),
+    (token, schema, typed_by): (Token<'_>, Option<&'static Field>, Option<&'static Field>),
 ) -> Option<DetailOut> {
     let mut out = None;
     ui.horizontal(|ui| {
@@ -108,13 +108,13 @@ fn value_row(
             }
         }
 
-        let is_pointer = kind == Some(TypeKind::Pointer);
+        let is_pointer = typed_by.is_some_and(|field| field.kind == Kind::Pointer);
         let go = egui_widgets::glass::Button::new("").glyph(egui_widgets::glass::Icon::ArrowRight).small();
         if is_pointer && token.text.starts_with('#') && ui.add(go).clicked() {
             out = Some(DetailOut::GoTo(token.text.to_owned()));
         }
         let input_id = ui.make_persistent_id((id, at, token.at));
-        if let Some(text) = super::details_input::value_input(ui, input_id, (token.text, schema, kind)) {
+        if let Some(text) = super::details_input::value_input(ui, input_id, token.text, typed_by) {
             out = Some(DetailOut::Edit { at: token.at, len: token.text.len(), text });
         }
     });
@@ -124,12 +124,12 @@ fn value_row(
 /// A field's type for people, as the conflict list tells it; of an element of a list, the
 /// element's.
 ///
-/// e.g. `Enum(Int8)`, `Array<Pointer> -> hkbStateMachineStateInfo`; an element of the last:
-/// `Pointer -> hkbStateMachineStateInfo`
-fn type_text(schema: &nemesis_diff::schema::FieldSchema, element: bool) -> String {
-    let kind = if element { format!("{:?}", schema.sub_kind) } else { nemesis_diff::schema::type_label(schema) };
-    match schema.class {
-        Some(class) => format!("{kind} -> {class}"),
+/// e.g. `Enum(hkInt8)`, `Array<pointer> -> hkbStateMachineStateInfo`; an element of the last:
+/// `pointer -> hkbStateMachineStateInfo`
+fn type_text(field: &Field, element: bool) -> String {
+    let kind = if element { element_label(field) } else { type_label(field) };
+    match field.class {
+        Some(class) => format!("{kind} -> {}", class.name),
         None => kind,
     }
 }
@@ -142,9 +142,9 @@ mod tests {
     fn types_are_told_as_the_conflict_list_tells_them() {
         let field =
             |name| nemesis_diff::schema::xml_fields("hkbStateMachine").find(|field| field.name == name).unwrap();
-        assert_eq!(type_text(field("states"), false), "Array<Pointer> -> hkbStateMachineStateInfo");
-        assert_eq!(type_text(field("states"), true), "Pointer -> hkbStateMachineStateInfo");
-        assert_eq!(type_text(field("startStateId"), false), "Int32");
+        assert_eq!(type_text(field("states"), false), "Array<pointer> -> hkbStateMachineStateInfo");
+        assert_eq!(type_text(field("states"), true), "pointer -> hkbStateMachineStateInfo");
+        assert_eq!(type_text(field("startStateId"), false), "hkInt32");
     }
 
     #[test]

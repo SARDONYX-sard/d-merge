@@ -13,13 +13,12 @@ mod operation;
 mod patch_types;
 pub mod ptr_mut;
 pub(crate) mod range;
-pub(crate) mod vec_utils;
 
 pub use self::{
     apply::{
         error::{JsonPatchError, Result},
         one_op::apply_one_field,
-        seq::{apply_seq_array_directly, apply_seq_by_priority},
+        seq::{SeqPatch, apply_seq_array_directly, apply_seq_by_priority, merge_seq},
     },
     json_path::JsonPath,
     json_value::__private,

@@ -12,13 +12,13 @@
 //! <hkparam name="b">2</hkparam>            what it replaces
 //! <!-- CLOSE -->
 //! ```
-//! The change is known by its JSON path, e.g. `#0106/hkbModifierList/b`. Which block makes it is
+//! The change is known by its path, e.g. `#0106/hkbModifierList/b`. Which block makes it is
 //! asked of the parser, as only it knows nested objects and array positions:
 //! [`block_of_change`]. Then [`apply_block`] puts that block into the object being edited.
 
 use std::ops::Range;
 
-use nemesis_xml::patch::parse_nemesis_patch;
+use hkx_patch::{Edit, NemesisPatch, parse_nemesis};
 
 /// A block of a patch that replaces lines.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -89,15 +89,15 @@ fn split_range(path: &str) -> Option<(&str, Range<usize>)> {
     Some((base, start.parse().ok()?..end.parse().ok()?))
 }
 
-/// Does `patches`, which one block makes, make the change at `path`?
-fn makes_change(patches: &nemesis_xml::patch::PatchesMap<'_>, path: &str) -> bool {
-    let Some((base, range)) = split_range(path) else {
-        return patches.keys().any(|key| key.join("/") == path);
+/// Does `patch`, which one block makes, make the change at `path`?
+fn makes_change(patch: &NemesisPatch<'_>, path: &str) -> bool {
+    let Some((array, range)) = split_range(path) else {
+        return patch.edits.iter().any(|(place, _)| place.to_string() == path);
     };
-    patches.iter().any(|(key, patch)| {
-        let same_array = key.join("/") == base;
-        same_array
-            && matches!(&patch.action, json_patch::Action::Seq { range: own, .. } if own.start < range.end && range.start < own.end)
+    patch.edits.iter().any(|(place, edit)| {
+        let Edit::Array(edit) = edit else { return false };
+        place.to_string() == array
+            && edit.written().is_some_and(|mut elements| elements.any(|(index, _)| range.contains(&index)))
     })
 }
 
@@ -106,11 +106,10 @@ fn makes_change(patches: &nemesis_xml::patch::PatchesMap<'_>, path: &str) -> boo
 /// `path`: e.g. `#0106/hkbModifierList/enable`, or for a part of an array `#0106/hkbX/items/[0:2]`.
 pub fn block_of_change(patch: &str, path: &str) -> Option<Replaced> {
     let blocks = replacing_blocks(patch)?;
-    let hacks = Some(nemesis_xml::hack::HackOptions::enable_all());
     (0..blocks.len()).find_map(|at| {
         let only_this = with_only_block(patch, at);
-        let (patches, _) = parse_nemesis_patch(&only_this, hacks).ok()?;
-        makes_change(&patches, path).then(|| blocks[at].clone())
+        let patch = parse_nemesis(&only_this).ok()?;
+        makes_change(&patch, path).then(|| blocks[at].clone())
     })
 }
 
@@ -118,10 +117,9 @@ pub fn block_of_change(patch: &str, path: &str) -> Option<Replaced> {
 /// in several blocks of a mod. e.g., `#0106/hkbX/items/[0:2]`, with a block for each element.
 pub fn blocks_of_change(patch: &str, path: &str) -> Vec<Replaced> {
     let Some(blocks) = replacing_blocks(patch) else { return Vec::new() };
-    let hacks = Some(nemesis_xml::hack::HackOptions::enable_all());
     let makes_it = |at: &usize| {
         let only_this = with_only_block(patch, *at);
-        parse_nemesis_patch(&only_this, hacks).is_ok_and(|(patches, _)| makes_change(&patches, path))
+        parse_nemesis(&only_this).is_ok_and(|patch| makes_change(&patch, path))
     };
     (0..blocks.len()).filter(makes_it).map(|at| blocks[at].clone()).collect()
 }

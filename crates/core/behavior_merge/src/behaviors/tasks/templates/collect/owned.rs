@@ -2,10 +2,14 @@ use std::path::Path;
 
 use fast_hash::HashSet;
 use rayon::{iter::Either, prelude::*};
+use snafu::ResultExt as _;
 
 use crate::{
-    behaviors::tasks::templates::{key::TemplateKey, types::OwnedTemplateMap},
-    errors::Error,
+    behaviors::tasks::templates::{
+        key::TemplateKey,
+        types::{OwnedTemplateMap, TemplateFile},
+    },
+    errors::{Error, FailedIoSnafu, Result},
 };
 
 /// Collect templates path & content map.
@@ -15,24 +19,27 @@ pub(crate) fn collect_templates(
     template_root: &Path,
     template_names: HashSet<TemplateKey<'static>>,
 ) -> (OwnedTemplateMap, Vec<Error>) {
-    template_names
-        .into_par_iter()
-        .map(|template_key| {
-            // Intended sample:
-            // - `../d_merge/asserts/templates/meshes/actors/character/behaviors/0_master.bin`
-            // - `../d_merge/asserts/templates/meshes/actors/character/behaviors/0_master.xml`
-            let template_path = template_root.join(template_key.as_meshes_inner_path());
+    template_names.into_par_iter().partition_map(|key| match read_template(template_root, &key) {
+        Ok(file) => Either::Left((key, file)),
+        Err(err) => Either::Right(err),
+    })
+}
 
-            if !template_path.exists() || !template_path.is_file() {
-                return Either::Right(Error::NotFoundTemplate { template_name: template_path.display().to_string() });
-            }
-
-            match std::fs::read(&template_path) {
-                Ok(bytes) => Either::Left((template_key, bytes)),
-                Err(_err) => {
-                    Either::Right(Error::NotFoundTemplate { template_name: template_path.display().to_string() })
-                }
-            }
-        })
-        .partition_map(|either| either)
+/// A name ends with `.bin` in patches (`Nemesis_EngineExt/mod/a/meshes/x.bin/#0029.txt`) and settings. The file
+/// has another extension:
+///
+/// - `<template_root>/meshes/actors/character/behaviors/0_master.hkx`
+/// - `<template_root>/meshes/actors/character/behaviors/0_master.xml` if there is no `.hkx`
+fn read_template(template_root: &Path, key: &TemplateKey<'_>) -> Result<TemplateFile> {
+    let mut path = template_root.join(key.as_meshes_inner_path());
+    path.set_extension("hkx");
+    if path.is_file() {
+        return Ok(TemplateFile::Hkx(std::fs::read(&path).context(FailedIoSnafu { path })?));
+    }
+    path.set_extension("xml");
+    if path.is_file() {
+        return Ok(TemplateFile::Xml(std::fs::read_to_string(&path).context(FailedIoSnafu { path })?));
+    }
+    path.set_extension("hkx");
+    Err(Error::NotFoundTemplate { template_name: path.display().to_string() })
 }

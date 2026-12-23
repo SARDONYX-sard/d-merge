@@ -33,6 +33,7 @@ use self::{
 use crate::{
     Config, PatchMaps,
     behaviors::tasks::hkx::generate::write_patched_json,
+    config::CollectedPatches,
     errors::{
         AnimPatchErrKind, AnimPatchErrSubKind, Error, FailedDiffLinesPatchSnafu, FailedIoSnafu,
         FailedParseAdsfTemplateSnafu, FailedParseAsdsfPatchSnafu, FailedParseEditAsdsfPatchSnafu,
@@ -64,12 +65,13 @@ pub(crate) fn apply_asdsf_patches(
     sort_patches_by_priority(&mut borrowed_patches, id_order);
     let borrowed_patches = dedup_patches_by_priority_parallel(borrowed_patches);
 
-    if config.debug.output_patch_json && !borrowed_patches.is_empty() {
-        output_debug_patch_json(&borrowed_patches, config);
+    if let Some(inspect) = &config.patch_inspector {
+        inspect(CollectedPatches::Asdsf { target: ASDSF_INNER_PATH, patches: &borrowed_patches });
+        return errors;
     }
 
-    if config.debug.patch_json_only {
-        return errors;
+    if config.debug.output_patch_json && !borrowed_patches.is_empty() {
+        output_debug_patch_json(&borrowed_patches, config);
     }
 
     macro_rules! bail {

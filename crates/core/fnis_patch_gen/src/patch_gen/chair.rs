@@ -1,16 +1,14 @@
 //! To learn the additional method, "FNIS Behavior SE 7.6\tools\GenerateFNIS_for_Users\templates\mt_behavior_TEMPLATE.txt"
 //!
 //! # How to Read the FNIS Template for Chair
-use std::borrow::Cow;
-
 use fnis_list::patterns::chair::FNISChairAnimation;
-use json_patch::{ValueWithPriority, json_path, json_value};
+use hkx_patch::hkx_value;
 use rayon::prelude::*;
 
 use crate::{
     collect::owned::OwnedFnisInjection,
     patch_gen::{
-        JsonPatchPairs,
+        Patch, Patches, array_of,
         classes::{
             ClipGenerator, ModifierGenerator, StateInfo, StateMachine, new_anim_object, new_clip_trigger_array,
             new_event_array, new_variable_binding_set,
@@ -31,7 +29,7 @@ use crate::{
 pub(super) fn new_chair_patches<'a>(
     chair: &FNISChairAnimation<'a>,
     owned_data: &'a OwnedFnisInjection,
-) -> (JsonPatchPairs<'a>, JsonPatchPairs<'a>) {
+) -> (Patches<'a>, Patches<'a>) {
     let class_indexes: [&'a str; 19] = core::array::from_fn(|_| owned_data.next_class_name_attribute());
 
     let namespace = &owned_data.namespace;
@@ -108,7 +106,7 @@ pub(super) fn new_chair_patches<'a>(
     one_patches.push(new_variable_binding_set(
         class_indexes[3],
         priority,
-        json_value!([
+        hkx_value!([
             {
                 "memberPath": "isActive",
                 "variableIndex": 60, // bTalkableWithItem
@@ -145,7 +143,7 @@ pub(super) fn new_chair_patches<'a>(
     // $RI+6
     one_patches.push({
         let mut triggers = Vec::with_capacity(1 + anim_object_indexes.len());
-        triggers.push(json_value!({
+        triggers.push(hkx_value!({
             "localTime": -0.2,
             "event": {
                 "id": 91, // ChairNextClip
@@ -157,7 +155,7 @@ pub(super) fn new_chair_patches<'a>(
         }));
 
         triggers.extend(anim_object_indexes.iter().map(|anim_object_index| {
-            json_value!({
+            hkx_value!({
                 "localTime": 1.0,
                 "event": {
                     "id": 394, // AnimObjDraw
@@ -169,7 +167,7 @@ pub(super) fn new_chair_patches<'a>(
             })
         }));
 
-        new_clip_trigger_array(class_indexes[6], priority, json_value!(triggers))
+        new_clip_trigger_array(class_indexes[6], priority, hkx_value!(triggers))
     });
 
     // $RI+7
@@ -301,8 +299,7 @@ pub(super) fn new_chair_patches<'a>(
         class_indexes[17],
         "BSEventEveryNEventsModifier",
         priority,
-        json_value!({
-            "__ptr": class_indexes[17],
+        hkx_value!({
             "variableBindingSet": "#0000",
             "userData": 3,
             "name": format!("BSEventEveryNEventsMod_5and2_{class_index_0_id}"), // BSEventEveryNEventsMod_5and2_$1/1$
@@ -336,9 +333,9 @@ pub(super) fn new_chair_patches<'a>(
     // Push the first animation for chair seq
     seq_patches.push({
         new_seq_push(
-            json_patch::json_path!["#1227", "hkbStateMachineTransitionInfoArray", "transitions"],
+            array_of("#1227", "hkbStateMachineTransitionInfoArray", "transitions"),
             priority,
-            json_value!([{
+            hkx_value!([{
                 "triggerInterval": {
                     "enterEventId": -1,
                     "exitEventId": -1,
@@ -364,9 +361,9 @@ pub(super) fn new_chair_patches<'a>(
     });
 
     seq_patches.push(new_seq_push(
-        json_path!["#1755", "hkbStateMachine", "states"],
+        array_of("#1755", "hkbStateMachine", "states"),
         priority,
-        json_value!([class_indexes[0]]),
+        hkx_value!([class_indexes[0]]),
     ));
 
     (one_patches, seq_patches)
@@ -377,18 +374,18 @@ fn new_event_property_array_ri1<'a>(
     class_index: &'a str,
     anim_object_indexes: &[&'a str],
     priority: usize,
-) -> (Vec<Cow<'a, str>>, ValueWithPriority<'a>) {
+) -> Patch<'a> {
     let events: Vec<_> = anim_object_indexes
         .iter()
         .map(|anim_object_index| {
-            json_value!({
+            hkx_value!({
                 "id": 393, // AnimObjLoad
                 "payload": *anim_object_index // #$:AnimObj+&ao$
             })
         })
         .collect();
 
-    new_event_array(class_index, priority, json_value!(events))
+    new_event_array(class_index, priority, hkx_value!(events))
 }
 
 /// Builds exactly 5 animation file paths.

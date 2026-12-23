@@ -6,7 +6,7 @@
 //!
 //! | Parser                                   | Its error                                   |
 //! | ---------------------------------------- | ------------------------------------------- |
-//! | a behavior's patch (`nemesis_xml`)       | `nemesis_xml::error::Error`                 |
+//! | a behavior's patch (`hkx_patch`)         | [`hkx::ReadError`]                          |
 //! | clip data's anim / motion / header diffs | `skyrim_anim_data::adsf::patch::de::error::Error` |
 //! | a new clip / motion                      | [`ReadableError`]                           |
 //! | the project lists (`diff_line`)          | `skyrim_anim_data::diff_line::error::Error` |
@@ -81,12 +81,10 @@ impl From<ParseError<&str, ContextError>> for ParserError {
     }
 }
 
-impl From<nemesis_xml::error::Error> for ParserError {
-    fn from(error: nemesis_xml::error::Error) -> Self {
-        match error {
-            nemesis_xml::error::Error::ReadableError { source } => Self::of_readable(&source),
-            other => Self::without_place(other.to_string()),
-        }
+impl From<hkx::ReadError> for ParserError {
+    #[inline]
+    fn from(error: hkx::ReadError) -> Self {
+        Self::of_readable(&error.source)
     }
 }
 
@@ -125,7 +123,7 @@ mod tests {
     #[test]
     fn a_behavior_patch_error_has_its_place() {
         let patch = "<hkobject name=\"#0001\" class=\"hkbModifierList\" signature=\"0xa4180ca1\">\n  <hkparam name=\"typoField\">null</hkparam>\n</hkobject>\n";
-        let error = ParserError::from(nemesis_xml::patch::parse_nemesis_patch(patch, None).unwrap_err());
+        let error = ParserError::from(nemesis_diff::validate(patch).unwrap_err());
         assert_eq!(error.at.map(|(line, _)| line), Some(1), "{error}");
         assert!(error.message.contains("typoField"), "{error}");
     }

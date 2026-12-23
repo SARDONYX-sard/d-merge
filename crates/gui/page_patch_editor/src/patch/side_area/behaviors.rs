@@ -97,7 +97,7 @@ impl SideArea {
 
 /// A template file of the user's own, picked in a file dialog, as a behavior of the work.
 fn add_custom_template((work, sel): (&mut Work, &mut Selection), notify: &mut Notification, i18n: &I18nMap) {
-    let dialog = gui_shared::rfd::FileDialog::new().add_filter("Template", &["xml", "bin"]);
+    let dialog = gui_shared::rfd::FileDialog::new().add_filter("Template", &["xml", "hkx", "bin"]);
     if let Some(path) = dialog.set_directory(&work.place.template_dir).pick_file() {
         work.add_behavior(sel, &path, notify, i18n);
     }

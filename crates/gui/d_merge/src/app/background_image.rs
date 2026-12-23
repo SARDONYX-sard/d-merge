@@ -223,7 +223,7 @@ mod tests {
         let window = bg.pictures.window.id();
         let actual = output.textures_delta.set.get(&window).and_then(|updates| updates.last()).map(|delta| {
             let egui::ImageData::Color(image) = &delta.image;
-            image.clone()
+            std::sync::Arc::clone(image)
         });
         output.textures_delta.clear();
         assert_ne!(window, bg.pictures.original.id());

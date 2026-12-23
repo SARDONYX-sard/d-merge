@@ -134,24 +134,18 @@ impl PatchPage {
         if let Some(event) = self.fetch.poll() {
             self.on_fetch_event(event, egui_ctx, ctx.settings, ctx.i18n, ctx.notify, ctx.runtime);
         }
-        if self.run.poll(ctx.notify, ctx.i18n) {
-            self.conflicts.on_merge_ended();
-        }
+        let checked = if self.run.poll(ctx.notify, ctx.i18n) { self.conflicts.on_merge_ended() } else { None };
         if self.run.is_running() {
             // The merge only wakes the app when its phase changes: the counts within one (e.g. the
             // files read) are shown as they go only if the app looks again.
             egui_ctx.request_repaint_after(SCAN_POLL_INTERVAL);
         }
         self.conflicts.follow_output(ctx.settings.current_output_dir());
-        if let Some((count, elapsed)) = self.conflicts.poll()
+        if let Some((count, elapsed)) = checked
             && !std::mem::take(&mut self.is_background_scan)
         {
             let seconds = elapsed.as_secs_f32();
             ctx.notify.success(format!("{}: {count} ({seconds:.2}s)", ctx.i18n.t(I18nKey::ConflictDone)));
-        }
-        if self.conflicts.is_scanning() {
-            // The worker that reads the files has no way to wake the app.
-            egui_ctx.request_repaint_after(SCAN_POLL_INTERVAL);
         }
         if self.rescan_wanted && self.conflicts.can_follow() && !self.run.is_running() && !self.conflicts.is_scanning()
         {
@@ -210,7 +204,7 @@ impl PatchPage {
         self.start_scan(egui_ctx, settings, runtime, false);
     }
 
-    /// Lets the merge write what each mod changes, then reads that. See [`conflicts`].
+    /// Lets the merge show what each mod changes. See [`conflicts`].
     /// `quiet`: nothing is said of its progress.
     fn start_scan(
         &mut self,
@@ -235,8 +229,8 @@ impl PatchPage {
         if run::uses_user_patch(settings) {
             mods.push(user_patch_scanned(settings));
         }
-        self.conflicts.wait_for(conflicts::debug_patches_dir(settings.current_output_dir()), mods);
-        self.run.start_patch_json(egui_ctx, settings, runtime, quiet);
+        let collector = self.conflicts.wait_for(mods);
+        self.run.start_check(egui_ctx, settings, runtime, quiet, collector);
     }
 
     /// Reads the mod list of the current mode in the background.

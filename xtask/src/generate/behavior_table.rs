@@ -1,7 +1,7 @@
 //! `cargo x gen behavior-table`: FNIS behavior table + templates -> `dummy/behaviors_table.json`.
 //!
 //! Reads `dummy/debug/FNIS_output/fnis_table.json` (dumped from FNIS) and looks up, in each
-//! template xml, the indexes `generated_behaviors.rs` needs (root state, string data, ...).
+//! template, the indexes `generated_behaviors.rs` needs (root state, string data, ...).
 //! The output is the input of `cargo x gen behaviors` (after adding `anim_data_key` by hand).
 
 use std::path::Path;
@@ -9,7 +9,7 @@ use std::path::Path;
 pub(crate) fn run(ws: &Path) -> crate::Result {
     use std::fs;
 
-    use havok_classes::Classes;
+    use hkx_io::Value;
     use rayon::prelude::*;
 
     // -------------------------------
@@ -139,97 +139,33 @@ pub(crate) fn run(ws: &Path) -> crate::Result {
     // Behavior analyzers
     // -------------------------------
     fn get_behavior(root_dir: &Path, entry: &Entry) -> Result<BehaviorIndexes, String> {
-        let mut master = root_dir.join(&entry.base_folder).join(&entry.master_behavior);
-        master.set_extension("xml");
-        let mut default = root_dir.join(&entry.base_folder).join(&entry.default_behavior);
-        default.set_extension("xml");
+        let base = root_dir.join(entry.base_folder.replace('\\', "/"));
+        let default = base.join(entry.default_behavior.replace('\\', "/")).with_extension("hkx");
+        let master = base.join(entry.master_behavior.replace('\\', "/")).with_extension("hkx");
 
-        let default_root_index = get_default_root_state(&default)?;
-        let master_root_index =
-            get_master_root_behavior(&master).ok_or_else(|| format!("master not found: {}", master.display()))?;
-        let (master_behavior_graph_index, master_string_data_index, master_value_set_index) =
-            get_master_behavior_graph_data(&master)
-                .ok_or_else(|| format!("master_info not found: {}", master.display()))?;
-
-        Ok(BehaviorIndexes {
-            default_root_index,
-            master_root_index,
-            master_string_data_index,
-            master_value_set_index,
-            master_behavior_graph_index,
-        })
-    }
-
-    fn get_default_root_state(default: &Path) -> Result<String, String> {
-        let string = std::fs::read_to_string(default)
-            .map_err(|e| format!("failed to read default file {}: {}", default.display(), e))?;
-
-        let class_map: serde_hkx_features::ClassMap = serde_hkx::from_str(&string)
-            .map_err(|e| format!("failed to parse default file {}: {}", default.display(), e))?;
-
-        let class: Vec<_> = class_map
-            .par_iter()
-            .filter_map(|(_, class)| match class {
-                Classes::hkbCharacterStringData(class) => Some(class),
+        let mut characters =
+            crate::read_template(&default, |document| crate::names_of(document, "hkbCharacterStringData"))?;
+        let (Some(default_root_index), true) = (characters.pop(), characters.is_empty()) else {
+            return Err(format!("{}: expected one hkbCharacterStringData", default.display()));
+        };
+        crate::read_template(&master, |document| {
+            let object_of = |class: &str| document.objects().find(|(_, object)| object.class.name == class);
+            let pointer = |class, field| match object_of(class)?.1.get(field) {
+                Some(Value::Pointer(Some(id))) => Some(document.name(*id).to_string()),
                 _ => None,
+            };
+            Some(BehaviorIndexes {
+                default_root_index,
+                master_root_index: pointer("hkbBehaviorGraph", "rootGenerator")?,
+                master_string_data_index: pointer("hkbBehaviorGraphData", "stringData")?,
+                master_value_set_index: pointer("hkbBehaviorGraphData", "variableInitialValues")?,
+                master_behavior_graph_index: document.name(object_of("hkbBehaviorGraphData")?.0).to_string(),
             })
-            .collect();
-
-        if class.is_empty() || class.len() > 2 {
-            return Err(format!("unexpected number of hkbCharacterStringData classes: {}", class.len()));
-        }
-
-        class[0]
-            .__ptr
-            .as_ref()
-            .map(|ptr| ptr.to_string())
-            .ok_or_else(|| "default_root_index pointer is None".to_string())
+        })?
+        .ok_or_else(|| format!("{}: this is not a behavior graph", master.display()))
     }
 
-    fn get_master_root_behavior(master: &Path) -> Option<String> {
-        let string = std::fs::read_to_string(master).ok()?;
-        let class_map: serde_hkx_features::ClassMap = serde_hkx::from_str(&string).ok()?;
-
-        let (_, root) =
-            class_map.par_iter().find_first(|(_, class)| matches!(class, Classes::hkRootLevelContainer(_)))?;
-
-        if let Classes::hkRootLevelContainer(container) = root
-            && let Some(variant) = container.m_namedVariants.first()
-        {
-            let ptr = &variant.m_variant;
-            if let Some(Classes::hkbBehaviorGraph(graph)) = class_map.get(ptr.get()) {
-                return Some(graph.m_rootGenerator.to_string());
-            }
-        }
-
-        None
-    }
-
-    /// Return (behavior index, hkbBehaviorGraphStringData index, hkbVariableValueSet index)
-    fn get_master_behavior_graph_data(master: &Path) -> Option<(String, String, String)> {
-        let string = std::fs::read_to_string(master).ok()?;
-        let class_map: serde_hkx_features::ClassMap = serde_hkx::from_str(&string).ok()?;
-
-        let class: Vec<_> = class_map
-            .par_iter()
-            .filter_map(|(_, class)| match class {
-                Classes::hkbBehaviorGraphData(class) => Some(class),
-                _ => None,
-            })
-            .collect();
-
-        if class.is_empty() || class.len() > 2 {
-            return None;
-        }
-
-        Some((
-            class[0].__ptr.as_ref()?.to_string(),
-            class[0].m_stringData.get().to_string(),
-            class[0].m_variableInitialValues.get().to_string(),
-        ))
-    }
-
-    let root_dir = &ws.join("resource/xml/templates/meshes");
+    let root_dir = &ws.join("resource/assets/templates/meshes");
     let mut errors: Vec<String> = Vec::new();
 
     // -------------------------------

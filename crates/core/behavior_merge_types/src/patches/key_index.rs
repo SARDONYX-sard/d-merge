@@ -22,7 +22,7 @@ pub(super) const fn position(at: usize) -> u32 {
 }
 
 /// See the module docs.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub(super) struct KeyIndex<K, S = fast_hash::RandomState> {
     keys: Vec<(u64, K)>,
     /// Positions in `keys`, by the key's hash.
@@ -30,7 +30,7 @@ pub(super) struct KeyIndex<K, S = fast_hash::RandomState> {
     hasher: S,
 }
 
-impl<K: Hash + Eq, S: BuildHasher + Default> KeyIndex<K, S> {
+impl<K, S: Default> KeyIndex<K, S> {
     /// Room for `keys` keys without growing.
     pub(super) fn with_capacity(keys: usize) -> Self {
         Self { keys: Vec::with_capacity(keys), table: HashTable::with_capacity(keys), hasher: S::default() }

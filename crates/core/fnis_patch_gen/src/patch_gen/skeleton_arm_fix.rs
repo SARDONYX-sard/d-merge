@@ -1,11 +1,11 @@
-use std::{borrow::Cow, fs, path::Path};
+use std::{fs, path::Path};
 
-use havok_classes::Classes;
-use json_patch::{Action, JsonPatch, ValueWithPriority, json_path, json_value};
-use serde_hkx_features::ClassMap;
+use hkx_io::{Document, ObjId, Object, Value};
+use hkx_patch::hkx_value;
 
 use crate::{
-    patch_gen::JsonPatchPairs,
+    errors::Error,
+    patch_gen::{Patches, array_of, new_seq_push},
     patches::BehaviorPatchesMap,
     template_key::{THREAD_PERSON_DEFAULTFEMALE_KEY, THREAD_PERSON_DEFAULTMALE_KEY},
 };
@@ -23,10 +23,7 @@ use crate::{
 ///
 /// Returns an error if a matching `skeleton.xml` cannot be found, read, or
 /// parsed, or if its HKX structure is invalid.
-pub(crate) fn apply<'a>(
-    config: &crate::Config,
-    patches: &mut BehaviorPatchesMap<'a>,
-) -> Result<(), serde_hkx_features::error::Error> {
+pub(crate) fn apply<'a>(config: &crate::Config, patches: &mut BehaviorPatchesMap<'a>) -> Result<(), Error> {
     let skyrim_data_dir_glob = config.skyrim_data_dir_glob.as_deref().unwrap_or(".");
 
     for (template_key, skeleton_suffix) in [
@@ -56,12 +53,7 @@ pub(crate) fn apply<'a>(
                 continue;
             }
 
-            return Err(serde_hkx_features::error::Error::Io {
-                source: std::io::Error::new(
-                    std::io::ErrorKind::NotFound,
-                    format!("[Skeleton Arm Fix] No skeleton.xml matched: {skeleton_glob}"),
-                ),
-            });
+            return Err(Error::Skeleton { path: skeleton_glob.into(), message: "no file matches".to_owned() });
         };
 
         #[cfg(feature = "tracing")]
@@ -79,9 +71,7 @@ pub(crate) fn apply<'a>(
 
         let seq = build_skeleton_arm_fix_patches(bone_count);
         let entry = patches.0.entry(template_key).or_default();
-        for (path, patch) in seq {
-            entry.seq.insert(path, patch);
-        }
+        entry.extend(seq);
     }
 
     Ok(())
@@ -95,21 +85,10 @@ pub(crate) fn apply<'a>(
 /// -> `namedVariants`
 /// -> `hkaAnimationContainer`
 /// -> `hkaSkeleton`
-fn read_skeleton_bone_len<P>(path: P) -> Result<usize, serde_hkx_features::error::Error>
-where
-    P: AsRef<Path>,
-{
-    let path = path.as_ref();
-
-    let bytes = fs::read(path).map_err(|err| serde_hkx_features::error::Error::from(err).with_path(path))?;
-
-    let mut bone_len = 0;
-    hkx_io::with_class_map(&bytes, path, &mut |class_map| {
-        bone_len = read_character_skeleton(&class_map)
-            .map_err(|e| serde_hkx_features::error::Error::Io { source: std::io::Error::other(e) })?;
-        Ok(())
-    })?;
-    Ok(bone_len)
+fn read_skeleton_bone_len(path: &Path) -> Result<usize, Error> {
+    let bytes = fs::read(path).map_err(|source| Error::FailedIo { path: path.to_path_buf(), source })?;
+    hkx_io::with_document(&bytes, path, |document| read_character_skeleton(&document))?
+        .map_err(|error| Error::Skeleton { path: path.to_path_buf(), message: error.to_string() })
 }
 
 /// Resolve the character skeleton through the HKX object graph.
@@ -131,103 +110,90 @@ where
 ///
 /// Returns [`SkeletonArmFixPatchGenerationError`] if any required object or
 /// reference is missing or malformed.
-fn read_character_skeleton(class_map: &ClassMap<'_>) -> Result<usize, SkeletonArmFixPatchGenerationError> {
+fn read_character_skeleton(document: &Document<'_>) -> Result<usize, SkeletonArmFixPatchGenerationError> {
     const ANIMATION_CONTAINER_NAME: &str = "Merged Animation Container";
     const NPC_ROOT_BONE: &str = "NPC Root [Root]";
 
-    let root_containers = class_map
-        .iter()
-        .filter_map(|(_, class)| {
-            let Classes::hkRootLevelContainer(root) = class else {
-                return None;
-            };
-            Some(root)
-        })
-        .collect::<Vec<_>>();
-
-    let root = match root_containers.len() {
-        1 => root_containers[0],
-        count => return RootLevelContainerCountSnafu { count }.fail(),
+    let mut roots = document.objects().filter(|(_, object)| object.class.name == "hkRootLevelContainer");
+    let root = match (roots.next(), roots.count()) {
+        (Some((_, root)), 0) => root,
+        (root, others) => {
+            return RootLevelContainerCountSnafu { count: usize::from(root.is_some()) + others }.fail();
+        }
     };
 
-    let Some(named_variant) = root
-        .m_namedVariants
-        .iter()
-        .find(|variant| *variant.m_name.get_ref() == Some(Cow::Borrowed(ANIMATION_CONTAINER_NAME)))
-    else {
+    let Some(&Value::Pointer(index)) = named_variant(root, ANIMATION_CONTAINER_NAME) else {
         return MissingAnimationContainerVariantSnafu { variant_name: ANIMATION_CONTAINER_NAME }.fail();
     };
-
-    if *named_variant.m_className.get_ref() != Some(Cow::Borrowed("hkaAnimationContainer")) {
-        return UnexpectedAnimationContainerClassSnafu {
-            variant_name: ANIMATION_CONTAINER_NAME,
-            class_name: named_variant.m_className.to_string(),
-        }
-        .fail();
-    }
-
-    let animation_container_index = named_variant.m_variant.get();
-    let Some(animation_container) = class_map.iter().find_map(|(index, class)| {
-        if index == animation_container_index {
-            match class {
-                Classes::hkaAnimationContainer(container) => Some(container),
-                _ => None,
-            }
-        } else {
-            None
-        }
-    }) else {
-        let exists = class_map.iter().any(|(index, _)| index == animation_container_index);
-
-        if exists {
-            return UnexpectedAnimationContainerClassSnafu {
-                variant_name: ANIMATION_CONTAINER_NAME,
-                class_name: animation_container_index.to_string(),
-            }
-            .fail();
-        }
-
+    let Some(container) = index.and_then(|id| document.get(id)) else {
         return MissingAnimationContainerSnafu {
             variant_name: ANIMATION_CONTAINER_NAME,
-            index: animation_container_index.to_string(),
+            index: name_of(document, index),
         }
         .fail();
     };
-
-    if animation_container.m_skeletons.is_empty() {
-        return EmptySkeletonsSnafu { index: named_variant.m_variant.to_string() }.fail();
-    }
-
-    let mut character_skeleton = None;
-    for skeleton_reference in &animation_container.m_skeletons {
-        let skeleton_index = skeleton_reference.get();
-
-        let Some(class) = class_map.iter().find_map(|(index, class)| (index == skeleton_index).then_some(class)) else {
-            return MissingSkeletonSnafu { index: skeleton_index.to_string() }.fail();
-        };
-
-        let Classes::hkaSkeleton(skeleton) = class else {
-            return InvalidSkeletonReferenceSnafu { index: skeleton_reference.to_string() }.fail();
-        };
-
-        if *skeleton.m_name.get_ref() == Some(Cow::Borrowed(NPC_ROOT_BONE)) {
-            character_skeleton = Some(skeleton);
-            break;
+    if container.class.name != "hkaAnimationContainer" {
+        return UnexpectedAnimationContainerClassSnafu {
+            variant_name: ANIMATION_CONTAINER_NAME,
+            class_name: container.class.name,
         }
+        .fail();
     }
 
-    let skeleton = character_skeleton.ok_or_else(|| MissingCharacterSkeletonSnafu { name: NPC_ROOT_BONE }.build())?;
+    let skeletons = match container.get("skeletons") {
+        Some(Value::Array(skeletons)) if !skeletons.is_empty() => skeletons,
+        _ => return EmptySkeletonsSnafu { index: name_of(document, index) }.fail(),
+    };
+    for skeleton in skeletons {
+        let id = match skeleton {
+            Value::Pointer(id) => *id,
+            _ => None,
+        };
+        let Some(skeleton) = id.and_then(|id| document.get(id)) else {
+            return MissingSkeletonSnafu { index: name_of(document, id) }.fail();
+        };
+        if skeleton.class.name != "hkaSkeleton" {
+            return InvalidSkeletonReferenceSnafu { index: name_of(document, id) }.fail();
+        }
+        if !matches!(skeleton.get("name"), Some(Value::String(Some(name))) if name == NPC_ROOT_BONE) {
+            continue;
+        }
 
-    let bone_count = skeleton.m_bones.len();
-    if bone_count == 0 {
-        return EmptyCharacterSkeletonSnafu { name: NPC_ROOT_BONE }.fail();
+        let bone_count = match skeleton.get("bones") {
+            Some(Value::Array(bones)) => bones.len(),
+            _ => 0,
+        };
+        if bone_count == 0 {
+            return EmptyCharacterSkeletonSnafu { name: NPC_ROOT_BONE }.fail();
+        }
+        if bone_count - 1 > i16::MAX as usize {
+            return BoneIndexOverflowSnafu { bone_count }.fail();
+        }
+        return Ok(bone_count);
     }
+    MissingCharacterSkeletonSnafu { name: NPC_ROOT_BONE }.fail()
+}
 
-    if bone_count - 1 > i16::MAX as usize {
-        return BoneIndexOverflowSnafu { bone_count }.fail();
+/// What the variant of this name points to.
+fn named_variant<'d, 'a>(root: &'d Object<'a>, wanted: &str) -> Option<&'d Value<'a>> {
+    let (_, field) = root.class.field("namedVariants")?;
+    let class = field.class?;
+    let (name_at, _) = class.field("name")?;
+    let (variant_at, _) = class.field("variant")?;
+    let Some(Value::Array(variants)) = root.get("namedVariants") else { return None };
+    variants.iter().find_map(|variant| {
+        let Value::Struct(fields) = variant else { return None };
+        let is_wanted = matches!(fields.get(name_at)?, Value::String(Some(name)) if name == wanted);
+        if is_wanted { fields.get(variant_at) } else { None }
+    })
+}
+
+/// e.g. `#0012`
+fn name_of(document: &Document<'_>, id: Option<ObjId>) -> String {
+    match id {
+        Some(id) => document.name(id).to_string(),
+        None => "null".to_owned(),
     }
-
-    Ok(bone_count)
 }
 
 /// Generate the skeleton arm-fix patch.
@@ -235,7 +201,7 @@ fn read_character_skeleton(class_map: &ClassMap<'_>) -> Result<usize, SkeletonAr
 /// `skeleton.xml` -> `hkaAnimationContainer` -> `NPC Root [Root]`
 /// -> bone count -> append missing indices (`99..bone_count`) to `bonePairMap`
 /// -> append `0.0` / `1.0` to the corresponding `hkbBoneWeightArray`s.
-fn build_skeleton_arm_fix_patches(bone_len: usize) -> JsonPatchPairs<'static> {
+fn build_skeleton_arm_fix_patches(bone_len: usize) -> Patches<'static> {
     /// Number of bone-pair entries already present in the character template.
     ///
     /// The source skeleton contains 126 bones, while the target character
@@ -268,35 +234,30 @@ fn build_skeleton_arm_fix_patches(bone_len: usize) -> JsonPatchPairs<'static> {
     let mut seq_patches = Vec::with_capacity(1 + ZERO_WEIGHT_ARRAYS.len() + ONE_WEIGHT_ARRAYS.len());
 
     // Append all missing bone-pair indices in one SeqPush.
-    let missing_bone_indices: Vec<_> = (VANILLA_BONE_LEN..bone_len).collect();
-    seq_patches.push((
-        json_path!["#0028", "hkbMirroredSkeletonInfo", "bonePairMap"],
-        ValueWithPriority {
-            patch: JsonPatch { action: Action::SeqPush, value: json_value!(missing_bone_indices) },
-            priority: 0,
-        },
+    let missing_bone_indices: Vec<i32> =
+        (VANILLA_BONE_LEN..bone_len).filter_map(|index| i32::try_from(index).ok()).collect();
+    seq_patches.push(new_seq_push(
+        array_of("#0028", "hkbMirroredSkeletonInfo", "bonePairMap"),
+        0,
+        hkx_value!(missing_bone_indices),
     ));
 
     // Append all missing weights in one SeqPush per weight array.
     let zero_weights = vec![0.0_f32; missing_bone_len];
     for &class_index in ZERO_WEIGHT_ARRAYS {
-        seq_patches.push((
-            json_path![class_index, "hkbBoneWeightArray", "boneWeights"],
-            ValueWithPriority {
-                patch: JsonPatch { action: Action::SeqPush, value: json_value!(zero_weights.clone()) },
-                priority: 0,
-            },
+        seq_patches.push(new_seq_push(
+            array_of(class_index, "hkbBoneWeightArray", "boneWeights"),
+            0,
+            hkx_value!(zero_weights.clone()),
         ));
     }
 
     let one_weights = vec![1.0_f32; missing_bone_len];
     for &class_index in ONE_WEIGHT_ARRAYS {
-        seq_patches.push((
-            json_path![class_index, "hkbBoneWeightArray", "boneWeights"],
-            ValueWithPriority {
-                patch: JsonPatch { action: Action::SeqPush, value: json_value!(one_weights.clone()) },
-                priority: 0,
-            },
+        seq_patches.push(new_seq_push(
+            array_of(class_index, "hkbBoneWeightArray", "boneWeights"),
+            0,
+            hkx_value!(one_weights.clone()),
         ));
     }
 
@@ -317,7 +278,7 @@ pub(crate) enum SkeletonArmFixPatchGenerationError {
     /// The expected animation container named variant references an
     /// unexpected Havok class.
     #[snafu(display("The `{variant_name}` named variant has an unexpected class name `{class_name}`"))]
-    UnexpectedAnimationContainerClass { variant_name: &'static str, class_name: String },
+    UnexpectedAnimationContainerClass { variant_name: &'static str, class_name: &'static str },
 
     /// The animation container named variant references an object that does
     /// not exist in the HKX class map.

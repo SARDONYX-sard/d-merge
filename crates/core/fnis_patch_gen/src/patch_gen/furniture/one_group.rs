@@ -1,12 +1,12 @@
 //! To learn the additional method, "FNIS Behavior SE 7.6\tools\GenerateFNIS_for_Users\templates\mt_behavior_TEMPLATE.txt"
 use fnis_list::{combinator::flags::FNISAnimFlags, patterns::furniture::FurnitureAnimation};
-use json_patch::json_value;
+use hkx_patch::hkx_value;
 use rayon::prelude::*;
 
 use crate::{
     collect::owned::OwnedFnisInjection,
     patch_gen::{
-        JsonPatchPairs,
+        Patches, array_of,
         classes::{ModifierGenerator, StateInfo, StateMachine, new_anim_object, new_variable_binding_set},
         furniture::one_anim::{FurniturePhase, new_furniture_one_anim_patches},
         global::mt_behavior::{
@@ -28,7 +28,7 @@ use crate::{
 pub(crate) fn new_furniture_one_group_patches<'a>(
     furniture: &FurnitureAnimation<'a>,
     owned_data: &'a OwnedFnisInjection,
-) -> (JsonPatchPairs<'a>, JsonPatchPairs<'a>, &'a str) {
+) -> (Patches<'a>, Patches<'a>, &'a str) {
     let mut one_patches = vec![];
     let mut seq_patches = vec![];
 
@@ -87,9 +87,9 @@ pub(crate) fn new_furniture_one_group_patches<'a>(
     // Push the first animation for furniture seq
     seq_patches.push({
         new_seq_push(
-            json_patch::json_path!["#0089", "hkbStateMachineTransitionInfoArray", "transitions"],
+            array_of("#0089", "hkbStateMachineTransitionInfoArray", "transitions"),
             priority,
-            json_value!([{
+            hkx_value!([{
                 "triggerInterval": {
                     "enterEventId": -1,
                     "exitEventId": -1,
@@ -175,8 +175,7 @@ pub(crate) fn new_furniture_one_group_patches<'a>(
                 class_indexes[2],
                 "BSIsActiveModifier",
                 priority,
-                json_value!({
-                    "__ptr": class_indexes[2],
+                hkx_value!({
                     "variableBindingSet": class_indexes[3],
                     "userData": 2,
                     "name": "bMesmerizeIsActive",
@@ -201,7 +200,7 @@ pub(crate) fn new_furniture_one_group_patches<'a>(
                 .take(5) // FIXME?: Is this correct?: The `BSIsActiveModifier` field up to 0..=4
                 .enumerate()
                 .map(|(i, var)| {
-                    json_value!({
+                    hkx_value!({
                         "memberPath": format!("bIsActive{i}"),
                         "variableIndex": format!("$variableID{}$", var.name),  // $&AVI$
                         "bitIndex": -1,
@@ -210,7 +209,7 @@ pub(crate) fn new_furniture_one_group_patches<'a>(
                 })
                 .collect();
 
-            new_variable_binding_set(class_indexes[3], priority, json_value!(bindings))
+            new_variable_binding_set(class_indexes[3], priority, hkx_value!(bindings))
         });
     }
 
@@ -229,15 +228,13 @@ pub(crate) fn new_furniture_one_group_patches<'a>(
 
     // #$RI+5$ hkbStateMachineTransitionInfoArray
     one_patches.push({
-        let transitions: Vec<_> = furniture
-            .animations
-            .iter()
-            .enumerate()
-            .map(|(index, anim)| {
+        let transitions: Vec<_> = (1_i32..)
+            .zip(&furniture.animations)
+            .map(|(state_id, anim)| {
                 let event_id = format!("$eventID[{}]$", anim.anim_event); // use Nemesis variable
-                let blend_class_index = if index == 0 { FNIS_AA_MT_AUTO_GEN_5235 } else { FNIS_AA_MT_AUTO_GEN_5232 };
+                let blend_class_index = if state_id == 1 { FNIS_AA_MT_AUTO_GEN_5235 } else { FNIS_AA_MT_AUTO_GEN_5232 };
 
-                json_value!({
+                hkx_value!({
                     "triggerInterval": {
                         "enterEventId": -1,
                         "exitEventId": -1,
@@ -253,7 +250,7 @@ pub(crate) fn new_furniture_one_group_patches<'a>(
                     "transition": blend_class_index, // #$:BlendTransition+&bl$
                     "condition": "#0000",
                     "eventId": event_id, // $AE1fu+%fu$
-                    "toStateId": index + 1, // $1/1$
+                    "toStateId": state_id, // $1/1$
                     "fromNestedStateId": 0,
                     "toNestedStateId": 0,
                     "priority": 0,
@@ -266,8 +263,7 @@ pub(crate) fn new_furniture_one_group_patches<'a>(
             class_indexes[5],
             "hkbStateMachineTransitionInfoArray",
             priority,
-            json_value!({
-                "__ptr": class_indexes[5],
+            hkx_value!({
                 "transitions": transitions,
             }),
         )

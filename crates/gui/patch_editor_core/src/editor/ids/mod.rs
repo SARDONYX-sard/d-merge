@@ -341,7 +341,7 @@ pub(in crate::editor) mod tests {
         files(&root, &mut paths);
         let mut checked = 0;
         for path in paths {
-            let is_behavior = path.extension().is_some_and(|ext| ext == "bin")
+            let is_behavior = path.extension().is_some_and(|ext| ext == "hkx")
                 && path.parent().is_some_and(|dir| dir.ends_with("behaviors") || dir.ends_with("characters"));
             let Some(behavior) = is_behavior.then(|| Behavior::open(&path).ok()).flatten() else { continue };
 

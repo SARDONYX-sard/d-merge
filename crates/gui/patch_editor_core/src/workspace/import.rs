@@ -160,9 +160,9 @@ impl Workspace {
                 skipped.push(relative);
                 continue;
             };
-            // `.bin` (shipped templates) or `.xml` (a template_dir of xml files).
+            // `.hkx` (shipped templates) or `.xml` (a template_dir of xml files).
             let mut template = template_root.join(&meshes_path);
-            if !["bin", "xml"].iter().any(|ext| {
+            if !["hkx", "xml"].iter().any(|ext| {
                 template.set_extension(ext);
                 template.is_file()
             }) {

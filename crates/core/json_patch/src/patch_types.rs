@@ -2,7 +2,6 @@ use std::ops::Range;
 
 use simd_json::BorrowedValue;
 
-use crate::JsonPatchError;
 pub(crate) use crate::operation::Op;
 
 /// A JSON patch along with its associated priority.
@@ -52,19 +51,6 @@ pub enum Action {
     /// Append operation to the end of an array.
     /// The target index is implicit; no internal fields are needed.
     SeqPush,
-}
-
-impl Action {
-    /// Returns the `OpRange` if the operation is of kind `Seq`.
-    ///
-    /// # Errors
-    /// If the kind is `Pure`/ `SeqPush`
-    pub(crate) fn try_as_seq(&self) -> Result<(Op, Range<usize>), JsonPatchError> {
-        match self {
-            Self::Seq { op, range } => Ok((*op, range.clone())),
-            _ => Err(JsonPatchError::ExpectedSeq { unexpected: self.clone() }),
-        }
-    }
 }
 
 impl Default for Action {

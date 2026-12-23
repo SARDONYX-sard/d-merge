@@ -1,22 +1,12 @@
+#[cfg(any(feature = "tracing", test))]
 use core::ops::Range;
-use std::{
-    borrow::Cow,
-    sync::atomic::{AtomicUsize, Ordering},
-};
 
-#[cfg(feature = "rayon")]
-use rayon::prelude::*;
 use simd_json::borrowed::Value;
 
 use crate::{
-    Action, JsonPatch, JsonPatchError, JsonPath, Op, Result, ValueWithPriority,
-    ptr_mut::PointerMut as _,
+    Action, JsonPatch, JsonPatchError, JsonPath, Op, Result, ValueWithPriority, ptr_mut::PointerMut as _,
     range::split_range::split_range_at_len,
-    vec_utils::{SmartExtend as _, SmartIntoIter as _, SmartIterMut as _},
 };
-
-const MARK_AS_REMOVED_STR: &str = "##Mark_As_Removed##"; // Separate inner str for test
-const MARK_AS_REMOVED: Value<'static> = Value::String(Cow::Borrowed(MARK_AS_REMOVED_STR));
 
 /// Replace one value.
 ///
@@ -30,7 +20,7 @@ pub fn apply_seq_by_priority<'a>(
     file_name: &str,
     json: &mut Value<'a>,
     path: JsonPath<'a>,
-    mut patches: Vec<ValueWithPriority<'a>>,
+    patches: Vec<ValueWithPriority<'a>>,
 ) -> Result<()> {
     let _ = file_name;
     let target = json.ptr_mut(&path).ok_or_else(|| JsonPatchError::not_found_target_from(&path, &patches))?;
@@ -39,7 +29,6 @@ pub fn apply_seq_by_priority<'a>(
         return Err(JsonPatchError::unsupported_range_kind_from(&path, &patches));
     };
 
-    sort_by_priority(patches.as_mut_slice());
     #[cfg(feature = "tracing")]
     if tracing::enabled!(tracing::Level::DEBUG) {
         let path = path.join("/");
@@ -54,12 +43,7 @@ pub fn apply_seq_by_priority<'a>(
         );
     }
 
-    let patch_target_vec = core::mem::take(template_array);
-    let patched_array = apply_ops_parallel(*patch_target_vec, patches)?.smart_iter().filter(|v| v != &MARK_AS_REMOVED);
-
-    template_array.smart_extend(patched_array);
-
-    Ok(())
+    merge_json(template_array, patches)
 }
 
 /// Resolve conflicts in order of priority and apply them to the array.
@@ -158,7 +142,7 @@ pub fn apply_seq_by_priority<'a>(
 /// ```
 pub fn apply_seq_array_directly<'a>(
     target_array: &mut Vec<Value<'a>>,
-    mut patches: Vec<ValueWithPriority<'a>>,
+    patches: Vec<ValueWithPriority<'a>>,
 ) -> Result<()> {
     #[cfg(feature = "tracing")]
     {
@@ -167,120 +151,113 @@ pub fn apply_seq_array_directly<'a>(
         tracing::debug!("Seq Json Patch Conflict Resolution\n target_len={target_len}\n ---\n{visualizer}");
     }
 
-    let patch_target_vec = core::mem::take(target_array);
-    sort_by_priority(patches.as_mut_slice());
-    let patched_array = apply_ops_parallel(patch_target_vec, patches)?.smart_iter().filter(|v| v != &MARK_AS_REMOVED);
-    target_array.smart_extend(patched_array);
+    merge_json(target_array, patches)
+}
+
+/// Patches of one array, as the merge of [`merge_seq`] takes them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SeqPatch<T> {
+    /// `Seq` or `SeqPush`
+    pub action: Action,
+    /// Empty for a remove.
+    pub values: Vec<T>,
+    pub priority: usize,
+}
+
+/// Applies all patches of one array. `T` is a JSON value here, and a Havok value for hkx files.
+///
+/// All ranges are indexes of the original array, whatever the other patches do.
+///
+/// # Errors
+/// A remove is out of range, or an action is not for arrays. `base` is unchanged then.
+pub fn merge_seq<T>(base: &mut Vec<T>, mut patches: Vec<SeqPatch<T>>) -> Result<()> {
+    let len = base.len();
+    for patch in &patches {
+        match &patch.action {
+            Action::Pure { .. } => return Err(JsonPatchError::ExpectedSeq { unexpected: patch.action.clone() }),
+            Action::Seq { op: Op::Remove, range } if range.start > range.end || range.end > len => {
+                return Err(JsonPatchError::UnexpectedRange { patch_range: range.clone(), actual_len: len });
+            }
+            Action::Seq { .. } | Action::SeqPush => {}
+        }
+    }
+
+    // NOTE: Must be stable sort. Patches with the same (priority, op) keep the input order, so the output is deterministic.
+    patches.sort_by_key(|patch| (patch.priority, op_rank(&patch.action)));
+
+    // `None`: removed. It must keep its place until the end, because the ranges are of the original array.
+    let mut slots: Vec<Option<T>> = core::mem::take(base).into_iter().map(Some).collect();
+    // What goes before an index. Adds at the same index keep the priority order.
+    let mut inserts: Vec<(usize, Vec<T>)> = Vec::new();
+    // `SeqPush` & out of range: appended in priority order. Values that a replace could not place come after them.
+    let mut tail: Vec<T> = Vec::new();
+    let mut overflow: Vec<T> = Vec::new();
+
+    for SeqPatch { action, values, priority: _priority } in patches {
+        match action {
+            Action::Seq { op: Op::Replace, range } => {
+                let (in_bounds, _) = split_range_at_len(range, len);
+                let mut values = values.into_iter();
+                // Fewer values than the range: the rest is removed.
+                if let Some(targets) = in_bounds.and_then(|range| slots.get_mut(range)) {
+                    for slot in targets {
+                        *slot = values.next();
+                    }
+                }
+                #[cfg(feature = "tracing")]
+                if values.len() > 0 {
+                    tracing::info!("Replace overflow: (priority: {_priority}) {} values are appended", values.len());
+                }
+                overflow.extend(values);
+            }
+            Action::Seq { op: Op::Remove, range } => {
+                for slot in slots.get_mut(range).into_iter().flatten() {
+                    *slot = None;
+                }
+            }
+            Action::Seq { op: Op::Add, range } if range.start < len => inserts.push((range.start, values)),
+            Action::Seq { op: Op::Add, .. } | Action::SeqPush => tail.extend(values),
+            Action::Pure { .. } => {} // Checked above
+        }
+    }
+
+    inserts.sort_by_key(|(index, _)| *index); // stable
+    let mut inserts = inserts.into_iter().peekable();
+    for (index, slot) in slots.into_iter().enumerate() {
+        while let Some((_, values)) = inserts.next_if(|(insert_at, _)| *insert_at == index) {
+            base.extend(values);
+        }
+        base.extend(slot);
+    }
+    base.append(&mut tail);
+    base.append(&mut overflow);
     Ok(())
 }
 
-// Separate sorted ops into Add and others
-fn sort_by_priority<'a>(patches: &mut [ValueWithPriority<'a>]) {
-    let cmp_fn = |a: &ValueWithPriority<'a>, b: &ValueWithPriority<'a>| {
-        let ValueWithPriority { patch: a, priority: a_priority } = a;
-        let ValueWithPriority { patch: b, priority: b_priority } = b;
-
-        let op_rank = |patch: &JsonPatch<'_>| match &patch.action {
-            Action::Seq { op, .. } | Action::Pure { op } => match op {
-                Op::Replace => 0,
-                Op::Remove => 1,
-                Op::Add => 2,
-            },
-            Action::SeqPush => 3,
-        };
-
-        a_priority.cmp(b_priority).then(op_rank(a).cmp(&op_rank(b)))
-    };
-
-    // NOTE: Must be stable sort. Patches with the same (priority, op) keep the input order, so the output is deterministic.
-    #[cfg(feature = "rayon")]
-    patches.par_sort_by(cmp_fn);
-    #[cfg(not(feature = "rayon"))]
-    patches.sort_by(cmp_fn);
+/// The order of patches with the same priority.
+const fn op_rank(action: &Action) -> u8 {
+    match action {
+        Action::Seq { op, .. } | Action::Pure { op } => match op {
+            Op::Replace => 0,
+            Op::Remove => 1,
+            Op::Add => 2,
+        },
+        Action::SeqPush => 3,
+    }
 }
 
-/// - [playground](https://play.rust-lang.org/?version=stable&mode=debug&edition=2024&gist=14cc7675b080133f94272b9ef3cc43ce)
-///
-/// # Assumptions
-/// - patches are sorted.
-fn apply_ops_parallel<'a>(mut base: Vec<Value<'a>>, patches: Vec<ValueWithPriority<'a>>) -> Result<Vec<Value<'a>>> {
-    let (non_add_ops, mut add_ops): (Vec<_>, Vec<_>) =
-        patches.smart_iter().partition(|ValueWithPriority { patch, .. }| match &patch.action {
-            Action::Pure { op } => matches!(op, Op::Replace | Op::Remove),
-            Action::Seq { op, .. } => matches!(op, Op::Replace | Op::Remove),
-            Action::SeqPush => false,
-        });
-
-    // Apply Replace and Remove operations
-    for ValueWithPriority { patch, priority } in non_add_ops {
-        let JsonPatch { action, value } = patch;
-
-        // Get sequence information if the action targets a sequence
-        let (op, range) = action.try_as_seq()?;
-
-        match op {
-            Op::Replace => {
-                let values = value_as_array(value)?;
-
-                if let Some(add_patch) = apply_replace_with_overflow(&mut base, range, values, priority)? {
-                    add_ops.push(add_patch);
-                }
-            }
-            Op::Remove => {
-                let Some(slice) = base.get_mut(range.clone()) else {
-                    return Err(JsonPatchError::UnexpectedRange { patch_range: range, actual_len: base.len() });
-                };
-
-                slice.fill(MARK_AS_REMOVED); // mark element for removal
-            }
-            Op::Add => {} // Add should not appear here
-        };
-    }
-
-    // Apply Add/SeqPush operations
-    //
-    // NOTE: `range.start` of Add is an index of the original array, regardless of the priority order.
-    // Therefore, collect all inserts and build the result in one pass, instead of `splice` with an accumulated offset.
-    // (An accumulated offset shifts an Add that targets an earlier index than a previous Add.)
-    let base_len = base.len();
-    let mut inserts: Vec<(usize, Vec<Value<'a>>)> = vec![];
-    let mut tail = vec![]; // Out of range Add & SeqPush: appended in priority order.
-    for ValueWithPriority { patch, .. } in add_ops {
-        let JsonPatch { action, value } = patch;
-        match action {
-            Action::Seq { op: Op::Add, range } => {
-                let values = value_as_array(value)?;
-                if range.start < base_len {
-                    inserts.push((range.start, values));
-                } else {
-                    tail.extend(values);
-                }
-            }
-            Action::SeqPush => tail.extend(value_as_array(value)?), // Always append at the end
-            _ => {}                                                 // Should not appear here
-        }
-    }
-
-    if inserts.is_empty() {
-        base.extend(tail);
-        return Ok(base);
-    }
-
-    // Stable sort: Adds at the same index keep the priority order.
-    inserts.sort_by_key(|(insert_at, _)| *insert_at);
-
-    let inserts_len: usize = inserts.iter().map(|(_, values)| values.len()).sum();
-    let mut patched = Vec::with_capacity(base_len + inserts_len + tail.len());
-    let mut inserts = inserts.into_iter().peekable();
-    for (index, value) in base.into_iter().enumerate() {
-        while let Some((_, values)) = inserts.next_if(|(insert_at, _)| *insert_at == index) {
-            patched.extend(values);
-        }
-        patched.push(value);
-    }
-    patched.extend(tail);
-
-    Ok(patched)
+fn merge_json<'a>(array: &mut Vec<Value<'a>>, patches: Vec<ValueWithPriority<'a>>) -> Result<()> {
+    let patches = patches
+        .into_iter()
+        .map(|ValueWithPriority { patch: JsonPatch { action, value }, priority }| {
+            let values = match action {
+                Action::Seq { op: Op::Remove, .. } => Vec::new(),
+                _ => value_as_array(value)?,
+            };
+            Ok(SeqPatch { action, values, priority })
+        })
+        .collect::<Result<_>>()?;
+    merge_seq(array, patches)
 }
 
 /// Convert a `simd_json::Value` to a reference to an array (`Vec<Value>`).
@@ -305,90 +282,6 @@ fn value_as_array<'a>(value: Value<'a>) -> Result<Vec<Value<'a>>, JsonPatchError
             ))
         }
     }
-}
-
-type SplitValue<'a> = (Option<(Range<usize>, Vec<Value<'a>>)>, Option<(Range<usize>, Vec<Value<'a>>)>);
-
-/// Splits a replacement operation into two parts:
-/// - one that applies within bounds of `base`
-/// - one that overflows and should be handled separately
-///
-/// # Returns
-/// - `(in_bounds_range, in_bounds_values)`
-/// - `(overflow_range, overflow_values)`
-fn split_for_replace<'a>(range: Range<usize>, base_len: usize, mut values: Vec<Value<'a>>) -> SplitValue<'a> {
-    let (in_range, overflow_range) = split_range_at_len(range, base_len);
-
-    match (in_range, overflow_range) {
-        (Some(in_r), Some(over_r)) => {
-            // NOTE: `values` may be shorter than the in-bounds range. (e.g. len 6, `Replace(4..10, ["X"])`)
-            // In that case, there is no overflow value and the rest of the in-bounds range is treated as removed.
-            let in_len = in_r.len().min(values.len());
-            let overflow_vals = values.split_off(in_len);
-            (Some((in_r, values)), Some((over_r, overflow_vals)))
-        }
-        (Some(in_r), None) => (Some((in_r, values)), None),
-        (None, Some(over_r)) => (None, Some((over_r, values))),
-        (None, None) => (None, None), // unreadable
-    }
-}
-
-fn apply_replace_with_overflow<'a>(
-    base: &mut Vec<Value<'a>>,
-    range: Range<usize>,
-    values: Vec<Value<'a>>,
-    priority: usize,
-) -> Result<Option<ValueWithPriority<'a>>> {
-    let (in_bounds_opt, overflow_opt) = split_for_replace(range.clone(), base.len(), values);
-
-    if let Some((in_bounds_range, in_bounds_values)) = in_bounds_opt {
-        #[cfg(feature = "tracing")]
-        let cloned_in_bounds_range = in_bounds_range.clone();
-
-        let Some(slice) = base.get_mut(in_bounds_range) else {
-            return Err(JsonPatchError::UnexpectedRange { patch_range: range, actual_len: base.len() });
-        };
-
-        let written = AtomicUsize::new(0);
-        slice.smart_iter_mut().zip(in_bounds_values).for_each(|(element, patch)| {
-            *element = patch;
-            written.fetch_add(1, Ordering::Relaxed);
-        });
-
-        let written_count = written.load(Ordering::Relaxed);
-        if written_count < slice.len() {
-            let remain_range = written_count..slice.len();
-            #[cfg(feature = "tracing")]
-            tracing::info!(
-                "[Seq: Replace as Remove] (priority: {priority}) Replace range {cloned_in_bounds_range:?}: only {written_count} values provided for {} elements, \
-                marking remaining {remain_range:?} elements as removed",
-                slice.len(),
-            );
-            slice[remain_range].fill(MARK_AS_REMOVED);
-        }
-    }
-
-    if let Some((_overflow_range, overflow_values)) = overflow_opt {
-        #[cfg(feature = "tracing")]
-        tracing::info!(
-            "Replace overflow: (priority: {priority}) attempted to write to range {range:?} (base.len() = {}); \
-                overflowed into range {_overflow_range:?} with {} remaining values",
-            base.len(),
-            overflow_values.len()
-        );
-
-        if !overflow_values.is_empty() {
-            return Ok(Some(ValueWithPriority {
-                patch: JsonPatch {
-                    action: Action::Seq { op: Op::Add, range: base.len()..base.len() },
-                    value: overflow_values.into(),
-                },
-                priority,
-            }));
-        }
-    }
-
-    Ok(None)
 }
 
 #[cfg(any(feature = "tracing", test))]
@@ -446,9 +339,9 @@ fn visualize_ops(patches: &[ValueWithPriority<'_>], target_array_len: usize) -> 
     }
 
     // --- 1. convert patches to TableRow
-    let max_index = AtomicUsize::new(0);
+    let mut max_index = 0;
     let mut rows: Vec<TableRow> = patches
-        .smart_iter()
+        .iter()
         .filter_map(|patch| {
             match &patch.patch.action {
                 Action::Seq { op, range } => {
@@ -457,7 +350,7 @@ fn visualize_ops(patches: &[ValueWithPriority<'_>], target_array_len: usize) -> 
                         Op::Replace => ActionType::Replace,
                         Op::Remove => ActionType::Remove,
                     };
-                    max_index.fetch_max(range.end, Ordering::Relaxed);
+                    max_index = max_index.max(range.end);
                     Some(TableRow { op: action_type, priority: patch.priority, range: range.clone() })
                 }
                 Action::SeqPush => {
@@ -466,14 +359,13 @@ fn visualize_ops(patches: &[ValueWithPriority<'_>], target_array_len: usize) -> 
 
                     let start = target_array_len;
                     let end = start + push_len;
-                    max_index.fetch_max(end, Ordering::Relaxed);
+                    max_index = max_index.max(end);
                     Some(TableRow { op: ActionType::Push, priority: patch.priority, range: start..end })
                 }
                 Action::Pure { .. } => None, // skip
             }
         })
         .collect();
-    let max_index = max_index.load(Ordering::Relaxed);
 
     if rows.is_empty() {
         return String::new();
@@ -492,7 +384,7 @@ fn visualize_ops(patches: &[ValueWithPriority<'_>], target_array_len: usize) -> 
         points.insert(row.range.start);
         points.insert(row.range.end);
     }
-    let points: Vec<_> = points.smart_iter().collect();
+    let points: Vec<_> = points.into_iter().collect();
 
     // --- 3. create segments
     let mut segments = Vec::new();
@@ -539,9 +431,6 @@ fn visualize_ops(patches: &[ValueWithPriority<'_>], target_array_len: usize) -> 
     {
         let priority_sort =
             |a: &TableRow, b: &TableRow| a.op.rank().cmp(&b.op.rank()).then(a.priority.cmp(&b.priority));
-        #[cfg(feature = "rayon")]
-        rows.par_sort_unstable_by(priority_sort);
-        #[cfg(not(feature = "rayon"))]
         rows.sort_by(priority_sort);
     }
 
@@ -684,6 +573,15 @@ mod tests {
 
         let expected = json_typed!(borrowed, ["0", "1", "2", "3", "X", "Y", "Z"]);
         assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn an_error_leaves_the_array_as_it_was() {
+        let mut actual = vec![1, 2, 3];
+        let remove = |range| SeqPatch { action: Action::Seq { op: Op::Remove, range }, values: vec![], priority: 0 };
+        let err = merge_seq(&mut actual, vec![remove(0..1), remove(2..4)]).unwrap_err();
+        assert_eq!(err, JsonPatchError::UnexpectedRange { patch_range: 2..4, actual_len: 3 });
+        assert_eq!(actual, [1, 2, 3]);
     }
 
     #[test]

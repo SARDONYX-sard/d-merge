@@ -147,23 +147,15 @@ fn read(job: ConversionJob, output_target: OutPutTarget) -> Option<Result<Conver
 }
 
 fn convert(input_path: &Path, bytes: &mut Vec<u8>, output_target: OutPutTarget) -> Result<(), Error> {
-    use hkx_io::HkxHeader;
-
     if bytes.is_empty() {
         return Ok(());
     }
-
-    let class_map =
-        hkx_io::from_bytes(bytes).map_err(|e| Error::HkxDeError { path: input_path.to_path_buf(), source: e })?;
-
-    let header = match output_target {
-        OutPutTarget::SkyrimLe => HkxHeader::new_skyrim_le(),
-        OutPutTarget::SkyrimSe => HkxHeader::new_skyrim_se(),
+    let format = match output_target {
+        OutPutTarget::SkyrimLe => hkx_io::Format::Win32,
+        OutPutTarget::SkyrimSe => hkx_io::Format::Amd64,
     };
-
-    *bytes = hkx_io::to_bytes(&class_map, &header)
-        .map_err(|e| Error::HkxSerError { path: input_path.to_path_buf(), source: e })?;
-
+    *bytes =
+        hkx_io::with_document(bytes, input_path, |mut document| hkx_io::to_bytes(&mut document, format, input_path))??;
     Ok(())
 }
 

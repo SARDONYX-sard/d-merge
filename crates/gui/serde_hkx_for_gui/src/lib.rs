@@ -4,17 +4,17 @@ mod par_walk_dir;
 pub mod path;
 pub mod status;
 
-use std::{future::Future, path::Path, pin::Pin, sync::Arc};
+use std::{path::Path, sync::Arc};
 
 use futures::{future::join_all, stream::FuturesUnordered};
+use hkx_io::Format;
 pub use par_walk_dir::{DirEntry, load_dir_node};
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
-use serde_hkx_features::Format;
 
 use self::status::{Payload, Status};
 use crate::{hash::hash_djb2, path::infer::generate_output_path};
 
-/// Converts between HKX and XML (or other supported formats) asynjiffusly.
+/// Converts between HKX and XML asynchronously.
 ///
 /// # Returns
 ///
@@ -35,25 +35,9 @@ use crate::{hash::hash_djb2, path::infer::generate_output_path};
 /// - `FormatParse` - The provided output format string could not be parsed.
 ///
 /// Each `ConvertOneError` can be:
-/// - `FailedToConvert` - The underlying `serde_hkx_features` conversion failed.
+/// - `FailedToConvert` - The file could not be read, converted or written.
 /// - `ThreadJoin` - A task panicked or failed to join in the async executor.
-///
-/// # Binary size
-/// The (de)serialization of every havok class is generic code; whatever instantiates it gets a
-/// copy (~15 MB in a non-LTO build). So this function is not generic (`status_sender` is a trait
-/// object) and returns a boxed future: a plain `async fn` body would be built in the caller crate.
-#[inline]
-pub fn convert(
-    inputs: Vec<String>,
-    output: Option<String>,
-    format: Format,
-    roots: Option<Vec<String>>,
-    status_sender: Arc<dyn Fn(Payload) + Send + Sync>,
-) -> Pin<Box<dyn Future<Output = Result<(), ConvertError>> + Send>> {
-    Box::pin(convert_inner(inputs, output, format, roots, status_sender))
-}
-
-async fn convert_inner(
+pub async fn convert(
     inputs: Vec<String>,
     output: Option<String>,
     format: Format,
@@ -78,18 +62,15 @@ async fn convert_inner(
                 output
             });
 
-            tokio::spawn(async move {
+            tokio::task::spawn_blocking(move || {
                 status_sender(Payload { path_id, status: Status::Processing });
 
-                hkx_io::convert(input.clone(), output, format)
-                    .await
+                hkx_io::convert(&input, output.as_deref(), format)
                     .map(|_| {
                         status_sender(Payload { path_id, status: Status::Done });
                     })
                     .map_err(|err| {
                         status_sender(Payload { path_id, status: Status::Error });
-
-                        let input = input;
 
                         ConvertOneError::FailedToConvert { input, source: err }
                     })
@@ -117,9 +98,8 @@ async fn convert_inner(
 
 #[derive(Debug, snafu::Snafu)]
 pub enum ConvertOneError {
-    /// serde_hkx conversion error
     #[snafu(display("{}:\n    {source}", input.display()))]
-    FailedToConvert { input: std::path::PathBuf, source: serde_hkx_features::error::Error },
+    FailedToConvert { input: std::path::PathBuf, source: hkx_io::Error },
 
     #[snafu(display("Join error id: {id}"))]
     ThreadJoin { id: tokio::task::Id },
@@ -130,6 +110,6 @@ pub enum ConvertError {
     #[snafu(display("{}", errors.into_par_iter().map(|e| e.to_string()).collect::<Vec<String>>().join("\n")))]
     Multi { errors: Vec<ConvertOneError> },
 
-    /// Output format parse error. Accepts 'amd64', 'win32', 'xml', 'json', 'toml'. but got {invalid}
+    /// Output format parse error. Accepts 'amd64', 'win32', 'xml'. but got {invalid}
     FormatParse { invalid: String },
 }

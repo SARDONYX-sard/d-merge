@@ -6,7 +6,7 @@
 //! meshes\actors\character\animations\Para\Equip.hkx           (a hkx of the mod)
 //!   actor:     meshes/actors/character
 //!   name:      Animations\Para\Equip.hkx                        (relative to the actor)
-//!   templates: meshes/actors/character/characters/defaultmale.bin,
+//!   templates: meshes/actors/character/characters/defaultmale.hkx,
 //!              meshes/actors/character/characters female/defaultfemale.bin
 //!   -> their hkbCharacterStringData:
 //!      <hkparam name="animationNames" numelements="N">
@@ -41,7 +41,7 @@ pub(crate) fn actor_and_name(hkx: &str) -> Option<(String, String)> {
     (at > 0 && at + 1 < parts.len()).then_some((actor, name))
 }
 
-/// The character templates of `actor` under `template_root`: the `.bin` / `.xml` files of its folders
+/// The character templates of `actor` under `template_root`: the `.hkx` / `.xml` files of its folders
 /// whose names start with `characters` (`characters female` too).
 ///
 /// e.g. `meshes/actors/character` -> `.../characters/defaultmale.bin`, `.../characters female/defaultfemale.bin`
@@ -59,7 +59,7 @@ fn character_templates(template_root: &Path, actor: &str) -> Vec<PathBuf> {
         .flatten()
         .map(|entry| entry.path())
         .filter(|path| {
-            path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("bin") || ext.eq_ignore_ascii_case("xml"))
+            path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("hkx") || ext.eq_ignore_ascii_case("xml"))
         })
         .collect();
     found.sort();

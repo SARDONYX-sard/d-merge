@@ -15,7 +15,7 @@
 use std::{collections::BTreeSet, ops::Range};
 
 use fast_hash::{HashMap, HashSet};
-use json_patch::{JsonPatch, json_path::JsonPath};
+use hkx_patch::{Edit, Place};
 
 /// One hidden operation.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
@@ -55,14 +55,14 @@ impl HiddenRules {
 
     /// What is left of a patch of a behavior.
     #[must_use]
-    pub fn apply<'a>(&self, path: &JsonPath<'a>, patch: JsonPatch<'a>) -> Vec<JsonPatch<'a>> {
-        let joined = path.join("/");
-        if self.paths.contains(&joined) {
+    pub fn apply<'a>(&self, place: &Place<'a>, edit: Edit<'a>) -> Vec<Edit<'a>> {
+        let place = place.to_string();
+        if self.paths.contains(&place) {
             return Vec::new();
         }
-        match self.ranges.get(&joined) {
-            Some(hidden) => patch.without_ranges(hidden),
-            None => vec![patch],
+        match (self.ranges.get(&place), edit) {
+            (Some(hidden), Edit::Array(edit)) => edit.without(hidden).into_iter().map(Edit::Array).collect(),
+            (_, edit) => vec![edit],
         }
     }
 }
@@ -80,7 +80,11 @@ fn place_of<'a>(target: &str, path: &'a str) -> &'a str {
         .iter()
         .any(|stem| target.rsplit('/').next().is_some_and(|file| file.to_ascii_lowercase().starts_with(stem)));
     if !is_anim_data {
-        return path;
+        // `#mod$1/hkbClipGenerator`: a whole object, as older versions saved it.
+        return match path.split_once('/') {
+            Some((object, class)) if !class.contains('/') => object,
+            _ => path,
+        };
     }
     path.match_indices('/').nth(1).map_or(path, |(at, _)| &path[..at])
 }
@@ -166,15 +170,20 @@ impl HiddenPatches {
 
 #[cfg(test)]
 mod tests {
-    use json_patch::{Action, Op, json_path};
+    use array_patch::ArrayEdit;
+    use hkx_patch::Value;
 
     use super::*;
 
     const MASTER: &str = "meshes/actors/character/behaviors/0_master.bin";
     const ADSF: &str = "meshes/animationdatasinglefile.bin";
 
-    fn pure() -> JsonPatch<'static> {
-        JsonPatch { action: Action::Pure { op: Op::Replace }, value: "x".into() }
+    fn field(name: &str) -> Place<'static> {
+        Place::field("#1", "hkbStateMachine", name).unwrap()
+    }
+
+    fn value() -> Edit<'static> {
+        Edit::Value(Value::I32(1))
     }
 
     #[test]
@@ -182,20 +191,29 @@ mod tests {
         let mut hidden = HiddenPatches::default();
         assert!(hidden.rules_of("para", MASTER).is_none());
 
-        hidden.toggle("para", MASTER, "#1/C/a");
-        assert!(hidden.contains("para", MASTER, "#1/C/a"));
-        assert!(hidden.contains("PARA", MASTER, "#1/C/a"), "a folder name has no case on Windows");
-        assert!(!hidden.contains("other", MASTER, "#1/C/a"));
-        assert!(!hidden.contains("para", "meshes/x.bin", "#1/C/a"));
-        assert!(!hidden.contains("para", MASTER, "#1/C/b"));
+        hidden.toggle("para", MASTER, "#1/hkbStateMachine/name");
+        assert!(hidden.contains("para", MASTER, "#1/hkbStateMachine/name"));
+        assert!(hidden.contains("PARA", MASTER, "#1/hkbStateMachine/name"), "a folder name has no case on Windows");
+        assert!(!hidden.contains("other", MASTER, "#1/hkbStateMachine/name"));
+        assert!(!hidden.contains("para", "meshes/x.bin", "#1/hkbStateMachine/name"));
+        assert!(!hidden.contains("para", MASTER, "#1/hkbStateMachine/startStateId"));
 
         let rules = hidden.rules_of("para", MASTER).unwrap();
-        assert_eq!(rules.apply(&json_path!["#1", "C", "a"], pure()), []);
-        assert_eq!(rules.apply(&json_path!["#1", "C", "b"], pure()), [pure()]);
+        assert_eq!(rules.apply(&field("name"), value()), []);
+        assert_eq!(rules.apply(&field("startStateId"), value()), [value()]);
 
-        hidden.toggle("para", MASTER, "#1/C/a");
+        hidden.toggle("para", MASTER, "#1/hkbStateMachine/name");
         assert!(hidden.is_empty());
         assert!(hidden.rules_of("para", MASTER).is_none());
+    }
+
+    /// Older versions saved the class of a whole object too.
+    #[test]
+    fn a_whole_object_goes_by_its_name() {
+        let mut hidden = HiddenPatches::default();
+        hidden.toggle("para", MASTER, "#para$1/hkbClipGenerator");
+        assert!(hidden.contains("para", MASTER, "#para$1"));
+        assert_eq!(hidden.rules_of("para", MASTER).unwrap().apply(&Place::object("#para$1".into()), value()), []);
     }
 
     #[test]
@@ -203,17 +221,17 @@ mod tests {
         let hidden = HiddenPatches::new([HiddenPatch {
             mod_code: "para".into(),
             target: MASTER.into(),
-            path: "#1/C/items/[1:2]".into(),
+            path: "#1/hkbStateMachine/states/[1:2]".into(),
         }]);
-        assert!(hidden.contains("para", MASTER, "#1/C/items/[1:2]"));
-        assert!(!hidden.contains("para", MASTER, "#1/C/items/[0:1]"));
+        assert!(hidden.contains("para", MASTER, "#1/hkbStateMachine/states/[1:2]"));
+        assert!(!hidden.contains("para", MASTER, "#1/hkbStateMachine/states/[0:1]"));
 
-        let seq = |range, values: Vec<&'static str>| JsonPatch {
-            action: Action::Seq { op: Op::Replace, range },
-            value: values.into(),
+        let seq = |range, values: Vec<&'static str>| {
+            let values = values.into_iter().map(|name| Value::Named(name.into())).collect();
+            Edit::Array(ArrayEdit::Replace { range, values })
         };
         let rules = hidden.rules_of("para", MASTER).unwrap();
-        let left = rules.apply(&json_path!["#1", "C", "items"], seq(0..3, vec!["a", "b", "c"]));
+        let left = rules.apply(&field("states"), seq(0..3, vec!["a", "b", "c"]));
         assert_eq!(left, [seq(0..1, vec!["a"]), seq(2..3, vec!["c"])]);
     }
 

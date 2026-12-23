@@ -1,11 +1,10 @@
-use std::borrow::Cow;
-
-use json_patch::{Action, JsonPatch, ValueWithPriority, json_path, json_value};
+use hkx_patch::{Literal, hkx_value};
 use rayon::prelude::*;
-use simd_json::borrowed::Value;
 
 use crate::patch_gen::{
+    Patch,
     alternate::generated_group_table::ALT_GROUPS,
+    array_of,
     generated_behaviors::{BehaviorEntry, DEFAULT_FEMALE},
     new_seq_push,
 };
@@ -17,40 +16,29 @@ use crate::patch_gen::{
 ///
 /// # Target template
 /// `0_master`
-pub(crate) fn new_push_alt_anim_values_seq_patch<'a>(
-    priority: usize,
-) -> [(json_path::JsonPath<'a>, ValueWithPriority<'a>); 3] {
+pub(crate) fn new_push_alt_anim_values_seq_patch<'a>(priority: usize) -> [Patch<'a>; 3] {
     let BehaviorEntry {
         master_string_data_index: string_data_index,
         master_behavior_graph_index: behavior_graph_index,
         ..
     } = DEFAULT_FEMALE;
 
-    let keys = {
-        let mut sorted_entries: Vec<_> = ALT_GROUPS.into_iter().map(|(&key, group)| (group.id, key)).collect();
-        sorted_entries.par_sort_by_key(|&(id, _)| id);
+    let mut groups: Vec<_> = ALT_GROUPS.into_iter().map(|(&key, group)| (group.id, key)).collect();
+    groups.sort_unstable_by_key(|&(id, _)| id);
 
-        let mut keys: Vec<Value> =
-            sorted_entries.iter().map(|&(_, key)| Value::String(Cow::Owned(format!("FNISaa{key}")))).collect();
-
-        keys.par_extend(
-            sorted_entries
-                .par_iter()
-                // e.g., FNISaa_1hmeqp_crc
-                .map(|(_, key)| Value::String(Cow::Owned(format!("FNISaa{}_crc", *key))))
-                .chain(rayon::iter::once(Value::String(Cow::Borrowed("FNISaa_crc")))),
-        );
-        keys
-    };
+    let names = groups.iter().map(|(_, key)| format!("FNISaa{key}"));
+    let checksums = groups.iter().map(|(_, key)| format!("FNISaa{key}_crc")); // e.g., FNISaa_1hmeqp_crc
+    let keys: Vec<Literal<'a>> =
+        names.chain(checksums).map(Literal::from).chain([Literal::from("FNISaa_crc")]).collect();
 
     [
         new_seq_push(
-            json_path!["#0107", "hkbVariableValueSet", "wordVariableValues"],
+            array_of("#0107", "hkbVariableValueSet", "wordVariableValues"),
             priority,
-            json_value!(
+            hkx_value!(
                 keys.par_iter()
                     .map(|_| {
-                        json_value!({
+                        hkx_value!({
                             "value": 0
                         })
                     })
@@ -58,12 +46,12 @@ pub(crate) fn new_push_alt_anim_values_seq_patch<'a>(
             ),
         ),
         new_seq_push(
-            json_path![behavior_graph_index, "hkbBehaviorGraphData", "variableInfos",],
+            array_of(behavior_graph_index, "hkbBehaviorGraphData", "variableInfos"),
             priority,
-            json_value!(
+            hkx_value!(
                 keys.par_iter()
                     .map(|_| {
-                        json_value!({
+                        hkx_value!({
                             "role": {
                                 "role": "ROLE_DEFAULT",
                                 "flags": "0"
@@ -74,9 +62,6 @@ pub(crate) fn new_push_alt_anim_values_seq_patch<'a>(
                     .collect::<Vec<_>>()
             ),
         ),
-        (
-            json_path![string_data_index, "hkbBehaviorGraphStringData", "variableNames",],
-            ValueWithPriority { patch: JsonPatch { action: Action::SeqPush, value: keys.into() }, priority },
-        ),
+        new_seq_push(array_of(string_data_index, "hkbBehaviorGraphStringData", "variableNames"), priority, keys.into()),
     ]
 }

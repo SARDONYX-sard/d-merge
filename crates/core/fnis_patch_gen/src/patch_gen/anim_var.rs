@@ -1,8 +1,11 @@
 use fnis_list::combinator::anim_var::{AnimVar, Value};
-use json_patch::{ValueWithPriority, json_path, json_value};
+use hkx_patch::hkx_value;
 use rayon::prelude::*;
 
-use crate::{collect::owned::OwnedFnisInjection, patch_gen::new_seq_push};
+use crate::{
+    collect::owned::OwnedFnisInjection,
+    patch_gen::{Patch, array_of, new_seq_push},
+};
 
 /// This variable likely needs to be registered below to `0_master.xml`.
 /// - `hkbBehaviorGraphStringData.variableNames`
@@ -11,7 +14,7 @@ use crate::{collect::owned::OwnedFnisInjection, patch_gen::new_seq_push};
 pub(super) fn new_push_anim_vars_patch<'a>(
     values: &[AnimVar<'a>],
     owned_data: &'a OwnedFnisInjection,
-) -> [(json_path::JsonPath<'a>, ValueWithPriority<'a>); 3] {
+) -> [Patch<'a>; 3] {
     let string_data_index = owned_data.behavior_entry.master_string_data_index;
     let variable_index = owned_data.behavior_entry.master_value_set_index;
     let behavior_graph_index = owned_data.behavior_entry.master_behavior_graph_index;
@@ -19,14 +22,14 @@ pub(super) fn new_push_anim_vars_patch<'a>(
 
     [
         new_seq_push(
-            json_path![string_data_index, "hkbBehaviorGraphStringData", "variableNames",],
+            array_of(string_data_index, "hkbBehaviorGraphStringData", "variableNames"),
             priority,
             values.iter().map(|value| value.name).collect(),
         ),
         new_seq_push(
-            json_path![variable_index, "hkbVariableValueSet", "wordVariableValues"],
+            array_of(variable_index, "hkbVariableValueSet", "wordVariableValues"),
             priority,
-            json_value!(
+            hkx_value!(
                 values
                     .par_iter()
                     .map(|anim_var| {
@@ -42,7 +45,7 @@ pub(super) fn new_push_anim_vars_patch<'a>(
                             Value::Real(v) => v as i32,
                         };
 
-                        json_value!({
+                        hkx_value!({
                             "value": value
                         })
                     })
@@ -50,9 +53,9 @@ pub(super) fn new_push_anim_vars_patch<'a>(
             ),
         ),
         new_seq_push(
-            json_path![behavior_graph_index, "hkbBehaviorGraphData", "variableInfos",],
+            array_of(behavior_graph_index, "hkbBehaviorGraphData", "variableInfos"),
             priority,
-            json_value!(
+            hkx_value!(
                 values
                     .par_iter()
                     .map(|anim_var| {
@@ -62,7 +65,7 @@ pub(super) fn new_push_anim_vars_patch<'a>(
                             Value::Real(_) => "VARIABLE_TYPE_REAL",
                         };
 
-                        json_value!({
+                        hkx_value!({
                             "role": {
                                 "role": "ROLE_DEFAULT",
                                 "flags": "0"

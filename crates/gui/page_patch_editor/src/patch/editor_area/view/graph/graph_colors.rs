@@ -13,7 +13,7 @@
 //! ```
 
 use egui::Color32;
-use nemesis_diff::schema::{FieldSchema, TypeKind, is_subclass};
+use nemesis_diff::schema::{Field, Kind, is_list, is_subclass};
 
 const GENERATOR: Color32 = Color32::from_rgb(70, 130, 220);
 const MODIFIER: Color32 = Color32::from_rgb(70, 170, 110);
@@ -43,25 +43,30 @@ pub(super) fn of_class(class: &str) -> Option<Color32> {
 }
 
 /// The color of a field's row: of what a pointer points to, or of the value's type.
-pub(super) fn of_field(field: &FieldSchema) -> Option<Color32> {
+pub(super) fn of_field(field: &Field) -> Option<Color32> {
     if nemesis_diff::schema::holds_pointers(field) {
-        return field.class.and_then(of_class);
+        return field.class.and_then(|class| of_class(class.name));
+    }
+    if is_list(field) {
+        return None;
+    }
+    if field.names.is_some() {
+        return Some(ENUM);
     }
     match field.kind {
-        TypeKind::Bool => Some(BOOL),
-        TypeKind::Char
-        | TypeKind::Int8
-        | TypeKind::Uint8
-        | TypeKind::Int16
-        | TypeKind::Uint16
-        | TypeKind::Int32
-        | TypeKind::Uint32
-        | TypeKind::Int64
-        | TypeKind::Uint64
-        | TypeKind::Ulong => Some(INTEGER),
-        TypeKind::Real | TypeKind::Half => Some(REAL),
-        TypeKind::CString | TypeKind::StringPtr => Some(STRING),
-        TypeKind::Enum | TypeKind::Flags => Some(ENUM),
+        Kind::Bool => Some(BOOL),
+        Kind::Char
+        | Kind::I8
+        | Kind::U8
+        | Kind::I16
+        | Kind::U16
+        | Kind::I32
+        | Kind::U32
+        | Kind::I64
+        | Kind::U64
+        | Kind::Ulong => Some(INTEGER),
+        Kind::F32 | Kind::Half => Some(REAL),
+        Kind::String => Some(STRING),
         _ => None,
     }
 }

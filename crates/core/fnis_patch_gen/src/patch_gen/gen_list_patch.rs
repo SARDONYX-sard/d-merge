@@ -9,7 +9,6 @@ use fnis_list::{
         sequenced::SequencedAnimation,
     },
 };
-use json_patch::{JsonPath, ValueWithPriority};
 use rayon::prelude::*;
 use skyrim_anim_data::adsf::normal::{ClipAnimDataBlock, ClipMotionBlock, Rotation};
 
@@ -19,7 +18,7 @@ use crate::{
     collect::owned::OwnedFnisInjection,
     errors::FnisPatchGenerationError,
     patch_gen::{
-        anim_var::new_push_anim_vars_patch, chair::new_chair_patches,
+        Patches, anim_var::new_push_anim_vars_patch, chair::new_chair_patches,
         furniture::one_group::new_furniture_one_group_patches, io_jobs::AnimIoJob, kill_move::new_kill_patches,
         offset_arm::new_offset_arm_patches, pair::new_pair_patches,
     },
@@ -57,14 +56,14 @@ pub(super) struct OneListPatch<'a> {
     pub asdsf_patches: Vec<AsdsfPatch<'a>>,
 
     /// Add/Replace one field/class patches to master file(e.g. `0_master.xml`).
-    pub one_master_patches: Vec<(JsonPath<'a>, ValueWithPriority<'a>)>,
+    pub one_master_patches: Patches<'a>,
     /// Add/Replace/Remove array field patches to master file(e.g. `0_master.xml`).
-    pub seq_master_patches: Vec<(JsonPath<'a>, ValueWithPriority<'a>)>,
+    pub seq_master_patches: Patches<'a>,
 
     /// Add/Replace one field/class patches to master file(e.g. `mt_behavior.xml`).
-    pub one_mt_behavior_patches: Vec<(JsonPath<'a>, ValueWithPriority<'a>)>,
+    pub one_mt_behavior_patches: Patches<'a>,
     /// Add/Replace/Remove array field patches to master file(e.g. `mt_behavior.xml`).
-    pub seq_mt_behavior_patches: Vec<(JsonPath<'a>, ValueWithPriority<'a>)>,
+    pub seq_mt_behavior_patches: Patches<'a>,
 
     /// One group of furniture syntax must be pushed to the states of the Furniture root.
     /// Therefore, it is placed here to be pushed when the furniture root is generated.

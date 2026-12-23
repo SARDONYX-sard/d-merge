@@ -765,7 +765,7 @@ mod tests {
     fn time_one_edit() {
         use std::time::Instant;
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../resource/assets/templates/meshes/actors/character/behaviors/0_master.bin");
+            .join("../../../resource/assets/templates/meshes/actors/character/behaviors/0_master.hkx");
         let mut behavior = workspace::Behavior::open(&path).unwrap();
         let largest = behavior.objects.iter().max_by_key(|o| o.text.len()).unwrap();
         let (id, text) = (largest.id.clone(), largest.text.clone());

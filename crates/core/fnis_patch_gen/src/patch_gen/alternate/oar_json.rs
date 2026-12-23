@@ -3,7 +3,6 @@
 use std::borrow::Cow;
 
 use serde::Serialize;
-use simd_json::owned::Object;
 
 use crate::patch_gen::alternate::group_names::AAGroupName;
 
@@ -59,26 +58,47 @@ struct ConditionsConfig<'a> {
     #[serde(rename = "overrideAnimationsFolder")]
     pub override_animations_folder: Option<Cow<'a, str>>,
     /// A vector containing the conditions associated with the animation root.
-    pub conditions: Vec<Object>,
+    pub conditions: Vec<CompareValues>,
 }
 
-/// new graph variable value condition
+/// Is a variable of the behavior equal to a value?
 ///
-/// - group_name: e.g., `_1hm_eqp`
-fn fnis_aa_condition(group_name: AAGroupName, value: u64) -> Object {
-    simd_json::derived::ValueTryIntoObject::try_into_object(simd_json::json_typed!(owned, {
-        "condition": "CompareValues",
-        "requiredVersion": "1.0.0.0",
-        "Value A": {
-            "graphVariable": format!("FNISaa{}", group_name.as_fnis_str()), // e.g., "FNISaa_1hm_eqp"
-            "graphVariableType": "Int"
-        },
-        "Comparison": "==",
-        "Value B": {
-            "value": value,
-        }
-    }))
-    .unwrap_or_default()
+/// e.g. `FNISaa_1hm_eqp == 7`
+#[derive(Debug, Clone, PartialEq, Serialize)]
+struct CompareValues {
+    condition: &'static str,
+    #[serde(rename = "requiredVersion")]
+    required_version: &'static str,
+    #[serde(rename = "Value A")]
+    variable: GraphVariable,
+    #[serde(rename = "Comparison")]
+    comparison: &'static str,
+    #[serde(rename = "Value B")]
+    value: Constant,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+struct GraphVariable {
+    #[serde(rename = "graphVariable")]
+    name: String,
+    #[serde(rename = "graphVariableType")]
+    kind: &'static str,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+struct Constant {
+    value: u64,
+}
+
+/// `group_name`: e.g. `_1hm_eqp`
+fn fnis_aa_condition(group_name: AAGroupName, value: u64) -> CompareValues {
+    CompareValues {
+        condition: "CompareValues",
+        required_version: "1.0.0.0",
+        variable: GraphVariable { name: format!("FNISaa{}", group_name.as_fnis_str()), kind: "Int" },
+        comparison: "==",
+        value: Constant { value },
+    }
 }
 
 /// Builds the per-slot OAR `config.json`.
@@ -98,8 +118,7 @@ pub(crate) fn new_fnis_aa_slot_config_json(
     base: u64,
     fallback_priority: i32,
 ) -> String {
-    // Always prepend the FNISaa condition, then append user-defined conditions.
-    let conditions: Vec<_> = core::iter::once(fnis_aa_condition(group_name, base + slot)).collect();
+    let conditions = vec![fnis_aa_condition(group_name, base + slot)];
     let description = Cow::Owned(format!("base({base}) + value({slot})"));
     let priority = fallback_priority;
 

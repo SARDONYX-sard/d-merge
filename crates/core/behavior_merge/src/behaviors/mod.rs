@@ -3,7 +3,6 @@ mod priority_ids;
 pub(crate) mod tasks;
 
 use rayon::prelude::*;
-pub use tasks::templates::gen_bin::create_bin_templates;
 pub(crate) use tasks::{
     adsf::path_parser::ParseError as AsdfPathParseError, asdsf::path_parser::ParseError as AsdsfPathParseError,
 };
@@ -15,13 +14,13 @@ use crate::{
         asdsf::apply_asdsf_patches,
         hkx::generate::generate_hkx_files,
         patches::{
-            apply::{apply_patches, write_all_debug_json_patches},
+            apply::apply_patches,
             collect::{collect_borrowed_patches, collect_owned_patches},
             types::{OwnedPatchMap, OwnedPatches, PatchCollection},
         },
         templates::collect::{borrowed, owned},
     },
-    config::{Config, Status},
+    config::{CollectedPatches, Config, Status},
     errors::{BehaviorGenerationError, Error, Result, writer::write_errors},
 };
 
@@ -76,7 +75,7 @@ pub async fn behavior_gen(patches: PatchMaps, config: Config) -> Result<()> {
 
     rayon::scope(|s| {
         // What FNIS converts is for the game: not needed if nothing is generated.
-        if !config.debug.patch_json_only {
+        if config.patch_inspector.is_none() {
             s.spawn(|_| fnis_convert_errors = io_job_runner.convert());
         }
         s.spawn(|_| {
@@ -159,8 +158,11 @@ fn apply_and_gen_patched_hkx<'a>(
         (borrowed_patches, patch_errors_len)
     };
 
-    if config.debug.patch_json_only {
-        write_all_debug_json_patches(&borrowed_patches, config);
+    if let Some(inspect) = &config.patch_inspector {
+        borrowed_patches
+            .0
+            .par_iter()
+            .for_each(|(key, patches)| inspect(CollectedPatches::Behavior { target: key.as_str(), patches }));
         return Errors { patch_errors_len, hkx_errors: all_errors, ..Errors::default() };
     }
 

@@ -209,7 +209,6 @@ const fn to_format(format: OutputFormat) -> Format {
         OutputFormat::Amd64 => Format::Amd64,
         OutputFormat::Win32 => Format::Win32,
         OutputFormat::Xml => Format::Xml,
-        OutputFormat::Json => Format::Json,
     }
 }
 

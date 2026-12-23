@@ -1,13 +1,11 @@
 //! NOTE: To learn the additional method, "FNIS Behavior SE 7.6\tools\GenerateFNIS_for_Users\templates\mt_behavior_TEMPLATE.txt"
-use std::borrow::Cow;
-
 use fnis_list::combinator::{flags::FNISAnimFlags, fnis_animation::FNISAnimation};
-use json_patch::{ValueWithPriority, json_path, json_value};
+use hkx_patch::hkx_value;
 
 use crate::{
     collect::owned::OwnedFnisInjection,
     patch_gen::{
-        JsonPatchPairs,
+        Patch, Patches, array_of,
         classes::{ClipGenerator, StateInfo, new_anim_object, new_event_array},
         global::mt_behavior::{self, FNIS_AA_MT_AUTO_GEN_5235},
         kill_move::{calculate_hash, new_push_transitions_seq_patch},
@@ -20,7 +18,7 @@ use crate::{
 pub(super) fn new_offset_arm_patches<'a>(
     animation: &FNISAnimation<'a>,
     owned_data: &'a OwnedFnisInjection,
-) -> (JsonPatchPairs<'a>, JsonPatchPairs<'a>) {
+) -> (Patches<'a>, Patches<'a>) {
     let class_indexes: [&'a str; 5] = std::array::from_fn(|_| owned_data.next_class_name_attribute());
     let namespace = &owned_data.namespace;
     let priority = owned_data.priority;
@@ -53,9 +51,9 @@ pub(super) fn new_offset_arm_patches<'a>(
 
     // Push and register the Root `hkbStateMachineStateInfo` for both Right & Left offset arms.
     seq_patches.push(new_seq_push(
-        json_path!["#5138", "hkbStateMachine", "states"],
+        array_of("#5138", "hkbStateMachine", "states"),
         priority,
-        json_value!([class_indexes[0], class_indexes[2]]),
+        hkx_value!([class_indexes[0], class_indexes[2]]),
     ));
 
     // Associate the number of times an assigned index occurs with the name of the AnimObject at that time, and use this association to reference the eventID.
@@ -156,11 +154,11 @@ fn new_event_property_array<'a>(
     anim_object_index: Option<&'a str>,
     class_index: &'a str,
     priority: usize,
-) -> (Vec<Cow<'a, str>>, ValueWithPriority<'a>) {
+) -> Patch<'a> {
     let mut events = if flags.contains(FNISAnimFlags::HeadTracking) {
         vec![]
     } else {
-        vec![json_value!({
+        vec![hkx_value!({
             "id": 20, // HeadTrackingOff
             "payload": "#0000"
         })]
@@ -170,12 +168,12 @@ fn new_event_property_array<'a>(
         // 393: AnimObjLoad
         // 394: AnimObjDraw
         events.extend([393, 394].into_iter().map(|id| {
-            json_value!({
+            hkx_value!({
                     "id": id,
                     "payload": anim_object_index
             })
         }));
     }
 
-    new_event_array(class_index, priority, json_value!(events))
+    new_event_array(class_index, priority, hkx_value!(events))
 }

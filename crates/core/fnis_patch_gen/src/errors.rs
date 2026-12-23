@@ -49,9 +49,6 @@ pub enum Error {
     ))]
     FNISHkxInvalidHeader { input_path: PathBuf, target: OutPutTarget, actual: u8 },
 
-    #[snafu(display("The conversion of FNIS's hkx failed. input_path: {}, why: {source}", input_path.display()))]
-    FNISHkxConversionError { input_path: PathBuf, source: serde_hkx_features::error::Error },
-
     #[snafu(display("Failed to generate FNIS.esp file: (cause: {source})"))]
     FNISGenerateEspError { source: io::Error },
 
@@ -59,13 +56,13 @@ pub enum Error {
     #[snafu(display("Failed to io: path = {}, source = {source}", path.display()))]
     FailedIo { path: PathBuf, source: io::Error },
 
-    /// serde_hkx serialize error.
-    #[snafu(display("[serde_hkx Ser Error] {}:\n {source}", path.display()))]
-    HkxSerError { path: PathBuf, source: serde_hkx::errors::ser::Error },
+    /// An animation or skeleton could not be read or written.
+    #[snafu(transparent)]
+    Hkx { source: hkx_io::Error },
 
-    /// serde_hkx Deserialize error.
-    #[snafu(display("[serde_hkx De Error] {}:\n {source}", path.display()))]
-    HkxDeError { path: PathBuf, source: serde_hkx::errors::de::Error },
+    /// Skeleton arm fix: no `skeleton.xml`, or it has not the expected content.
+    #[snafu(display("[Skeleton Arm Fix] {}: {message}", path.display()))]
+    Skeleton { path: PathBuf, message: String },
 
     /// (De)Serialize json error
     #[snafu(display("[Json serde error] {}:\n {source}", path.display()))]

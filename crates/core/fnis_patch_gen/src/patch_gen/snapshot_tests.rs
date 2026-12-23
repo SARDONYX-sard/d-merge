@@ -12,12 +12,13 @@
 //! ```
 //!
 //! # Format
-//! Everything in `dump` is sorted or written in a fixed order, as the maps have none. Numbers keep
-//! their type (`I64(-1)`, `U64(1)`, `F64(1.0)`), as a change of type is a change of what is generated.
+//! Everything in `dump` is sorted or written in a fixed order, as the maps have none. Objects have all
+//! their fields, also the ones that a generator leaves out: these have their defaults.
 use std::{fmt::Write as _, path::Path};
 
-use json_patch::ValueWithPriority;
-use simd_json::BorrowedValue;
+use array_patch::{ArrayEdit, Ranked};
+use behavior_merge_types::patches::{array_edit_text, edit_text};
+use hkx_patch::{Edit, Place, Value, field_text};
 
 use super::{
     collect_borrowed_patches,
@@ -27,40 +28,30 @@ use crate::{
     adsf::AdsfPatch, asdsf::AsdsfPatch, collect::owned::OwnedFnisInjection, config::Config, patches::PatchCollection,
 };
 
-/// Writes `value` with its object keys sorted, one field per line.
-fn write_value(out: &mut String, value: &BorrowedValue<'_>, indent: usize) {
-    const STEP: usize = 2;
-    match value {
-        BorrowedValue::Static(node) => write!(out, "{node:?}").unwrap(),
-        BorrowedValue::String(text) => write!(out, "{:?}", text.as_ref()).unwrap(),
-        BorrowedValue::Array(items) if items.is_empty() => out.push_str("[]"),
-        BorrowedValue::Array(items) => {
-            out.push_str("[\n");
-            for item in items.iter() {
-                write!(out, "{:indent$}", "", indent = indent + STEP).unwrap();
-                write_value(out, item, indent + STEP);
-                out.push('\n');
-            }
-            write!(out, "{:indent$}]", "").unwrap();
-        }
-        BorrowedValue::Object(fields) => {
-            let mut fields: Vec<_> = fields.iter().collect();
-            fields.sort_unstable_by(|a, b| a.0.cmp(b.0));
-            out.push_str("{\n");
-            for (key, field) in fields {
-                write!(out, "{:indent$}{key}: ", "", indent = indent + STEP).unwrap();
-                write_value(out, field, indent + STEP);
-                out.push('\n');
-            }
-            write!(out, "{:indent$}}}", "").unwrap();
-        }
+fn write_patch(out: &mut String, place: &Place<'_>, Ranked { priority, value }: &Ranked<Edit<'_>>) {
+    let Edit::Object(object) = value else {
+        writeln!(out, "  priority={priority} {}", edit_text(place, value)).unwrap();
+        return;
+    };
+    writeln!(out, "  priority={priority} {} {{", object.class.name).unwrap();
+    for (field, value) in object.class.fields.iter().zip(&object.fields).filter(|(field, _)| !field.ignored) {
+        writeln!(out, "    {}: {}", field.name, field_text(field, value)).unwrap();
     }
+    out.push_str("  }\n");
 }
 
-fn write_patch(out: &mut String, patch: &ValueWithPriority<'_>) {
-    write!(out, "  {:?} priority={} ", patch.patch.action, patch.priority).unwrap();
-    write_value(out, &patch.patch.value, 2);
-    out.push('\n');
+fn write_array_patch(out: &mut String, place: &Place<'_>, edit: &Ranked<ArrayEdit<Value<'_>>>) {
+    let (action, values) = match array_edit_text(place, &edit.value) {
+        ArrayEdit::Replace { range, values } => (format!("replace {range:?}"), values),
+        ArrayEdit::Remove { range } => (format!("remove {range:?}"), Vec::new()),
+        ArrayEdit::Insert { at, values } => (format!("insert {at}"), values),
+        ArrayEdit::Push { values } => ("push".to_owned(), values),
+    };
+    writeln!(out, "  priority={} {action} [", edit.priority).unwrap();
+    for text in values {
+        writeln!(out, "    {text}").unwrap();
+    }
+    out.push_str("  ]\n");
 }
 
 /// Writes all that `collect_borrowed_patches` returned, in an order that does not depend on the maps.
@@ -80,17 +71,17 @@ pub(super) fn dump(
         let mut one: Vec<_> = maps.one.clone().into_winners().collect();
         one.sort_unstable_by(|a, b| a.0.cmp(&b.0));
         for (path, patch) in &one {
-            writeln!(out, "one {}", path.join("/")).unwrap();
-            write_patch(&mut out, patch);
+            writeln!(out, "one {path}").unwrap();
+            write_patch(&mut out, path, patch);
         }
 
         // The order inside of a `seq` is what is generated, and it comes first to last: not sorted.
         let mut seq: Vec<_> = maps.seq.groups().collect();
         seq.sort_unstable_by(|a, b| a.0.cmp(b.0));
         for (path, patches) in seq {
-            writeln!(out, "seq {}", path.join("/")).unwrap();
+            writeln!(out, "seq {path}").unwrap();
             for patch in patches {
-                write_patch(&mut out, patch);
+                write_array_patch(&mut out, path, patch);
             }
         }
     }

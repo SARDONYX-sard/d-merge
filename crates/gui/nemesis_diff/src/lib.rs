@@ -33,6 +33,7 @@ pub mod vars;
 use std::{borrow::Cow, fmt::Write as _, ops::Range};
 
 use fast_hash::{HashMap, HashSet};
+use hkx::schema::HK2010;
 
 pub use self::{
     format::format_object,
@@ -730,10 +731,8 @@ pub fn apply_patches<'a>(template: &str, patches: impl IntoIterator<Item = (&'a 
 ///
 /// # Errors
 /// The parse error, readable.
-pub fn validate(patch: &str) -> Result<(), nemesis_xml::error::Error> {
-    // The push to an empty array that keeps its line: see `kept_array`.
-    let hacks = nemesis_xml::hack::HackOptions { empty_array_outside_hkparam: true, ..Default::default() };
-    nemesis_xml::patch::parse_nemesis_patch(patch, Some(hacks)).map(|_| ())
+pub fn validate(patch: &str) -> Result<(), hkx::ReadError> {
+    hkx_patch::parse_nemesis(patch).map(|_| ())
 }
 
 /// A class or field name the Havok class table does not know.
@@ -745,14 +744,12 @@ pub struct FieldProblem {
 }
 
 /// Checks the class and field names of an object (and of its nested classless `<hkobject>`s)
-/// against d-merge's class schema, e.g. a typo like `<hkparam name="modifers">`.
+/// against the table of Havok classes, e.g. a typo like `<hkparam name="modifers">`.
 pub fn check_fields(object: &str) -> Vec<FieldProblem> {
-    use nemesis_xml::patch::class_schema::{ClassSchema, TypeKind, find_class_schema};
-
     let object = open_kept_arrays(object);
     let mut problems = Vec::new();
-    // Open objects: (class name, its schema if known).
-    let mut objects: Vec<(&str, Option<&'static ClassSchema>)> = Vec::new();
+    // Open objects: (class name, the class if there is one).
+    let mut objects: Vec<(&str, Option<&'static schema::Class>)> = Vec::new();
     // Open fields: the class of their nested `<hkobject>`, if they hold objects.
     let mut fields: Vec<Option<&'static str>> = Vec::new();
 
@@ -760,12 +757,12 @@ pub fn check_fields(object: &str) -> Vec<FieldProblem> {
         let trimmed = line.trim();
         if let Some(rest) = trimmed.strip_prefix("<hkobject") {
             let class = attribute(rest, "class").or_else(|| fields.last().copied().flatten());
-            let info = class.and_then(find_class_schema);
+            let info = class.and_then(|class| HK2010.find(class));
             if let Some(class) = class.filter(|_| info.is_none()) {
                 problems.push(FieldProblem { line: line_no, message: format!("Unknown class `{class}`.") });
             }
             if let Some(info) = info.filter(|_| schema::line_with_signature(line).is_some()) {
-                let message = format!("The signature of `{}` is `{}`.", info.name, info.signature);
+                let message = format!("The signature of `{}` is `{}`.", info.name, schema::signature_text(info));
                 problems.push(FieldProblem { line: line_no, message });
             }
             objects.push((class.unwrap_or("?"), info));
@@ -778,7 +775,7 @@ pub fn check_fields(object: &str) -> Vec<FieldProblem> {
             let name = attribute(rest, "name").unwrap_or_default();
             let field = match objects.last() {
                 Some((class, Some(info))) => {
-                    let field = info.field(name);
+                    let field = info.field(name).map(|(_, field)| field);
                     if field.is_none() {
                         problems
                             .push(FieldProblem { line: line_no, message: format!("`{class}` has no field `{name}`.") });
@@ -788,8 +785,7 @@ pub fn check_fields(object: &str) -> Vec<FieldProblem> {
                 _ => None,
             };
             // A struct, or an array of structs: their `<hkobject>`s are of `field.class`.
-            let nested =
-                field.filter(|f| f.kind == TypeKind::Struct || f.sub_kind == TypeKind::Struct).and_then(|f| f.class);
+            let nested = field.and_then(schema::nested_class).map(|class| class.name);
             if !trimmed.contains("</hkparam>") && !trimmed.ends_with("/>") {
                 fields.push(nested);
             }
@@ -957,9 +953,10 @@ mod tests {
     #[test]
     fn a_push_to_an_empty_array_passes_the_check_and_is_a_push() {
         validate(PUSH).unwrap();
-        let hacks = nemesis_xml::hack::HackOptions { empty_array_outside_hkparam: true, ..Default::default() };
-        let (patches, _) = nemesis_xml::patch::parse_nemesis_patch(PUSH, Some(hacks)).unwrap();
-        assert!(format!("{patches:?}").contains("SeqPush"), "several mods can add to it: {patches:?}");
+        let edits = hkx_patch::parse_nemesis(PUSH).unwrap().edits;
+        let [(_, hkx_patch::Edit::Array(array_patch::ArrayEdit::Push { .. }))] = edits.as_slice() else {
+            panic!("several mods can add to it: {edits:?}");
+        };
     }
 
     #[test]

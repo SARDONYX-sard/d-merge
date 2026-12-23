@@ -2,8 +2,7 @@ use std::{borrow::Cow, path::Path};
 
 use behavior_merge_types::config::HiddenRules;
 use fast_hash::HashMap;
-use json_patch::{JsonPatch, ValueWithPriority, json_path::JsonPath};
-use nemesis_xml::patch::{PatchesMap, parse_nemesis_patch};
+use hkx_patch::{Edit, NemesisPatch, Place, parse_nemesis};
 use rayon::{iter::Either, prelude::*};
 use snafu::{OptionExt as _, ResultExt as _};
 
@@ -129,12 +128,12 @@ pub(crate) fn collect_borrowed_patches<'a>(
     for (key, maps) in raw_borrowed_patches.0 {
         by_template.entry(key).or_default().base = maps;
     }
-    for ParsedPatch { key, indexes, patches, priority, hidden } in parsed {
+    for ParsedPatch { key, indexes, edits, priority, hidden } in parsed {
         // Store indexes for nemesis variable to replace
         if let Some(indexes) = indexes {
             behavior_index_map.insert(key.clone(), indexes);
         }
-        by_template.entry(key).or_default().files.push((patches, priority, hidden));
+        by_template.entry(key).or_default().files.push((edits, priority, hidden));
     }
 
     // 3/3: Resolve priorities per template in parallel.
@@ -142,14 +141,14 @@ pub(crate) fn collect_borrowed_patches<'a>(
     let borrowed_patches = by_template
         .into_par_iter()
         .map(|(key, TemplatePatches { mut base, files })| {
-            for (patches, priority, hidden) in files {
-                for (json_path, value) in patches {
+            for (edits, priority, hidden) in files {
+                for (place, edit) in edits {
                     let Some(hidden) = hidden else {
-                        insert_patch(&mut base, json_path, value, priority);
+                        base.insert(place, edit, priority);
                         continue;
                     };
-                    for left in hidden.apply(&json_path, value) {
-                        insert_patch(&mut base, json_path.clone(), left, priority);
+                    for left in hidden.apply(&place, edit) {
+                        base.insert(place.clone(), left, priority);
                     }
                 }
             }
@@ -158,16 +157,6 @@ pub(crate) fn collect_borrowed_patches<'a>(
         .collect();
 
     (PatchCollection { borrowed_patches: BehaviorPatchesMap(borrowed_patches), behavior_index_map }, errors)
-}
-
-fn insert_patch<'a>(base: &mut HkxPatchMaps<'a>, path: JsonPath<'a>, patch: JsonPatch<'a>, priority: usize) {
-    let is_seq = matches!(patch.action, json_patch::Action::Seq { .. } | json_patch::Action::SeqPush);
-    let patch = ValueWithPriority::new(patch, priority);
-    if is_seq {
-        base.seq.insert(path, patch);
-    } else {
-        base.one.insert(path, patch); // Pure: no add and remove because of single value
-    }
 }
 
 /// The mod code in the path of a patch file.
@@ -182,12 +171,15 @@ fn mod_code_of(path: &Path) -> Option<&str> {
     parts.get(engine + 2)?.to_str()
 }
 
+/// What one file does.
+type Edits<'a> = Vec<(Place<'a>, Edit<'a>)>;
+
 /// One parsed Nemesis patch file.
 struct ParsedPatch<'a, 'c> {
     key: TemplateKey<'static>,
     /// Indexes used to replace Nemesis variables.
     indexes: Option<BehaviorIndexes>,
-    patches: PatchesMap<'a>,
+    edits: Edits<'a>,
     priority: usize,
     /// What is hidden of its mod in its template.
     hidden: Option<&'c HiddenRules>,
@@ -199,7 +191,7 @@ struct TemplatePatches<'a, 'c> {
     /// Already collected patches (e.g. FNIS)
     base: HkxPatchMaps<'a>,
     /// Parsed Nemesis patch files in input order.
-    files: Vec<(PatchesMap<'a>, usize, Option<&'c HiddenRules>)>,
+    files: Vec<(Edits<'a>, usize, Option<&'c HiddenRules>)>,
 }
 
 fn parse_one_patch<'a, 'c>(
@@ -208,9 +200,7 @@ fn parse_one_patch<'a, 'c>(
     priority: usize,
     config: &'c Config,
 ) -> Result<ParsedPatch<'a, 'c>> {
-    // NOTE: The root class index is returned only if it is `hkbBehaviorGraphStringData`.
-    let (patches, parsed_string_data_index) =
-        parse_nemesis_patch(xml, config.hack_options.map(Into::into)).with_context(|_| NemesisXmlErrSnafu { path })?;
+    let NemesisPatch { object, class, edits } = parse_nemesis(xml).with_context(|_| NemesisXmlErrSnafu { path })?;
 
     let nemesis_path = parse_nemesis_path(path)?;
     let key = nemesis_path.to_template_key().with_context(|| FailedToCastNemesisPathToTemplateKeySnafu { path })?;
@@ -221,8 +211,8 @@ fn parse_one_patch<'a, 'c>(
             behavior_graph: Some(Cow::Borrowed(index.master_behavior_graph_index)),
         }),
         // `hkbBehaviorGraphData` is unknown from the patch xml.
-        None => parsed_string_data_index
-            .map(|index| BehaviorIndexes { string_data: Cow::Owned(index.to_string()), behavior_graph: None }),
+        None => (class.name == "hkbBehaviorGraphStringData")
+            .then(|| BehaviorIndexes { string_data: Cow::Owned(object.to_string()), behavior_graph: None }),
     };
 
     let hidden = if config.hidden_patches.is_empty() {
@@ -232,7 +222,7 @@ fn parse_one_patch<'a, 'c>(
         mod_code_of(path).and_then(|code| config.hidden_patches.rules_of(code, &target))
     };
 
-    Ok(ParsedPatch { key, indexes, patches, priority, hidden })
+    Ok(ParsedPatch { key, indexes, edits, priority, hidden })
 }
 
 #[cfg(test)]

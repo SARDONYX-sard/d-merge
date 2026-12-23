@@ -17,11 +17,11 @@ pub(crate) mod snapshot_tests;
 
 use std::borrow::Cow;
 
+use array_patch::{ArrayEdit, Ranked};
 use fast_hash::HashSet;
 use fnis_list::parse_fnis_list;
-use json_patch::{Action, JsonPatch, JsonPath, Op, ValueWithPriority, json_path, json_value};
+use hkx_patch::{Edit, Literal, Place, hkx_value};
 use rayon::{iter::Either, prelude::*};
-use simd_json::BorrowedValue;
 use snafu::ResultExt;
 use winnow::Parser;
 
@@ -47,33 +47,45 @@ use crate::{
     template_key::{THREAD_PERSON_0_MASTER_KEY, THREAD_PERSON_MT_BEHAVIOR_KEY},
 };
 
-pub(crate) type JsonPatchPairs<'a> = Vec<(JsonPath<'a>, ValueWithPriority<'a>)>;
+/// What a mod does at one place, and the mod's priority.
+pub(crate) type Patch<'a> = (Place<'a>, Ranked<Edit<'a>>);
+pub(crate) type Patches<'a> = Vec<Patch<'a>>;
 
-/// A patch that adds a new class to a template.
+/// A patch that adds an object to a template.
 ///
-/// e.g. `new_class_patch("#Mod$1", "hkbStateMachine", 7, json_value!({ "__ptr": "#Mod$1" }))` is
+/// e.g. `new_class_patch("#Mod$1", "hkbStateMachine", 7, hkx_value!({}))` is
 /// `<hkobject name="#Mod$1" class="hkbStateMachine">` in the XML.
 #[must_use]
+#[track_caller]
 pub(crate) fn new_class_patch<'a>(
     index: &'a str,
     class: &'static str,
     priority: usize,
-    value: BorrowedValue<'a>,
-) -> (JsonPath<'a>, ValueWithPriority<'a>) {
-    let patch = JsonPatch { action: Action::Pure { op: Op::Add }, value };
-    (vec![Cow::Borrowed(index), Cow::Borrowed(class)], ValueWithPriority { patch, priority })
+    fields: Literal<'a>,
+) -> Patch<'a> {
+    let object = fields.into_object(class);
+    (Place::object(Cow::Borrowed(index)), Ranked::new(Edit::Object(object), priority))
 }
 
-/// A patch that appends to an array of a class: `value` is an array of what is appended.
-///
-/// e.g. `new_seq_push(json_path!["#0724", "hkbStateMachine", "states"], 7, json_value!(["#Mod$1"]))`
+/// The place of an array that the template has. e.g. `array_of("#0724", "hkbStateMachine", "states")`
 #[must_use]
-pub(crate) const fn new_seq_push<'a>(
-    path: JsonPath<'a>,
-    priority: usize,
-    value: BorrowedValue<'a>,
-) -> (JsonPath<'a>, ValueWithPriority<'a>) {
-    (path, ValueWithPriority { patch: JsonPatch { action: Action::SeqPush, value }, priority })
+#[track_caller]
+pub(crate) fn array_of<'a>(index: &'a str, class: &'static str, field: &'static str) -> Place<'a> {
+    match Place::field(index, class, field) {
+        Ok(place) if place.is_array() => place,
+        Ok(place) => panic!("{place} is not an array"),
+        Err(reason) => panic!("{reason}"),
+    }
+}
+
+/// A patch that appends to an array: `values` is a list of what is appended.
+///
+/// e.g. `new_seq_push(array_of("#0724", "hkbStateMachine", "states"), 7, hkx_value!(["#Mod$1"]))`
+#[must_use]
+#[track_caller]
+pub(crate) fn new_seq_push<'a>(array: Place<'a>, priority: usize, values: Literal<'a>) -> Patch<'a> {
+    let values = array.innermost_field().map(|field| values.into_elements(field)).unwrap_or_default();
+    (array, Ranked::new(Edit::Array(ArrayEdit::Push { values }), priority))
 }
 
 struct LocalAgg<'a> {
@@ -172,6 +184,7 @@ pub fn collect_borrowed_patches<'a>(
     }
 
     if config.generate_fnis_esp
+        && config.patch_inspector.is_none()
         && let Err(e) = self::dummy_esp::save_dummy_esp(&config.output_dir, config.output_target)
     {
         errors.push(Error::FNISGenerateEspError { source: e });
@@ -229,7 +242,7 @@ fn add_one_list<'a>(
 }
 
 /// Adds patches to `mt_behavior.xml`.
-fn add_mt_behavior_patches<'a>(acc: &mut LocalAgg<'a>, one: JsonPatchPairs<'a>, seq: JsonPatchPairs<'a>) {
+fn add_mt_behavior_patches<'a>(acc: &mut LocalAgg<'a>, one: Patches<'a>, seq: Patches<'a>) {
     let entry = acc.borrowed_patches.0.entry(THREAD_PERSON_MT_BEHAVIOR_KEY).or_default();
 
     // Indexes of `meshes/actors/character/behaviors/mt_behavior.bin`
@@ -238,20 +251,16 @@ fn add_mt_behavior_patches<'a>(acc: &mut LocalAgg<'a>, one: JsonPatchPairs<'a>, 
         behavior_graph: Some(Cow::Borrowed("#0085")),
     });
 
-    for (path, patch) in one {
-        entry.one.insert(path, patch);
-    }
-    for (path, patch) in seq {
-        entry.seq.insert(path, patch);
-    }
+    entry.extend(one);
+    entry.extend(seq);
 }
 
 /// Adds patches to the master file of the behavior, e.g. `0_master.xml`.
 fn add_master_patches<'a>(
     acc: &mut LocalAgg<'a>,
     owned_data: &'a OwnedFnisInjection,
-    one: JsonPatchPairs<'a>,
-    seq: JsonPatchPairs<'a>,
+    one: Patches<'a>,
+    seq: Patches<'a>,
     events: HashSet<Cow<'a, str>>,
 ) {
     let entry_of_behavior = owned_data.behavior_entry;
@@ -270,17 +279,12 @@ fn add_master_patches<'a>(
 
     // Push Mod Root behavior to master xml
     let entry = acc.borrowed_patches.0.entry(master_template_key).or_default();
-    let (one_gen, one_state_info, seq_state) = new_injectable_mod_root_behavior(owned_data);
-    entry.one.insert(one_gen.0, one_gen.1);
-    entry.one.insert(one_state_info.0, one_state_info.1);
-    entry.seq.insert(seq_state.0, seq_state.1);
+    entry.extend(new_injectable_mod_root_behavior(owned_data));
 
     // Insert patches for FNIS_*_List.txt
     // additions only, there won't be any duplicate keys, so we should be able to use `par_extend`.
     entry.one.extend_unique(one);
-    for (path, patch) in seq {
-        entry.seq.insert(path, patch);
-    }
+    entry.extend(seq);
 
     if !events.is_empty() {
         let mut events: Vec<_> = events.into_iter().collect();
@@ -291,9 +295,7 @@ fn add_master_patches<'a>(
             entry_of_behavior.master_behavior_graph_index,
             owned_data.priority,
         );
-        for (path, patch) in patches {
-            entry.seq.insert(path, patch);
-        }
+        entry.extend(patches);
     }
 }
 
@@ -335,9 +337,7 @@ fn add_global_patches<'a>(patches: &mut BehaviorPatchesMap<'a>, furniture_groups
 
         // Safety: This only adds private global indexes and does not conflict with the class_name indexes.
         entry.one.extend_unique(one);
-        for (path, patch) in seq {
-            entry.seq.insert(path, patch);
-        }
+        entry.extend(seq);
     }
 }
 
@@ -354,9 +354,7 @@ fn apply_alternate_animations(
     }
     match alternate::aa_config::build_aa_config_from_jobs(conversion_jobs, &config.output_dir) {
         Ok(aa_base_map) => {
-            for (path, patch) in new_push_alt_anim_values_seq_patch(0) {
-                patches.0.entry(THREAD_PERSON_0_MASTER_KEY).or_default().seq.insert(path, patch);
-            }
+            patches.0.entry(THREAD_PERSON_0_MASTER_KEY).or_default().extend(new_push_alt_anim_values_seq_patch(0));
             Some(aa_base_map)
         }
         Err(e) => {
@@ -371,10 +369,7 @@ fn apply_alternate_animations(
 ///
 /// - `behavior_id`: Unique identifier for the behavior (e.g., `#<namespace>${index}`).
 /// - `behavior_path`: Path to the behavior file used in `hkbBehaviorReferenceGenerator.behavior_name`.
-fn new_injectable_mod_root_behavior<'a>(
-    owned_data: &'a OwnedFnisInjection,
-) -> ((JsonPath<'a>, ValueWithPriority<'a>), (JsonPath<'a>, ValueWithPriority<'a>), (JsonPath<'a>, ValueWithPriority<'a>))
-{
+fn new_injectable_mod_root_behavior<'a>(owned_data: &'a OwnedFnisInjection) -> [Patch<'a>; 3] {
     // NOTE: To learn the additional method, I enabled only one FNIS mod and ran it, then read the XML in tools/*/`temporary_logs`.
     let namespace = owned_data.namespace.as_str();
     let priority = owned_data.priority;
@@ -398,8 +393,7 @@ fn new_injectable_mod_root_behavior<'a>(
         new_generator_index,
         "hkbBehaviorReferenceGenerator",
         priority,
-        json_value!({
-            "__ptr": new_generator_index,
+        hkx_value!({
             "variableBindingSet": "#0000", // null
             "userData": 0,
 
@@ -411,12 +405,12 @@ fn new_injectable_mod_root_behavior<'a>(
     );
 
     let seq_state = new_seq_push(
-        json_path![master_index, "hkbStateMachine", "states"],
+        array_of(master_index, "hkbStateMachine", "states"),
         priority,
-        json_value!([new_root_state_info_index]),
+        hkx_value!([new_root_state_info_index]),
     );
 
-    (one_gen, one_state_info, seq_state)
+    [one_gen, one_state_info, seq_state]
 }
 
 /// Register event name & event flag(`"0"`).
@@ -425,18 +419,18 @@ pub(crate) fn new_push_events_seq_patch<'a>(
     string_data_index: &'static str,
     behavior_graph_index: &'static str,
     priority: usize,
-) -> [(JsonPath<'a>, ValueWithPriority<'a>); 2] {
-    let event_infos: Vec<_> = events.iter().map(|_| json_value!({ "flags": "0" })).collect();
+) -> [Patch<'a>; 2] {
+    let event_infos: Vec<_> = events.iter().map(|_| hkx_value!({ "flags": "0" })).collect();
     [
         new_seq_push(
-            json_path![string_data_index, "hkbBehaviorGraphStringData", "eventNames"],
+            array_of(string_data_index, "hkbBehaviorGraphStringData", "eventNames"),
             priority,
-            json_value!(events),
+            hkx_value!(events),
         ),
         new_seq_push(
-            json_path![behavior_graph_index, "hkbBehaviorGraphData", "eventInfos"],
+            array_of(behavior_graph_index, "hkbBehaviorGraphData", "eventInfos"),
             priority,
-            json_value!(event_infos),
+            hkx_value!(event_infos),
         ),
     ]
 }
@@ -475,11 +469,11 @@ fn new_push_anim_seq_patch<'a>(
         let animations: Vec<String> =
             animations.par_iter().map(|anim_file| format!("Animations\\{namespace}\\{anim_file}")).collect();
 
-        new_seq_push(json_path![index, "hkbCharacterStringData", "animationNames"], priority, json_value!(animations))
+        new_seq_push(array_of(index, "hkbCharacterStringData", "animationNames"), priority, hkx_value!(animations))
     };
 
     #[cfg(feature = "tracing")]
     tracing::debug!("FNIS Generated for animations: {json_path:?}: {patch:#?}");
 
-    patches.0.entry(behavior_key).or_default().seq.insert(json_path, patch);
+    patches.0.entry(behavior_key).or_default().extend([(json_path, patch)]);
 }

@@ -1,33 +1,32 @@
-//! Processes a list of Nemesis XML paths and generates JSON output in the specified directory.
+//! Patched templates -> hkx files
 use std::{
     fs,
     path::{Path, PathBuf},
 };
 
-use hkx_io::{EventIdMap, HkxHeader, VariableIdMap};
+use hkx::{Document, Header, IdMaps, write_bytes, write_xml};
 use rayon::prelude::*;
-use serde_hkx::HavokSort as _;
-use serde_hkx_features::{ClassMap, id_maker::create_maps};
 use snafu::ResultExt;
 
+use super::names::{check_lengths, id_maps};
 use crate::{
     Config, OutPutTarget,
-    behaviors::tasks::{patches::types::BehaviorIndexMap, templates::types::BorrowedTemplateMap},
+    behaviors::tasks::{patches::types::BehaviorIndexMap, templates::types::TemplateMap},
     config::{ReportType, StatusReportCounter},
-    errors::{Error, FailedIoSnafu, HkxSerSnafu, JsonToClassMapSnafu, Result},
+    errors::{Error, FailedIoSnafu, HkxWriteSnafu, NamesSnafu, Result},
     results::filter_results,
 };
 
 pub(crate) fn generate_hkx_files(
     config: &Config,
-    templates: BorrowedTemplateMap<'_>,
+    templates: TemplateMap<'_>,
     behavior_index_map: BehaviorIndexMap<'_>,
 ) -> Result<(), Vec<Error>> {
     let reporter = StatusReportCounter::new(&config.status_report, ReportType::GeneratingHkxFiles, templates.len());
 
     let results = templates
         .into_par_iter()
-        .map(|(key, template_json)| {
+        .map(|(key, template)| {
             reporter.increment();
             let inner_path = key.as_meshes_inner_path();
             let mut output_path = config.output_dir.join(inner_path);
@@ -36,68 +35,32 @@ pub(crate) fn generate_hkx_files(
                 fs::create_dir_all(output_dir_all).context(FailedIoSnafu { path: output_dir_all })?;
             }
 
-            let hkx_bytes = {
-                // The error occurring with the following `from_borrowed_value` indicates that the intended JSON
-                // format has not been achieved, suggesting an issue lies with the tool itself.
-                if config.debug.output_merged_json {
-                    let debug_path = debug_file_path(&config.output_dir, inner_path);
-                    write_patched_json(&debug_path, &template_json)?;
+            // Before the checks: this file shows what the patches made of the template when a check fails.
+            if config.debug.output_merged_xml {
+                write_patched_xml(&debug_file_path(&config.output_dir, inner_path), template.document())?;
+            }
+
+            // NOTE: If the indexes are unknown, Nemesis variables are not replaced.
+            let ids = match behavior_index_map.0.get(&key) {
+                Some(indexes) => {
+                    // Not known from the Nemesis patch xml.
+                    if let Some(graph_data_id) = indexes.behavior_graph.as_deref() {
+                        check_lengths(&template, graph_data_id)
+                            .with_context(|_| NamesSnafu { path: output_path.clone() })?;
+                    }
+                    id_maps(&template, &indexes.string_data)
                 }
-
-                #[cfg(feature = "json_error_path")]
-                let mut class_map: ClassMap = serde_path_to_error::deserialize(template_json)
-                    .map_err(|e| {
-                        #[cfg(feature = "tracing")]
-                        tracing::error!("template_path = {}\nerr_path = {:?}", output_path.display(), e.path());
-                        e.into_inner()
-                    })
-                    .with_context(|_| JsonToClassMapSnafu { path: output_path.clone() })?;
-                #[cfg(not(feature = "json_error_path"))]
-                let mut class_map: ClassMap = hkx_io::from_json_value(template_json)
-                    .with_context(|_| JsonToClassMapSnafu { path: output_path.clone() })?;
-
-                // NOTE: If the indexes are unknown, Nemesis variables are not replaced.
-                // NOTE: Clone it to release the `DashMap` lock immediately. (It's just 2 small strings.)
-                let indexes = behavior_index_map.0.get(&key).cloned();
-
-                // Deduplication is prone to unexpected index misalignments, and there is no guarantee that this will not occur.
-                // Furthermore, since values with the same name are synchronized, there are no drawbacks other than wasted resources.
-                //
-                // It checks whether the number of values associated with an event matches the number of default values associated with a value name.
-                // This is done to prevent crashes before they occur.
-                // - Only if the index of `hkbBehaviorGraphData` is known.(Not known from the Nemesis patch xml)
-                if let Some(behavior_graph_index) =
-                    indexes.as_ref().and_then(|indexes| indexes.behavior_graph.as_deref())
-                {
-                    use serde_hkx_features::id_maker::check_len_from_map;
-                    check_len_from_map(&class_map, behavior_graph_index)
-                        .with_context(|_| crate::errors::DedupEventVariableSnafu { path: output_path.clone() })?;
-                }
-
-                // NOTE: Since we will no longer be able to use `&mut` on `class_map` after this point, we must call it here.
-                class_map.sort_for_bytes(); // NOTE: If we don't sort hkx by dependency order, a T/A pose will occur.
-
-                let (event_id_map, variable_id_map) = indexes
-                    .and_then(|indexes| create_maps(&class_map, &indexes.string_data))
-                    .unwrap_or_else(|| (EventIdMap::new(), VariableIdMap::new()));
-
-                // NOTE: View the debug output after removing duplicates. Otherwise, duplicate eventNames will appear.
-                if config.debug.output_merged_xml {
-                    let debug_path = debug_file_path(&config.output_dir, inner_path);
-                    write_patched_xml(&debug_path, &class_map)?;
-                };
-
-                // Convert to hkx bytes & Replace nemesis id.
-                let header = match config.output_target {
-                    OutPutTarget::SkyrimLe => HkxHeader::new_skyrim_le(),
-                    OutPutTarget::SkyrimSe => HkxHeader::new_skyrim_se(),
-                };
-
-                // Output error info
-                // serialize target class, field ptr number.
-                hkx_io::to_bytes_with_maps(&class_map, &header, event_id_map, variable_id_map)
-                    .with_context(|_| HkxSerSnafu { path: output_path.clone() })?
+                None => IdMaps::default(),
             };
+
+            let mut document = template.into_document();
+            document.sort_for_bytes(); // NOTE: If we don't sort hkx by dependency order, a T/A pose will occur.
+            let header = match config.output_target {
+                OutPutTarget::SkyrimLe => Header::skyrim_le(),
+                OutPutTarget::SkyrimSe => Header::skyrim_se(),
+            };
+            let hkx_bytes =
+                write_bytes(&document, &header, &ids).with_context(|_| HkxWriteSnafu { path: output_path.clone() })?;
 
             output_path.set_extension("hkx");
             fs::write(&output_path, hkx_bytes).with_context(|_| FailedIoSnafu { path: output_path.clone() })?;
@@ -139,12 +102,10 @@ where
     Ok(())
 }
 
-fn write_patched_xml(output_path: &Path, class_map: &ClassMap<'_>) -> Result<()> {
-    use serde_hkx::HavokSort as _;
-
-    let mut class_map = class_map.clone();
-    let ptr = class_map.sort_for_xml().with_context(|_| HkxSerSnafu { path: output_path })?;
-    let xml = hkx_io::to_xml(&class_map, &ptr).with_context(|_| HkxSerSnafu { path: output_path })?;
+fn write_patched_xml(output_path: &Path, document: &Document<'_>) -> Result<()> {
+    let mut document = document.clone();
+    document.sort_for_xml();
+    let xml = write_xml(&document).with_context(|_| HkxWriteSnafu { path: output_path })?;
 
     let mut xml_path = output_path.to_path_buf();
     xml_path.set_extension("xml");

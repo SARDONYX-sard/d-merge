@@ -16,17 +16,14 @@ rust-version.workspace = true
 serde_json = { workspace = true, features = ["preserve_order"] } # license-tree: `cargo metadata` (no derive: stays light)
 
 # gen
-class_generator    = { workspace = true, optional = true }
-havok_classes      = { workspace = true, optional = true }
 rayon              = { workspace = true, optional = true }
 rmp-serde          = { workspace = true, optional = true }
 serde              = { workspace = true, optional = true }
-serde_hkx          = { workspace = true, optional = true }
-serde_hkx_features = { workspace = true, optional = true, features = ["json", "serde_default"] }
 
 # workspace members (gen)
-behavior_merge       = { workspace = true, optional = true }
 behavior_merge_types = { workspace = true, optional = true }
+hkx_io               = { workspace = true, optional = true }
+hkxcmd_ids           = { workspace = true, optional = true }
 skyrim_anim_data     = { workspace = true, optional = true, features = ["alt_map", "serde"] }
 
 [[bin]]
@@ -40,15 +37,12 @@ required-features = ["gen"]
 
 [features]
 gen = [
-  "dep:class_generator",
-  "dep:havok_classes",
-  "dep:behavior_merge",
   "dep:behavior_merge_types",
+  "dep:hkx_io",
+  "dep:hkxcmd_ids",
   "dep:rayon",
   "dep:rmp-serde",
   "dep:serde",
-  "dep:serde_hkx",
-  "dep:serde_hkx_features",
   "dep:skyrim_anim_data",
 ]
 

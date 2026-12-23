@@ -148,7 +148,7 @@ mod tests {
     #[test]
     #[ignore = "needs the template of the repository's resource"]
     fn an_added_event_is_listed() {
-        let path = Path::new("../../../resource/assets/templates/meshes/actors/character/behaviors/0_master.bin");
+        let path = Path::new("../../../resource/assets/templates/meshes/actors/character/behaviors/0_master.hkx");
         let mut behavior = Behavior::open(path).unwrap();
         let mut names = Names::new(&behavior);
         let before = names.events.len();
