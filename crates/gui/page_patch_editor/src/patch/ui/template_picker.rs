@@ -29,10 +29,12 @@ pub(super) struct TemplatePicker {
 }
 
 impl TemplatePicker {
-    /// Shows the window, its filter with the keyboard.
-    pub(super) const fn open(&mut self) {
+    /// Shows the window, its filter with the keyboard. It looks for the templates again: at the first start of
+    /// the app, they are still being made.
+    pub(super) fn open(&mut self) {
         self.is_open = true;
         self.focus = true;
+        self.catalog_for = None;
     }
 
     /// Draws the window, if open: the templates of `template_dir` that `scope` allows. Returns the

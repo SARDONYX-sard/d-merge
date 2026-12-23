@@ -574,6 +574,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "bsa"
+version = "0.0.0"
+source = "git+https://github.com/SARDONYX-sard/serde-hkx-enhanced?rev=c62a6ec8d14c242c91571318dc129529465d7cd9#c62a6ec8d14c242c91571318dc129529465d7cd9"
+dependencies = [
+ "hkx_stdx",
+ "lz4_flex",
+ "memmap2",
+ "miniz_oxide 0.9.1",
+]
+
+[[package]]
 name = "bumpalo"
 version = "3.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1790,6 +1801,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "game_templates"
+version = "0.0.0"
+dependencies = [
+ "bsa",
+ "rayon",
+ "skyrim_anim_data",
+ "snafu",
+]
+
+[[package]]
 name = "gethostname"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2619,6 +2640,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
+name = "lz4_flex"
+version = "0.14.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f56455fff36934a9500d69062aec1c77037179b6f0669e4d5d6b72b84722d6a3"
+dependencies = [
+ "twox-hash",
+]
+
+[[package]]
 name = "macro_rules_attribute"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3414,6 +3444,7 @@ dependencies = [
  "egui_glass",
  "egui_widgets",
  "fast_hash",
+ "game_templates",
  "gui_shared",
  "hkx_patch",
  "mod_info",
@@ -4999,6 +5030,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
 
 [[package]]
+name = "twox-hash"
+version = "2.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "86a801b3cea342a06d468c8710662aa29e5e05e4f5c0d62f00bbb7f2ad7941c2"
+
+[[package]]
 name = "type-map"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6233,12 +6270,13 @@ name = "xtask"
 version = "0.0.0"
 dependencies = [
  "behavior_merge_types",
+ "game_templates",
  "hkx_io",
  "hkxcmd_ids",
  "rayon",
  "serde",
  "serde_json",
- "skyrim_anim_data",
+ "skyrim_data_dir",
 ]
 
 [[package]]

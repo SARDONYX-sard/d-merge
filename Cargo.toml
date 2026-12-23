@@ -64,6 +64,7 @@ winresource         = { version = "0.1.34", default-features = false }
 # Manual url
 ## serde-hkx-enhanced
 auto_charset       = { git = "https://github.com/SARDONYX-sard/serde-hkx-enhanced", rev = "c62a6ec8d14c242c91571318dc129529465d7cd9", default-features = false }
+bsa                = { git = "https://github.com/SARDONYX-sard/serde-hkx-enhanced", rev = "c62a6ec8d14c242c91571318dc129529465d7cd9" }
 winnow_ext         = { git = "https://github.com/SARDONYX-sard/serde-hkx-enhanced", rev = "c62a6ec8d14c242c91571318dc129529465d7cd9" }
 hkx         = { git = "https://github.com/SARDONYX-sard/serde-hkx-enhanced", rev = "c62a6ec8d14c242c91571318dc129529465d7cd9" }
 hkxcmd_ids  = { git = "https://github.com/SARDONYX-sard/serde-hkx-enhanced", rev = "c62a6ec8d14c242c91571318dc129529465d7cd9", default-features = false }
@@ -87,6 +88,7 @@ fnis_patch_gen       = { path = "./crates/core/fnis_patch_gen" }
 hkx_patch            = { path = "./crates/core/hkx_patch" }
 hkx_io               = { path = "./crates/core/hkx_io" }
 array_patch          = { path = "./crates/core/array_patch" }
+game_templates       = { path = "./crates/core/game_templates" }
 jwalk_glob           = { path = "./crates/core/jwalk_glob" }
 nemesis_diff         = { path = "./crates/gui/nemesis_diff" }
 pandora_patch        = { path = "./crates/gui/pandora_patch" }

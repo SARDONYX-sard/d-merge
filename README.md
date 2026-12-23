@@ -50,7 +50,7 @@ D:/MO2/mods/
 ├── d_merge_windows_egui/
 │       ├── .d_merge/
 │       │    └── translation.json
-│       ├── assets/                        <- templates files dir
+│       ├── assets/                        <- templates files dir (those of the game are made at the first start)
 │       ├── interface/                     <- dummy dir
 │       └── d_merge.exe               <- main exe
 │
@@ -97,7 +97,8 @@ D:/MO2/mods/
     - [x] AnimInfos(Only the directory and file name support the `$crc32[some/path]` macro syntax.)
 
 - hkx templates
-  - [x] Change xml to message_pack bin.
+  - [x] Made once from the archives (`.bsa`) of the installed game: LE, SE, AE, VR or Enderal.
+  - [x] A behavior without a template (e.g. of a new creature) is read from the hkx file of its mod, while patching.
 
 - Nemesis Patch
   - [x] Parallel merge.
@@ -185,6 +186,8 @@ d_merge (GPL-3.0-or-later)                          <- crates/gui
 │   │   ├── jwalk_glob (MIT OR Apache-2.0)
 │   │   └── skyrim_anim_data (GPL-3.0-or-later) (*)
 │   ├── behavior_merge_types (GPL-3.0-or-later) (*)
+│   ├── game_templates (GPL-3.0-or-later)
+│   │   └── skyrim_anim_data (GPL-3.0-or-later) (*)
 │   ├── gui_shared (MIT OR Apache-2.0) (*)
 │   ├── hkx_patch (GPL-3.0-or-later) (*)
 │   ├── mod_info (MIT OR Apache-2.0) (*)

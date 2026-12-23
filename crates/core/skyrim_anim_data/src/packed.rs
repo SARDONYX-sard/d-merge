@@ -11,13 +11,18 @@
 //! DefaultMale.txt..    the names, one after the other
 //! 93\r\n1\r\n3\r\n..   the text of the projects, without the number of them and their names
 //! ```
-//! All numbers are little endian. `cargo xtask gen anim-data` makes the files.
+//! All numbers are little endian. [`pack_adsf`] and [`pack_asdsf`] make the files from those of the game.
 
 use std::str::Utf8Error;
 
 use snafu::Snafu;
 
-use crate::lines::WriteLine as _;
+use crate::{
+    Str,
+    adsf::{Adsf, WriteError},
+    asdsf::Asdsf,
+    lines::WriteLine as _,
+};
 
 const MAGIC: &[u8; 8] = b"DMANIM01";
 
@@ -38,6 +43,47 @@ pub enum PackedError {
     /// The animation data has a text that is not UTF-8: {source}
     #[snafu(context(false))]
     NotUtf8 { source: Utf8Error },
+}
+
+/// A file of the game cannot be packed.
+#[derive(Debug, Snafu)]
+pub enum PackError {
+    #[snafu(display("{source}"), context(false))]
+    Read { source: crate::Error },
+
+    #[snafu(display("{source}"), context(false))]
+    Write { source: WriteError },
+
+    /// The text would not come out as it is.
+    Changed,
+
+    /// The animation data is over 4 GiB.
+    TooLong,
+}
+
+/// The packed file of the text of an `animationdatasinglefile.txt`.
+///
+/// # Errors
+/// It is not such a text.
+pub fn pack_adsf(text: &str) -> Result<Vec<u8>, PackError> {
+    pack(text, &Adsf::parse(text)?.to_texts()?)
+}
+
+/// The packed file of the text of an `animationsetdatasinglefile.txt`.
+///
+/// # Errors
+/// It is not such a text.
+pub fn pack_asdsf(text: &str) -> Result<Vec<u8>, PackError> {
+    pack(text, &Asdsf::parse(text)?.to_texts())
+}
+
+/// `projects`: the name and the text of each project of `text`.
+fn pack(text: &str, projects: &[(Str<'_>, String)]) -> Result<Vec<u8>, PackError> {
+    let packed = Packed { projects: projects.iter().map(|(name, text)| (&**name, &**text)).collect() };
+    if !packed.to_text().lines().eq(text.lines()) {
+        return Err(PackError::Changed);
+    }
+    packed.to_bytes().ok_or(PackError::TooLong)
 }
 
 impl<'a> Packed<'a> {

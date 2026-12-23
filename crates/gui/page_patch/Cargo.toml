@@ -30,6 +30,7 @@ fast_hash            = { workspace = true }
 behavior_merge       = { workspace = true, features = ["tracing"] }
 behavior_merge_types = { workspace = true } # the patches the conflict check looks at
 array_patch          = { workspace = true }
+game_templates       = { workspace = true }
 hkx_patch            = { workspace = true }
 nemesis_diff         = { workspace = true }
 egui_widgets         = { workspace = true }

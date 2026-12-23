@@ -1,0 +1,24 @@
+[package]
+name        = "game_templates"
+version     = "0.0.0"
+description = "D merge core: takes the templates (hkx) from the archives of the user's Skyrim"
+
+authors.workspace      = true
+categories             = ["development-tools"]
+edition.workspace      = true
+keywords               = ["skyrim"]
+license                = "GPL-3.0-or-later"
+readme                 = "../../../README.md"
+repository.workspace   = true
+rust-version.workspace = true
+
+[dependencies]
+bsa   = { workspace = true }
+rayon = { workspace = true }
+snafu = { workspace = true }
+
+# workspace members
+skyrim_anim_data = { workspace = true }
+
+[lints]
+workspace = true

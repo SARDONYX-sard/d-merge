@@ -91,8 +91,10 @@ Generates code from the resources (builds the heavy crates on first use).
   behaviors [<json>]              behaviors table json -> fnis_patch_gen generated_behaviors.rs
                                   (default: dummy/debug/behaviors_table.json)
   nemesis-indexes                 3rd person template indexes -> dummy/extracted_indexes.json
-  anim-data                       resource/xml/templates/**/animation(set)datasinglefile.txt
-                                  -> resource/assets/templates/**/*.bin";
+  templates [--check] [<Data>]    the .bsa of Skyrim SE -> resource/assets/templates (not in git)
+                                  (names: crates/core/game_templates/src/names.rs; default: the installed
+                                  Skyrim SE)
+                                  --check: writes nothing, fails if a template differs from the game";
 
 /// `gen` needs heavy crates (`behavior_merge`, ...), so it is a separate binary built with the
 /// `gen` feature: `cargo xtask release` stays fast and `cargo xtask gen` still just works.

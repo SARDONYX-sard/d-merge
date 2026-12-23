@@ -197,7 +197,7 @@ pub(super) const PATH_ACTIONS: PathActions =
     PathActions { open: gui_shared::fs::open_dir_of, pick: gui_shared::fs::pick_folder_from };
 
 /// `Auto`, where it applies; else its space. Returns whether it was clicked.
-fn auto_detect_button(ui: &mut egui::Ui, is_vfs: bool, i18n: &gui_shared::i18n::I18nMap) -> bool {
+pub(super) fn auto_detect_button(ui: &mut egui::Ui, is_vfs: bool, i18n: &gui_shared::i18n::I18nMap) -> bool {
     if cfg!(target_os = "windows") && is_vfs {
         ui.add(auto_detect(i18n)).on_hover_markdown(i18n.t(I18nKey::AutoDetectHover)).clicked()
     } else {

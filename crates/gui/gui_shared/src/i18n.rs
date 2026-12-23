@@ -1686,8 +1686,29 @@ pub enum I18nKey {
     /// No template found for
     TemplateNotFound,
 
-    /// No templates (.hkx / .xml under meshes/) in the template directory: check template_dir in the settings.
+    /// The behaviors of the game that the mods are merged into. Opens a window that shows their directory, or makes them again.
+    TemplatesDirHover,
+
+    /// Templates
+    TemplatesDirLabel,
+
+    /// Made the templates from
+    TemplatesDone,
+
+    /// Make the templates
+    TemplatesMakeButton,
+
+    /// Making the templates from Skyrim...
+    TemplatesMaking,
+
+    /// No templates (.hkx / .xml under meshes/) in the template directory: make them with the `Templates` button of the patch page.
     TemplatesNone,
+
+    /// The templates are made from the behaviors of the game. Select the Data directory of Skyrim. Any edition will do (LE, SE, AE, VR or Enderal).
+    TemplatesSelectHint,
+
+    /// Templates
+    TemplatesSelectLabel,
 
     /// 🎨 Edit
     ThemeEditorButton,

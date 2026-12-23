@@ -21,9 +21,10 @@ serde              = { workspace = true, optional = true }
 
 # workspace members (gen)
 behavior_merge_types = { workspace = true, optional = true }
+game_templates       = { workspace = true, optional = true }
 hkx_io               = { workspace = true, optional = true }
 hkxcmd_ids           = { workspace = true, optional = true }
-skyrim_anim_data     = { workspace = true, optional = true }
+skyrim_data_dir      = { workspace = true, optional = true }
 
 [[bin]]
 name = "xtask"
@@ -37,11 +38,12 @@ required-features = ["gen"]
 [features]
 gen = [
   "dep:behavior_merge_types",
+  "dep:game_templates",
   "dep:hkx_io",
   "dep:hkxcmd_ids",
   "dep:rayon",
   "dep:serde",
-  "dep:skyrim_anim_data",
+  "dep:skyrim_data_dir",
 ]
 
 [lints]

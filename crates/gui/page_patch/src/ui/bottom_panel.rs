@@ -45,7 +45,7 @@ impl PatchView<'_> {
                         .add(Button::new(label).glyph(Icon::Layers).min_size(egui::vec2(120.0, 40.0)).primary())
                         .clicked()
                     {
-                        self.page.run.start(
+                        self.page.start_merge(
                             ui.ctx(),
                             self.ctx.settings,
                             self.ctx.notify,
@@ -54,8 +54,34 @@ impl PatchView<'_> {
                         );
                     }
                 });
-                self.settings_extra_button(ui);
+                self.ui_right_buttons(ui);
             });
+        });
+    }
+
+    /// `[Templates] [Import/Export]`, at the right end. Each opens its window.
+    fn ui_right_buttons(&mut self, ui: &mut egui::Ui) {
+        let transfer = self.settings_extra_button();
+        let templates = Button::new(self.ctx.i18n.t(I18nKey::TemplatesDirLabel))
+            .glyph(Icon::FolderSearch)
+            .min_size(egui::vec2(120.0, 40.0));
+
+        let width = transfer.desired_size(ui).x + ui.spacing().item_spacing.x + templates.desired_size(ui).x;
+        if ui.available_size_before_wrap().x < width {
+            ui.end_row();
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui.add(transfer).clicked() {
+                self.page.settings_extra_open ^= true;
+            }
+
+            let hover = |ui: &mut egui::Ui| {
+                ui.label(self.page.templates.shown_dir());
+                ui.label(self.ctx.i18n.t(I18nKey::TemplatesDirHover));
+            };
+            if ui.add(templates).on_hover_ui(hover).clicked() {
+                self.page.templates.toggle_window(self.ctx.settings);
+            }
         });
     }
 

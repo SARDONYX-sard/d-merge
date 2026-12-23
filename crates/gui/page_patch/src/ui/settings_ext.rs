@@ -82,17 +82,8 @@ impl Default for SettingsExtraState {
 }
 
 impl PatchView<'_> {
-    pub(super) fn settings_extra_button(&mut self, ui: &mut egui::Ui) {
-        let button =
-            Button::new(transfer_label(self.ctx.i18n)).glyph(Icon::FolderSearch).min_size(egui::vec2(120.0, 40.0));
-        if ui.available_size_before_wrap().x < button.desired_size(ui).x {
-            ui.end_row();
-        }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.add(button).clicked() {
-                self.page.settings_extra_open ^= true;
-            }
-        });
+    pub(super) fn settings_extra_button(&self) -> Button {
+        Button::new(transfer_label(self.ctx.i18n)).glyph(Icon::FolderSearch).min_size(egui::vec2(120.0, 40.0))
     }
 
     pub(super) fn ui_settings_extra_window(&mut self, ctx: &egui::Context) {

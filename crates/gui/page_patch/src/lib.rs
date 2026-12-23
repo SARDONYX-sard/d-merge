@@ -11,13 +11,15 @@
 //!
 //! # Layout of this crate
 //! - logic, testable without egui: [`fetch`] (read the mod list in the background), [`run`] (run
-//!   the merge), [`visible_mods`] (filter, sort, range selection), [`conflicts`] (`+` and `-`)
+//!   the merge), [`templates`] (make them from the game at the first start), [`visible_mods`] (filter,
+//!   sort, range selection), [`conflicts`] (`+` and `-`)
 //! - drawing: [`ui`]
 
 mod conflicts;
 mod fetch;
 mod hidden;
 mod run;
+mod templates;
 mod ui;
 mod visible_mods;
 
@@ -37,6 +39,7 @@ use self::{
     conflicts::{ConflictScan, ScannedMod},
     fetch::{FetchEvent, ModListFetch},
     run::PatchRun,
+    templates::Templates,
     visible_mods::VisibleMods,
 };
 
@@ -75,6 +78,7 @@ pub struct PatchPollCtx<'a> {
 pub struct PatchPage {
     fetch: ModListFetch,
     run: PatchRun,
+    templates: Templates,
     visible: VisibleMods,
     /// Mirrors the enabled state of all visible mods: the "check all" box in the table header.
     check_all: bool,
@@ -109,6 +113,7 @@ impl Default for PatchPage {
         Self {
             fetch: ModListFetch::default(),
             run: PatchRun::default(),
+            templates: Templates::default(),
             visible: VisibleMods::default(),
             check_all: false,
             selected_rows: Default::default(),
@@ -133,6 +138,9 @@ impl PatchPage {
     pub fn poll(&mut self, egui_ctx: &egui::Context, ctx: PatchPollCtx<'_>) {
         if let Some(event) = self.fetch.poll() {
             self.on_fetch_event(event, egui_ctx, ctx.settings, ctx.i18n, ctx.notify, ctx.runtime);
+        }
+        if self.templates.poll(egui_ctx, ctx.settings, ctx.notify, ctx.i18n) {
+            self.start_merge(egui_ctx, ctx.settings, ctx.notify, ctx.i18n, ctx.runtime);
         }
         let checked = if self.run.poll(ctx.notify, ctx.i18n) { self.conflicts.on_merge_ended() } else { None };
         if self.run.is_running() {
@@ -192,6 +200,26 @@ impl PatchPage {
     #[inline]
     pub const fn take_resolve(&mut self) -> Option<ResolveRequest> {
         self.resolve.take()
+    }
+
+    /// The templates are being made (or looked for), so no work can be opened yet.
+    #[inline]
+    pub const fn is_making_templates(&self) -> bool {
+        self.templates.is_working()
+    }
+
+    /// Starts a merge of the enabled mods, or lets it wait for the templates.
+    fn start_merge(
+        &mut self,
+        egui_ctx: &egui::Context,
+        settings: &PatchSettings,
+        notify: &mut Notification,
+        i18n: &I18nMap,
+        runtime: &tokio::runtime::Runtime,
+    ) {
+        if self.templates.is_ready_to_merge() {
+            self.run.start(egui_ctx, settings, notify, i18n, runtime);
+        }
     }
 
     /// The user asked for the check.
@@ -261,7 +289,7 @@ impl PatchPage {
 
                 if settings.behavior.auto_run {
                     settings.mod_list_mut().iter_mut().for_each(|m| m.enabled = true);
-                    self.run.start(egui_ctx, settings, notify, i18n, runtime);
+                    self.start_merge(egui_ctx, settings, notify, i18n, runtime);
                 }
             }
             FetchEvent::Empty { elapsed } => {

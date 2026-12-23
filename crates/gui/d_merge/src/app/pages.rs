@@ -53,6 +53,9 @@ impl App {
 
     /// The window of the user patch: it stays when another page is shown.
     pub(crate) fn ui_user_patch_window(&mut self, ctx: &egui::Context) {
+        if self.patch.is_making_templates() {
+            return; // Its work is made of them.
+        }
         self.patch_editor.user_patch_window(
             ctx,
             &self.i18n,
@@ -87,6 +90,11 @@ impl App {
     }
 
     pub(crate) fn ui_patch_editor_page(&mut self, ui: &mut egui::Ui) {
+        if self.patch.is_making_templates() {
+            // The first start: the work that was open is made of them. The progress is in the notification.
+            ui.centered_and_justified(|ui| ui.spinner());
+            return;
+        }
         let ctx = PatchEditorPageCtx {
             panel_frame: Self::panel_frame(),
             i18n: &self.i18n,
