@@ -1,13 +1,10 @@
-//! `cargo x gen <what>`: code and assets generated from `resource/` (git submodule) and `xtask/data/`.
-//!
-//! Only `anim-data` writes into the submodule (its committed `.bin` assets).
+//! `cargo x gen <what>`: code generated from `resource/` (git submodule) and `xtask/data/`.
 //!
 //! A separate binary (`xtask-gen`), built only with the `gen` feature; `cargo x gen` runs it.
 //! Separate, so that building it never has to replace the running `xtask` executable
 //! (Windows cannot overwrite a running exe).
 
 mod alt_groups;
-mod anim_data;
 mod behavior_table;
 mod behaviors;
 mod nemesis_indexes;
@@ -32,7 +29,6 @@ fn run(args: &[String]) -> Result {
     let ws = workspace_root();
     let (what, rest) = args.split_first().ok_or("usage: cargo x gen <what> (see `cargo x help gen`)")?;
     match what.as_str() {
-        "anim-data" => anim_data::run(&ws),
         "alt-groups" => alt_groups::run(&ws),
         "behavior-table" => behavior_table::run(&ws),
         "behaviors" => {

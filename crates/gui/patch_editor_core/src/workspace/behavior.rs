@@ -116,21 +116,11 @@ pub fn class_attribute(text: &str) -> &str {
     text.split_once("class=\"").and_then(|(_, rest)| rest.split('"').next()).unwrap_or_default()
 }
 
-/// File stem of the anim set data template (`meshes/animationsetdatasinglefile.bin|txt`).
+/// File stem of the anim set data template (`meshes/animationsetdatasinglefile.txt`).
 pub const ASDSF: &str = "animationsetdatasinglefile";
 
-/// File stem of the clip data template (`meshes/animationdatasinglefile.bin|txt`).
+/// File stem of the clip data template (`meshes/animationdatasinglefile.txt`).
 pub const ADSF: &str = "animationdatasinglefile";
-
-/// d-merge's `animationsetdatasinglefile.bin` (MessagePack) -> the original txt.
-fn asdsf_bin_to_txt(bytes: &[u8]) -> Result<String, String> {
-    use skyrim_anim_data::{
-        asdsf::alt::{AltAsdsf, ser::serialize_alt_asdsf},
-        diff_line::DiffLines,
-    };
-    let asdsf: AltAsdsf<'_> = rmp_serde::from_slice(bytes).map_err(|e| e.to_string())?;
-    serialize_alt_asdsf(asdsf, DiffLines::DEFAULT, Default::default()).map_err(|e| e.to_string())
-}
 
 /// Cache file name of an id: `/` (anim set ids) can not be in a file name.
 pub fn cache_file(id: &str) -> String {
@@ -174,16 +164,14 @@ impl Behavior {
                 pandora_doc_ids: Vec::new(),
             });
         }
-        let bytes = std::fs::read(template_path).map_err(|e| format!("{}: {e}", template_path.display()))?;
-        let is_bin = template_path.extension().is_some_and(|e| e.eq_ignore_ascii_case("bin"));
         let asdsf = template_path.file_stem().is_some_and(|s| s.eq_ignore_ascii_case(ASDSF));
+        // Saved works still name the `.bin` that was here before.
+        let text_path = template_path.with_extension("txt");
+        let template_path = if asdsf { &text_path } else { template_path };
         let error = |e: String| format!("{}: {e}", template_path.display());
+        let bytes = std::fs::read(template_path).map_err(|e| error(e.to_string()))?;
         if asdsf {
-            let text = if is_bin {
-                asdsf_bin_to_txt(&bytes).map_err(error)?
-            } else {
-                String::from_utf8_lossy(&bytes).into_owned()
-            };
+            let text = String::from_utf8_lossy(&bytes);
             let objects = nemesis_diff::asdsf::anim_sets(&text.replace("\r\n", "\n"))
                 .map_err(error)?
                 .into_iter()

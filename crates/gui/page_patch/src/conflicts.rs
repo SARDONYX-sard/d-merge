@@ -51,7 +51,7 @@ use gui_shared::{
 };
 use hkx_patch::{Edit, Place, element_text, parse_nemesis};
 use parking_lot::Mutex;
-use sonic_rs::{JsonContainerTrait as _, JsonValueTrait as _};
+use skyrim_anim_data::patch::Written;
 
 /// How much of a value is kept to show. The whole value is in the mod's file.
 const PREVIEW_CHARS: usize = 400;
@@ -575,10 +575,14 @@ fn read_array(
         }
     }
 
+    push_elements(target, &place.to_string(), &writes, owners, points);
+}
+
+/// The elements of the array at `path` that mods disagree on.
+fn push_elements(target: &str, path: &str, writes: &ElementWrites, owners: &Owners, points: &mut Vec<Point>) {
     let agreed = writes.values().filter(|element| !element_differs(element));
     agreed.flatten().for_each(|(owner, _)| owners.note_useful(*owner));
 
-    let path = place.to_string();
     let mut groups: Vec<ElementGroup<'_>> = Vec::new();
     for (&index, element) in writes.iter().filter(|(_, element)| element_differs(element)) {
         let owners_here = element_owners(element);
@@ -598,7 +602,7 @@ fn read_array(
         }
     }
     for group in groups {
-        group.push_to(target, &path, owners, points);
+        group.push_to(target, path, owners, points);
     }
 }
 
@@ -654,22 +658,12 @@ fn push_if_different(target: &str, path: &str, mut values: Vec<Value>, owners: &
     }
 }
 
-/// The names serde writes a field's patch with, for [`flatten`]. A rename there is to be made here too:
-/// the tests read real patches of those types, and fail until it is.
-mod anim_json {
-    /// A field patched as one value (`{ "patch": { .., "value": .. } }`).
-    pub(super) const ONE_PATCH: &str = "patch";
-    pub(super) const ONE_PATCH_VALUE: &str = "value";
-    /// The pushes of an array of a field patch (`NonNestedArrayDiff::seq`): they conflict with nothing.
-    pub(super) const PUSHES: &str = "seq";
-}
-
 /// What a patch does to a file of animation data.
 enum AnimChange<'a> {
     /// Puts the whole file there: compared as one value.
     File { name: &'a str, json: String },
-    /// Changes fields of the file: compared field by field.
-    Fields { name: &'a str, fields: sonic_rs::Value },
+    /// Changes places of the file: compared one by one.
+    Places { name: &'a str, written: Vec<(String, Written)> },
     /// Adds a file, or lines to a header: the merge keeps them all.
     Kept,
 }
@@ -677,13 +671,14 @@ enum AnimChange<'a> {
 fn adsf_change<'a>(patch: &'a adsf::PatchKind<'_>) -> AnimChange<'a> {
     use adsf::PatchKind;
     match patch {
-        PatchKind::SpecifiedAnim { name_clip: name, patch, .. } => AnimChange::File { name, json: as_json(patch) },
-        PatchKind::SpecifiedMotion { index: name, patch, .. } => AnimChange::File { name, json: as_json(patch) },
-        PatchKind::EditAnim(edit) => AnimChange::Fields { name: edit.name_clip, fields: as_fields(&edit.patch) },
-        PatchKind::EditMotion(edit) => AnimChange::Fields { name: edit.clip_id, fields: as_fields(&edit.patch) },
-        PatchKind::ProjectNamesHeader(_)
-        | PatchKind::AnimDataHeader(_)
-        | PatchKind::AddAnim(_)
+        PatchKind::PutClip { name_clip: name, clip } => AnimChange::File { name, json: as_json(clip) },
+        PatchKind::PutMotion { clip_id: name, motion } => AnimChange::File { name, json: as_json(motion) },
+        PatchKind::EditClip { name_clip: name, patch } => AnimChange::Places { name, written: patch.written() },
+        PatchKind::EditMotion { clip_id: name, patch } => AnimChange::Places { name, written: patch.written() },
+        PatchKind::ProjectNames(_)
+        | PatchKind::AddHeader(_)
+        | PatchKind::EditHeader(_)
+        | PatchKind::AddClip(_)
         | PatchKind::AddMotion(_) => AnimChange::Kept,
     }
 }
@@ -691,36 +686,29 @@ fn adsf_change<'a>(patch: &'a adsf::PatchKind<'_>) -> AnimChange<'a> {
 fn asdsf_change<'a>(patch: &'a asdsf::PatchKind<'_>) -> AnimChange<'a> {
     use asdsf::PatchKind;
     match patch {
-        PatchKind::AddAnimSet { file_name, patch, .. } => AnimChange::File { name: file_name, json: as_json(patch) },
-        PatchKind::EditAnimSet(edit) => AnimChange::Fields { name: edit.file_name, fields: as_fields(&edit.patch) },
-        PatchKind::TxtProjectHeader(_) | PatchKind::SubTxtHeader(_) => AnimChange::Kept,
+        PatchKind::AddSet { file_name, set, replaces: true } => {
+            AnimChange::File { name: file_name, json: as_json(set) }
+        }
+        PatchKind::EditSet { file_name, patch } => AnimChange::Places { name: file_name, written: patch.written() },
+        PatchKind::AddSet { replaces: false, .. } | PatchKind::ProjectNames(_) | PatchKind::SetNames(_) => {
+            AnimChange::Kept
+        }
     }
 }
 
-/// The patches of animation data have many types of fields: as JSON, they are all compared one way.
-fn as_json(patch: &impl serde::Serialize) -> String {
-    sonic_rs::to_string(patch).unwrap_or_else(|err| {
+fn as_json(file: &impl serde::Serialize) -> String {
+    sonic_rs::to_string(file).unwrap_or_else(|err| {
         tracing::error!("a patch of animation data is left out of the check: {err}");
         "null".to_owned()
     })
 }
 
-/// [`as_json`], to walk its fields.
-///
-/// Not `sonic_rs::to_value`: that puts the fields in another order each time, so the same value of two
-/// mods would not be the same text.
-fn as_fields(patch: &impl serde::Serialize) -> sonic_rs::Value {
-    sonic_rs::from_str(&as_json(patch)).unwrap_or_default()
-}
-
 /// `changes`: the project (e.g. `DefaultMale~1`), the mod (its directory) and what it does.
 ///
-/// Each field that is not `null` is a change at `<target>/<name>/<field>`, e.g. mod `a` sets
-/// `play_back_speed` to `1.1`:
+/// e.g. mod `a` sets `play_back_speed` to `1.1`: the place is `DefaultMale~1/Dodge~644/play_back_speed`
 ///
-/// ```json
-/// "DefaultMale~1", "D:/mods/a/Nemesis_Engine/mod/a", "Dodge~644",
-/// { "name": null, "play_back_speed": { "patch": { .. "value": "1.1" } }, "trigger_names_patches": { "one": {}, "seq": [] } }
+/// ```text
+/// "DefaultMale~1", "D:/mods/a/Nemesis_Engine/mod/a", "Dodge~644", [("play_back_speed", Value("1.1"))]
 /// ```
 fn read_anim_data<'a>(
     target: &str,
@@ -729,55 +717,42 @@ fn read_anim_data<'a>(
     points: &mut Vec<Point>,
 ) {
     let mut places: BTreeMap<String, Vec<Value>> = BTreeMap::new();
+    let mut arrays: BTreeMap<String, ElementWrites> = BTreeMap::new();
     for (project, mod_dir, change) in changes {
         let Some(&owner) = owners.by_dir.get(&dir_key(mod_dir)) else { continue };
-        match change {
+        let (name, written) = match change {
             AnimChange::File { name, json } => {
                 places.entry(format!("{project}/{name}")).or_default().push(value_of_text(owner, &json));
+                continue;
             }
-            AnimChange::Fields { name, fields } => {
-                flatten(&mut format!("{project}/{name}"), &fields, owner, &mut places);
+            AnimChange::Places { name, written } => (name, written),
+            AnimChange::Kept => {
+                owners.note_useful(owner);
+                continue;
             }
-            AnimChange::Kept => owners.note_useful(owner),
+        };
+        for (place, written) in written {
+            let path = format!("{project}/{name}/{place}");
+            match written {
+                Written::Value(text) => places.entry(path).or_default().push(value_of_text(owner, &text)),
+                Written::Entries(entries) => {
+                    let writes = arrays.entry(path).or_default();
+                    for (index, text) in entries {
+                        let text = text.unwrap_or_else(|| REMOVED_ELEMENT.to_owned());
+                        writes.entry(index).or_default().push((owner, text));
+                    }
+                }
+                Written::Added => owners.note_useful(owner),
+            }
         }
     }
 
     for (path, values) in places {
         push_if_different(target, &path, values, owners, points);
     }
-}
-
-/// What `owner` puts somewhere, from the JSON of animation data.
-fn sonic_value(owner: u32, value: &sonic_rs::Value) -> Value {
-    value_of_text(owner, &sonic_rs::to_string(value).unwrap_or_default())
-}
-
-/// The leaves of a patch, each at `<place>/<field>/..`. See [`read_anim_data`].
-///
-/// `place` is one buffer for the whole walk: a patch has many fields, and few of them are leaves.
-fn flatten(place: &mut String, value: &sonic_rs::Value, owner: u32, places: &mut BTreeMap<String, Vec<Value>>) {
-    if value.is_null() {
-        return;
+    for (path, writes) in arrays {
+        push_elements(target, &path, &writes, owners, points);
     }
-
-    // A field patched as one value: one change.
-    if let Some(inner) = value.get(anim_json::ONE_PATCH).and_then(|patch| patch.get(anim_json::ONE_PATCH_VALUE)) {
-        places.entry(place.clone()).or_default().push(sonic_value(owner, inner));
-        return;
-    }
-
-    if let Some(object) = value.as_object() {
-        for (key, field) in object.iter().filter(|(key, _)| *key != anim_json::PUSHES) {
-            let at = place.len();
-            place.push('/');
-            place.push_str(key);
-            flatten(place, field, owner, places);
-            place.truncate(at);
-        }
-        return;
-    }
-
-    places.entry(place.clone()).or_default().push(sonic_value(owner, value));
 }
 
 /// The scan's state in the page. See the module docs.
@@ -1082,10 +1057,8 @@ impl ConflictScan {
 
 #[cfg(test)]
 mod tests {
-    use behavior_merge_types::adsf::{AdsfPatch, EditAnim, PatchKind};
-    use skyrim_anim_data::adsf::{
-        normal::ClipAnimDataBlock, patch::de::others::clip_anim::deserializer::parse_clip_anim_diff_patch,
-    };
+    use behavior_merge_types::adsf::{AdsfPatch, PatchKind};
+    use skyrim_anim_data::adsf::{Clip, ClipPatch};
 
     use super::*;
 
@@ -1484,10 +1457,10 @@ mod tests {
     }
 
     /// The mod at `mod_dir` makes the change `diff`, a [`speed_diff`], to `D~1`.
-    fn edit_speed<'a>(mod_dir: &'a str, diff: &'a str) -> AdsfPatch<'a> {
-        let patch = parse_clip_anim_diff_patch(diff, 1).unwrap_or_else(|e| panic!("{e}"));
-        let edit = EditAnim { patch, priority: 1, name_clip: "Dodge~644" };
-        AdsfPatch { target: "D~1", id: mod_dir, patch: PatchKind::EditAnim(edit) }
+    fn edit_clip<'a>(mod_dir: &'a str, diff: &'a str) -> AdsfPatch<'a> {
+        let patch = ClipPatch::parse(diff, 1).unwrap_or_else(|e| panic!("{e}"));
+        let patch = PatchKind::EditClip { name_clip: "Dodge~644", patch };
+        AdsfPatch { target: "D~1", id: mod_dir, priority: 1, patch }
     }
 
     const LOW: &str = r"D:\mods\low";
@@ -1497,21 +1470,35 @@ mod tests {
     fn anim_data_fields_are_compared_by_their_place() {
         let (one, two) = (speed_diff("1.1"), speed_diff("2"));
 
-        let found = read_adsf(&[edit_speed(LOW, &one), edit_speed(HIGH, &two)]);
+        let found = read_adsf(&[edit_clip(LOW, &one), edit_clip(HIGH, &two)]);
         assert_eq!(found.points.len(), 1);
         assert_eq!(&*found.points[0].path, "D~1/Dodge~644/play_back_speed");
 
-        assert!(read_adsf(&[edit_speed(LOW, &one), edit_speed(HIGH, &one)]).points.is_empty());
-        assert!(read_adsf(&[edit_speed(LOW, &one), edit_speed(LOW, &two)]).points.is_empty(), "one mod");
+        assert!(read_adsf(&[edit_clip(LOW, &one), edit_clip(HIGH, &one)]).points.is_empty());
+        assert!(read_adsf(&[edit_clip(LOW, &one), edit_clip(LOW, &two)]).points.is_empty(), "one mod");
+    }
+
+    /// The triggers of a clip, which the mods count from the template's.
+    #[test]
+    fn anim_data_lists_are_compared_by_element() {
+        let diff = |new: &str| {
+            format!(
+                "Dodge\n644\n1\n0\n0\n2\na\n<!-- MOD_CODE ~m~ OPEN -->\n{new}\n<!-- ORIGINAL -->\nb\n<!-- CLOSE -->\n"
+            )
+        };
+        let (one, two, more) = (diff("c"), diff("d"), diff("c\ne"));
+        let found = read_adsf(&[edit_clip(LOW, &one), edit_clip(HIGH, &two)]);
+        assert_eq!(paths(&found), ["D~1/Dodge~644/trigger_names/[1:2]"]);
+        assert!(read_adsf(&[edit_clip(LOW, &one), edit_clip(HIGH, &more)]).points.is_empty(), "`e` is new");
     }
 
     /// The fields are always written in one order: else the same file would not be the same text.
     #[test]
     fn the_same_file_from_two_mods_is_no_conflict() {
         let clip = |id, speed: &'static str| {
-            let patch = ClipAnimDataBlock { play_back_speed: speed.into(), ..Default::default() };
-            let patch = PatchKind::SpecifiedAnim { name_clip: "Dodge~644", patch, priority: 1 };
-            AdsfPatch { target: "D~1", id, patch }
+            let clip = Clip { play_back_speed: speed.into(), ..Default::default() };
+            let patch = PatchKind::PutClip { name_clip: "Dodge~644", clip };
+            AdsfPatch { target: "D~1", id, priority: 1, patch }
         };
         assert!(read_adsf(&[clip(LOW, "1"), clip(HIGH, "1")]).points.is_empty());
 
@@ -1521,7 +1508,7 @@ mod tests {
 
     #[test]
     fn added_clips_do_not_conflict() {
-        let add = |id| AdsfPatch { target: "D~1", id, patch: PatchKind::AddAnim(ClipAnimDataBlock::default()) };
+        let add = |id| AdsfPatch { target: "D~1", id, priority: 1, patch: PatchKind::AddClip(Clip::default()) };
         assert!(read_adsf(&[add(LOW), add(HIGH)]).points.is_empty());
     }
 

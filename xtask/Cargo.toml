@@ -17,14 +17,12 @@ serde_json = { workspace = true, features = ["preserve_order"] } # license-tree:
 
 # gen
 rayon              = { workspace = true, optional = true }
-rmp-serde          = { workspace = true, optional = true }
 serde              = { workspace = true, optional = true }
 
 # workspace members (gen)
 behavior_merge_types = { workspace = true, optional = true }
 hkx_io               = { workspace = true, optional = true }
 hkxcmd_ids           = { workspace = true, optional = true }
-skyrim_anim_data     = { workspace = true, optional = true, features = ["alt_map", "serde"] }
 
 [[bin]]
 name = "xtask"
@@ -41,9 +39,7 @@ gen = [
   "dep:hkx_io",
   "dep:hkxcmd_ids",
   "dep:rayon",
-  "dep:rmp-serde",
   "dep:serde",
-  "dep:skyrim_anim_data",
 ]
 
 [lints]

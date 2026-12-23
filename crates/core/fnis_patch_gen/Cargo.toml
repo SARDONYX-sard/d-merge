@@ -34,7 +34,7 @@ array_patch          = { workspace = true }
 hkx_patch            = { workspace = true }
 jwalk_glob           = { workspace = true }
 behavior_merge_types = { workspace = true }
-skyrim_anim_data     = { workspace = true, features = ["alt_map", "serde"] }
+skyrim_anim_data     = { workspace = true }
 skyrim_crc           = { workspace = true }
 skyrim_esp           = { workspace = true }
 stdx                 = { workspace = true }

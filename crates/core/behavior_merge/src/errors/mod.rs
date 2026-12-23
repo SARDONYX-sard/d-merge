@@ -53,68 +53,23 @@ pub enum Error {
         source: hkx::ReadError,
     },
 
-    /// Failed to parse adsf template
-    #[snafu(display("[animationdatasinglefile template Parse Error]{}:\n{source}", path.display()))]
-    FailedParseAdsfTemplate { source: rmp_serde::decode::Error, path: PathBuf },
+    /// A patch or the template of `animationdatasinglefile.txt` or `animationsetdatasinglefile.txt` is not valid.
+    #[snafu(display("[Animation data Parse Error] {}:\n{source}", path.display()))]
+    AnimDataParse { source: ReadableError, path: PathBuf },
 
-    /// Failed to diff line patch error
-    #[snafu(display("[{} -> {} patch Parse Error]{}:\n{source}", kind.as_str(), sub_kind.as_str(), path.display()))]
-    FailedSerializeAdsf {
-        source: skyrim_anim_data::adsf::alt::ser::SerializeError,
-        kind: AnimPatchErrKind,
-        sub_kind: AnimPatchErrSubKind,
-        path: PathBuf,
-    },
+    /// A patch changes something that the template does not have.
+    #[snafu(display("[Animation data Error] {mod_id}:\nthere is no `{name}` in `{target}` to change"))]
+    MissingAnimData { mod_id: String, target: String, name: String },
 
-    /// Failed to diff line patch error
-    #[snafu(display("[{} -> {} patch Parse Error]{}:\n{source}", kind.as_str(), sub_kind.as_str(), path.display()))]
-    FailedSerializeAsdsf {
-        source: skyrim_anim_data::asdsf::alt::ser::SerializeError,
-        kind: AnimPatchErrKind,
-        sub_kind: AnimPatchErrSubKind,
-        path: PathBuf,
-    },
+    /// A patch does not fit to the template.
+    #[snafu(display("[Animation data Error] {mod_id}:\n`{name}` in `{target}`: {source}"))]
+    AnimPatchOutOfRange { mod_id: String, target: String, name: String, source: array_patch::OutOfRange },
 
-    /// Failed to diff line patch error
-    #[snafu(display("[{} -> {} patch Parse Error]{}:\n{source}", kind.as_str(), sub_kind.as_str(), path.display()))]
-    FailedDiffLinesPatch {
-        source: skyrim_anim_data::diff_line::error::Error,
-        kind: AnimPatchErrKind,
-        sub_kind: AnimPatchErrSubKind,
-        path: PathBuf,
-    },
+    #[snafu(transparent)]
+    AdsfWrite { source: skyrim_anim_data::adsf::WriteError },
 
-    /// Failed to parse adsf patch
-    #[snafu(display("[animationdatasinglefile anim_data_header(Replace/Remove) patch Parse Error]{}:\n{source}", path.display()))]
-    FailedParseAdsfAnimDataHeaderPatch { source: skyrim_anim_data::adsf::patch::de::error::Error, path: PathBuf },
-
-    /// Failed to parse adsf patch
-    #[snafu(display("[animationdatasinglefile edit anim(Replace/Remove) patch Parse Error]{}:\n{source}", path.display()))]
-    FailedParseEditAdsfClipAnimPatch { source: skyrim_anim_data::adsf::patch::de::error::Error, path: PathBuf },
-
-    /// Failed to parse adsf patch
-    #[snafu(display("[animationdatasinglefile edit motion(Replace/Remove) patch Parse Error]{}:\n{source}", path.display()))]
-    FailedParseEditAdsfClipMotionPatch { source: skyrim_anim_data::adsf::patch::de::error::Error, path: PathBuf },
-
-    /// Failed to find an animation block identified by its target and clip name.
-    #[snafu(display("[animationdatasinglefile animation not found] target: {target}, name_clip: {name_clip}"))]
-    MissingAdsfAnimClip { target: String, name_clip: String },
-
-    /// Failed to find a motion block identified by its target and index.
-    #[snafu(display("[animationdatasinglefile motion not found] target: {target}, index: {index}"))]
-    MissingAdsfMotion { target: String, index: String },
-
-    /// Failed to parse asdsf patch
-    #[snafu(display("[animationsetdatasinglefile add patch Parse Error]{}:\n{source}", path.display()))]
-    FailedParseAsdsfPatch { source: ReadableError, path: PathBuf },
-
-    /// Failed to parse adsf patch
-    #[snafu(display("[animationsetdatasinglefile edit(Replace/Remove) patch Parse Error]{}:\n{source}", path.display()))]
-    FailedParseEditAsdsfPatch { source: skyrim_anim_data::asdsf::patch::de::error::Error, path: PathBuf },
-
-    /// Failed to parse adsf patch
-    #[snafu(display("[animationdatasinglefile add patch Parse Error]{}:\n{source}", path.display()))]
-    FailedParseAdsfPatch { source: ReadableError, path: PathBuf },
+    #[snafu(transparent)]
+    AsdsfWrite { source: skyrim_anim_data::asdsf::WriteError },
 
     /// Event or variable names do not fit to their infos.
     #[snafu(display("[Event / variable names Error] {}:\n{source}", path.display()))]
@@ -182,46 +137,6 @@ pub enum NamesError {
 
     #[snafu(display("the lengths of these arrays must be the same: {differences}\n  in {id} hkbBehaviorGraphData"))]
     Lengths { id: String, differences: String },
-}
-
-#[derive(Debug, Clone)]
-pub enum AnimPatchErrKind {
-    Adsf,
-    Asdsf,
-}
-
-impl AnimPatchErrKind {
-    const fn as_str(&self) -> &'static str {
-        match self {
-            Self::Adsf => "animationdatasinglefile",
-            Self::Asdsf => "animationsetdatasinglefile",
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-pub enum AnimPatchErrSubKind {
-    /// kind: adsf
-    ProjectNamesHeader,
-    /// kind: adsf
-    AnimDataHeader,
-
-    /// kind: asdsf
-    TxtProjectHeader,
-
-    /// kind: asdsf
-    SubTxtHeader,
-}
-
-impl AnimPatchErrSubKind {
-    const fn as_str(&self) -> &'static str {
-        match self {
-            Self::ProjectNamesHeader => "project names header",
-            Self::SubTxtHeader => "sub txt names header",
-            Self::AnimDataHeader => "anim header",
-            Self::TxtProjectHeader => "txt project header",
-        }
-    }
 }
 
 #[derive(Debug, Clone)]

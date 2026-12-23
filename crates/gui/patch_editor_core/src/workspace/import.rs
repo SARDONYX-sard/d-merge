@@ -12,7 +12,7 @@ use super::{
     behavior::{ADSF, ASDSF, Behavior},
     export::owned_key,
     locations::{
-        anim_template_path, code_dirs, code_of, file_name_of, file_stem, joined, meshes_path_of_folder, mod_root_of,
+        anim_template_path, code_dirs, code_of, file_name_of, file_stem, meshes_path_of_folder, mod_root_of,
         pandora_dir, patch_folders,
     },
     mod_info::{pandora_info, parse_info},
@@ -51,14 +51,11 @@ pub(super) fn import_asdsf(
     if !dir.is_dir() {
         return Ok(None);
     }
-    let mut template = joined(template_root, &["meshes", ASDSF]);
-    if !["bin", "txt"].iter().any(|ext| {
-        template.set_extension(ext);
-        template.is_file()
-    }) {
+    let template = anim_template_path(template_root, ASDSF);
+    if !template.is_file() {
         skipped.push(ASDSF.to_string());
         return Ok(None);
-    };
+    }
     let mut behavior = Behavior::open(&template)?;
     for project in read_dir(&dir)?.filter(|p| p.is_dir()) {
         let project_name = file_name_of(&project);

@@ -19,7 +19,6 @@ indexmap            = { workspace = true }
 jwalk               = { workspace = true }
 fast_hash           = { workspace = true }
 rayon               = { workspace = true }
-rmp-serde           = { workspace = true }
 serde               = { workspace = true }
 snafu               = { workspace = true }
 sonic-rs            = { workspace = true }
@@ -36,7 +35,7 @@ hkxcmd_ids           = { workspace = true }
 fnis_patch_gen       = { workspace = true }
 behavior_merge_types = { workspace = true }
 jwalk_glob           = { workspace = true }
-skyrim_anim_data     = { workspace = true, features = ["alt_map", "serde"] }
+skyrim_anim_data     = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt", "macros"] }

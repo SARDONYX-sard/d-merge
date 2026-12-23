@@ -79,10 +79,10 @@ pub async fn behavior_gen(patches: PatchMaps, config: Config) -> Result<()> {
             s.spawn(|_| fnis_convert_errors = io_job_runner.convert());
         }
         s.spawn(|_| {
-            adsf_errors = apply_adsf_patches(owned_adsf_patches, &patches, &config, fnis_adsf_patches);
+            adsf_errors = apply_adsf_patches(owned_adsf_patches, &config, fnis_adsf_patches);
         });
         s.spawn(|_| {
-            asdsf_errors = apply_asdsf_patches(owned_asdsf_patches, &patches, &config, fnis_asdsf_patches);
+            asdsf_errors = apply_asdsf_patches(owned_asdsf_patches, &config, fnis_asdsf_patches);
         });
         s.spawn(|_| {
             patched_hkx_errors = Some(apply_and_gen_patched_hkx(&owned_patches, &config, fnis_hkx_patches));

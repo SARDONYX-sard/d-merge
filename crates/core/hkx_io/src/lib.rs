@@ -255,15 +255,6 @@ mod tests {
             objects
         }
 
-        /// Flags are written in another order than by Nemesis, which a patch reads the same.
-        fn flags_sorted(line: &str) -> Vec<&str> {
-            let mut parts: Vec<&str> = line.split(['|', '<', '>']).collect();
-            if line.contains('|') {
-                parts.sort_unstable();
-            }
-            parts
-        }
-
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../resource");
         // Not each template: the XML are of LE, and some values of SE are others (e.g. of the draugr).
         let file = "meshes/actors/character/behaviors/idlebehavior";
@@ -274,7 +265,7 @@ mod tests {
         assert!(actual.keys().eq(expected.keys()));
         for (id, lines) in expected {
             for (actual, expected) in actual[id].iter().zip(&lines) {
-                assert_eq!(flags_sorted(actual), flags_sorted(expected), "{id}");
+                assert_eq!(actual, expected, "{id}");
             }
             assert_eq!(actual[id].len(), lines.len(), "{id}");
         }

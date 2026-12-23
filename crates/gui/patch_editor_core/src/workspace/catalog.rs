@@ -42,8 +42,7 @@ pub fn catalog(template_dir: &Path, scope: TemplateScope) -> Vec<TemplateEntry> 
             let is_stem = |stem: &str| path.file_stem().is_some_and(|s| s.eq_ignore_ascii_case(stem));
             let is_template = match ext.as_deref() {
                 Some("hkx" | "xml") => true,
-                Some("bin") => is_stem(ASDSF) || is_stem(ADSF),
-                Some("txt") => is_stem(ASDSF),
+                Some("txt") => is_stem(ASDSF) || is_stem(ADSF),
                 _ => false,
             };
             if !is_template {
@@ -53,7 +52,7 @@ pub fn catalog(template_dir: &Path, scope: TemplateScope) -> Vec<TemplateEntry> 
             if !meshes_path.starts_with("meshes/") {
                 continue;
             }
-            let is_shipped = matches!(ext.as_deref(), Some("hkx" | "bin"));
+            let is_shipped = ext.as_deref() == Some("hkx");
             if is_shipped || !found.contains_key(&meshes_path) {
                 let nemesis = nemesis_folder(&meshes_path).is_some();
                 found.insert(meshes_path.clone(), TemplateEntry { meshes_path, path, nemesis });

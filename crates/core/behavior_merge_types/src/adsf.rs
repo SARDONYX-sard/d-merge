@@ -1,100 +1,67 @@
 //! `animationdatasinglefile.txt` patch types (shared by Nemesis and FNIS patch generation).
 
 use skyrim_anim_data::{
-    adsf::{
-        normal::{ClipAnimDataBlock, ClipMotionBlock},
-        patch::de::{
-            anim_header::AnimHeaderDiffPatch,
-            others::{clip_anim::ClipAnimDiffPatch, clip_motion::ClipMotionDiffPatch},
-        },
-    },
-    diff_line::DiffLines,
+    Str,
+    adsf::{Clip, ClipPatch, Header, HeaderPatch, Motion, MotionPatch},
+    patch::ListPatch,
 };
-#[derive(serde::Serialize, Debug, Default, Clone, PartialEq)]
-pub struct AdsfPatch<'a> {
-    /// The animation data target.
-    ///
-    /// Example: `FirstPerson~1`.
-    pub target: &'a str,
 
+/// One file of a mod.
+#[derive(serde::Serialize, Debug, Clone, PartialEq)]
+pub struct AdsfPatch<'a> {
+    /// The folder of the project. e.g. `FirstPerson~1`
+    pub target: &'a str,
     /// The Nemesis mod ID.
     pub id: &'a str,
-
+    /// Of the mod in the mod list. The higher wins.
+    pub priority: usize,
     pub patch: PatchKind<'a>,
 }
 
 #[derive(serde::Serialize, Debug, Clone, PartialEq)]
 pub enum PatchKind<'a> {
-    /// Patch the project names header.
-    ProjectNamesHeader(DiffLines<'a>),
+    /// Changes the list of projects.
+    ProjectNames(ListPatch<Str<'a>>),
 
-    /// Patch the animation data header.
-    AnimDataHeader(AnimHeaderDiffPatch<'a>),
+    /// The header of a project that the template does not have.
+    AddHeader(Header<'a>),
+    EditHeader(HeaderPatch<'a>),
 
-    /// Add an animation whose clip ID is assigned later.
-    AddAnim(ClipAnimDataBlock<'a>),
-
-    /// Edit an existing animation.
-    EditAnim(EditAnim<'a>),
-
-    /// Add an animation with an explicitly specified clip ID.
-    ///
-    /// Unlike [`AddAnim`], the clip ID must be preserved exactly and is
-    /// inserted into `clip_anim_blocks` during patch application.
-    SpecifiedAnim {
-        /// `<name>~<clip_id>`.
-        ///
-        /// Example: `Jump~42`.
+    /// A new clip, which gets its id when it is written.
+    AddClip(Clip<'a>),
+    /// A whole clip with an id of its own: takes the place of the one with that id, if there is one.
+    PutClip {
+        /// `<name>~<clip_id>`. e.g. `Jump~42`
         name_clip: &'a str,
-
-        /// Animation block.
-        patch: ClipAnimDataBlock<'a>,
-        priority: usize,
+        clip: Clip<'a>,
+    },
+    EditClip {
+        /// `<name>~<clip_id>`. e.g. `Jump~42`
+        name_clip: &'a str,
+        patch: ClipPatch<'a>,
     },
 
-    /// Add a motion whose clip ID is assigned later.
-    AddMotion(ClipMotionBlock<'a>),
-
-    /// Edit an existing motion.
-    EditMotion(EditMotion<'a>),
-
-    /// Add a motion with an explicitly specified index.
-    ///
-    /// Unlike [`AddMotion`], the index must be preserved exactly and is
-    /// inserted into `clip_motion_blocks` during patch application.
-    SpecifiedMotion {
-        /// Explicitly specified motion index.
-        index: &'a str,
-
-        /// Motion block.
-        patch: ClipMotionBlock<'a>,
-        priority: usize,
+    /// The movement of a new clip, whose id it gets when it is written.
+    AddMotion(Motion<'a>),
+    /// As [`Self::PutClip`].
+    PutMotion {
+        clip_id: &'a str,
+        motion: Motion<'a>,
+    },
+    EditMotion {
+        clip_id: &'a str,
+        patch: MotionPatch<'a>,
     },
 }
 
-#[derive(serde::Serialize, Debug, Default, Clone, PartialEq)]
-pub struct EditAnim<'a> {
-    pub patch: ClipAnimDiffPatch<'a>,
-    pub priority: usize,
-
-    /// `<name>~<clip_id>`.
-    ///
-    /// Example: `Jump~42`.
-    pub name_clip: &'a str,
-}
-
-#[derive(serde::Serialize, Debug, Default, Clone, PartialEq)]
-pub struct EditMotion<'a> {
-    pub patch: ClipMotionDiffPatch<'a>,
-    pub priority: usize,
-
-    /// Explicit motion index.
-    pub clip_id: &'a str,
-}
-
-impl<'a> Default for PatchKind<'a> {
-    #[inline]
-    fn default() -> Self {
-        Self::AddAnim(ClipAnimDataBlock::default())
+impl PatchKind<'_> {
+    /// The name of the file, if it is about one thing of the template.
+    #[must_use]
+    pub const fn file_stem(&self) -> Option<&str> {
+        match self {
+            Self::PutClip { name_clip, .. } | Self::EditClip { name_clip, .. } => Some(name_clip),
+            Self::PutMotion { clip_id, .. } | Self::EditMotion { clip_id, .. } => Some(clip_id),
+            _ => None,
+        }
     }
 }

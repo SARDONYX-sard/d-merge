@@ -37,9 +37,7 @@ gui_shared           = { workspace = true }
 mod_info             = { workspace = true }
 skyrim_data_dir      = { workspace = true, features = ["serde"] }
 tracing_rotation     = { workspace = true }
-
-[dev-dependencies]
-skyrim_anim_data = { workspace = true, features = ["serde"] } # real patches of animation data in the tests
+skyrim_anim_data     = { workspace = true }
 
 [lints]
 workspace = true

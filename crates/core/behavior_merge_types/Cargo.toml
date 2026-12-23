@@ -22,7 +22,7 @@ serde     = { workspace = true }
 # workspace members
 array_patch      = { workspace = true }
 hkx_patch        = { workspace = true }
-skyrim_anim_data = { workspace = true, features = ["alt_map", "serde"] }
+skyrim_anim_data = { workspace = true }
 stdx             = { workspace = true }
 
 [lints]

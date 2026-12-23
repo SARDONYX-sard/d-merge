@@ -317,6 +317,26 @@ fn numbers_of_a_vector_are_changed_alone() {
     );
 }
 
+/// As `Dodge MCO` has them. The end of the block comes right after the last number.
+#[test]
+fn vectors_without_brackets_are_elements() {
+    check(
+        "hkbVariableValueSet",
+        r#"
+            <hkparam name="quadVariableValues" numelements="1">
+        [
+            1.0
+            2.0
+            3.0
+            4.0
+        |
+            (0.000000 0.000000 0.000000 0.000000)
+        ]
+            </hkparam>"#,
+        &["quadVariableValues 0..1 = (1.000000 2.000000 3.000000 4.000000)"],
+    );
+}
+
 #[test]
 fn wrong_field_names_of_ragdoll_listeners() {
     check(

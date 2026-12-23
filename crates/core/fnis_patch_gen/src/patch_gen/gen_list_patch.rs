@@ -10,7 +10,10 @@ use fnis_list::{
     },
 };
 use rayon::prelude::*;
-use skyrim_anim_data::adsf::normal::{ClipAnimDataBlock, ClipMotionBlock, Rotation};
+use skyrim_anim_data::{
+    adsf::{Clip, Key, Motion},
+    asdsf::{AnimInfo, AnimSet},
+};
 
 use crate::{
     adsf::AdsfPatch,
@@ -263,6 +266,7 @@ fn new_adsf_patch<'a>(owned_data: &'a OwnedFnisInjection, fnis_animation: FNISAn
         return vec![];
     };
 
+    let priority = owned_data.priority;
     let namespace = &owned_data.namespace;
     let anim_event = anim_event_hack(namespace, anim_event);
 
@@ -270,13 +274,12 @@ fn new_adsf_patch<'a>(owned_data: &'a OwnedFnisInjection, fnis_animation: FNISAn
     // use Nemesis variable(`ALltAdsf` is implemented to automatically assign IDs during serialization, so it's fine.)
     let clip_id: Cow<'a, str> = Cow::Borrowed(owned_data.next_adsf_id());
 
-    let anim_block = PatchKind::AddAnim(ClipAnimDataBlock {
+    let anim_block = PatchKind::AddClip(Clip {
         name: anim_event,
         clip_id: clip_id.clone(),
         play_back_speed: Cow::Borrowed("1"),
         crop_start_local_time: Cow::Borrowed("0"),
         crop_end_local_time: Cow::Borrowed("0"),
-        trigger_names_len: flag_set.triggers.len(),
         trigger_names: flag_set
             .triggers
             .into_par_iter()
@@ -285,7 +288,7 @@ fn new_adsf_patch<'a>(owned_data: &'a OwnedFnisInjection, fnis_animation: FNISAn
     });
 
     let motion_block = {
-        let rotations: Vec<Rotation<'a>> = rotations.into_par_iter().map(|rotation| rotation.into_rotation()).collect();
+        let rotations: Vec<Key<'a>> = rotations.into_par_iter().map(|rotation| rotation.into_key()).collect();
 
         let duration = match (motions.last(), rotations.last()) {
             (None, None) => Cow::Borrowed("0.000000"), // NOTE: Unreachable. The empty check has already been done above.
@@ -293,37 +296,30 @@ fn new_adsf_patch<'a>(owned_data: &'a OwnedFnisInjection, fnis_animation: FNISAn
             (Some(md), None) => md.time.clone(),
         };
 
-        PatchKind::AddMotion(ClipMotionBlock {
-            clip_id,
-            duration,
-            translation_len: motions.len(),
-            translations: motions,
-            rotation_len: rotations.len(),
-            rotations,
-        })
+        PatchKind::AddMotion(Motion { clip_id, duration, translations: motions, rotations })
     };
 
     let anim_data_target = owned_data.behavior_entry.anim_data_key;
     if owned_data.behavior_entry.is_3rd_person_character() {
         vec![
-            AdsfPatch { target: anim_data_target, id: namespace, patch: anim_block.clone() },
-            AdsfPatch { target: anim_data_target, id: namespace, patch: motion_block.clone() },
-            AdsfPatch { target: "DefaultFemale~1", id: namespace, patch: anim_block },
-            AdsfPatch { target: "DefaultFemale~1", id: namespace, patch: motion_block },
+            AdsfPatch { target: anim_data_target, id: namespace, priority, patch: anim_block.clone() },
+            AdsfPatch { target: anim_data_target, id: namespace, priority, patch: motion_block.clone() },
+            AdsfPatch { target: "DefaultFemale~1", id: namespace, priority, patch: anim_block },
+            AdsfPatch { target: "DefaultFemale~1", id: namespace, priority, patch: motion_block },
         ]
     } else if owned_data.behavior_entry.is_draugr() {
         // The draugr synchronizes its skeleton and animation.
         // It also synchronizes events and anim data. (It's unclear if this is actually correct)
         vec![
-            AdsfPatch { target: anim_data_target, id: namespace, patch: anim_block.clone() },
-            AdsfPatch { target: anim_data_target, id: namespace, patch: motion_block.clone() },
-            AdsfPatch { target: "DraugrSkeletonProject~1", id: namespace, patch: anim_block },
-            AdsfPatch { target: "DraugrSkeletonProject~1", id: namespace, patch: motion_block },
+            AdsfPatch { target: anim_data_target, id: namespace, priority, patch: anim_block.clone() },
+            AdsfPatch { target: anim_data_target, id: namespace, priority, patch: motion_block.clone() },
+            AdsfPatch { target: "DraugrSkeletonProject~1", id: namespace, priority, patch: anim_block },
+            AdsfPatch { target: "DraugrSkeletonProject~1", id: namespace, priority, patch: motion_block },
         ]
     } else {
         vec![
-            AdsfPatch { target: anim_data_target, id: namespace, patch: anim_block },
-            AdsfPatch { target: anim_data_target, id: namespace, patch: motion_block },
+            AdsfPatch { target: anim_data_target, id: namespace, priority, patch: anim_block },
+            AdsfPatch { target: anim_data_target, id: namespace, priority, patch: motion_block },
         ]
     }
 }
@@ -350,10 +346,10 @@ fn new_asdsf_patch<'a>(
     let lower_anim_file = format!("meshes\\actors\\character\\animations\\{namespace}\\{anim_file}").to_lowercase();
     let (parent, file_stem) = split_game_path(&lower_anim_file);
 
-    let anim_info = skyrim_anim_data::asdsf::normal::AnimInfo {
-        hashed_path: skyrim_crc::calc_crc32(parent).to_string().into(),
-        hashed_file_name: skyrim_crc::calc_crc32(file_stem).to_string().into(),
-        ascii_extension: Cow::Borrowed("7891816"),
+    let anim_info = AnimInfo {
+        hashed_path: skyrim_crc::calc_crc32(parent),
+        hashed_file_name: skyrim_crc::calc_crc32(file_stem),
+        ascii_extension: AnimInfo::HKX,
     };
 
     // It seems there's no problem with using the same ID for both players and NPCs.
@@ -368,24 +364,12 @@ fn new_asdsf_patch<'a>(
             Cow::Borrowed(anim_event)
         };
 
-        PatchKind::AddAnimSet {
-            patch: skyrim_anim_data::asdsf::normal::AnimSetData {
-                version: Cow::Borrowed("V3"),
-                triggers_len: 1,
-                triggers: vec![event],
-                conditions_len: 0,
-                conditions: vec![],
-                attacks_len: 0,
-                attacks: vec![],
-                anim_infos_len: 1,
-                anim_infos: vec![anim_info.clone()],
-            },
-            priority,
-            file_name: {
-                // TODO: The validity of this increment rule remains unclear.
-                let prefix = if player { "Player" } else { "NPC" };
-                Cow::Owned(format!("{prefix}FNIS{id}Start.txt"))
-            },
+        PatchKind::AddSet {
+            set: AnimSet { triggers: vec![event], anim_infos: vec![anim_info], ..AnimSet::default() },
+            replaces: true,
+            // FNIS counts all its mods in one go: `NPCFNIS1Start.txt`. Here each mod counts its own, and
+            // the sets of one would take the place of another's.
+            file_name: format!("{}FNIS_{namespace}_{id}Start.txt", if player { "Player" } else { "NPC" }).into(),
         }
     };
 
@@ -393,10 +377,10 @@ fn new_asdsf_patch<'a>(
     let player_patch = make_patch(anim_event, true);
 
     vec![
-        AsdsfPatch { target: "DefaultFemaleData~DefaultFemale", id: namespace, patch: npc_patch.clone() },
-        AsdsfPatch { target: "DefaultFemaleData~DefaultFemale", id: namespace, patch: player_patch.clone() },
-        AsdsfPatch { target: "DefaultMaleData~DefaultMale", id: namespace, patch: npc_patch },
-        AsdsfPatch { target: "DefaultMaleData~DefaultMale", id: namespace, patch: player_patch },
+        AsdsfPatch { target: "DefaultFemaleData~DefaultFemale", id: namespace, priority, patch: npc_patch.clone() },
+        AsdsfPatch { target: "DefaultFemaleData~DefaultFemale", id: namespace, priority, patch: player_patch.clone() },
+        AsdsfPatch { target: "DefaultMaleData~DefaultMale", id: namespace, priority, patch: npc_patch },
+        AsdsfPatch { target: "DefaultMaleData~DefaultMale", id: namespace, priority, patch: player_patch },
     ]
 }
 

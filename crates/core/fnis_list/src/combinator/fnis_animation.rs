@@ -1,6 +1,6 @@
 //! - FNIS Animation: <AnimType> [-<option,option,...>] <AnimEvent> <AnimFile> [<AnimObject> ...]
 
-use skyrim_anim_data::adsf::normal::Translation;
+use skyrim_anim_data::adsf::Key;
 use winnow::{
     ModalResult, Parser,
     ascii::{space0, space1},
@@ -34,7 +34,7 @@ pub struct FNISAnimation<'a> {
     /// - `hkbBehaviorGraphData.variableInfos`
     pub anim_vars: Vec<AnimVar<'a>>,
     /// For `animationdatasinglefile.txt`
-    pub motions: Vec<Translation<'a>>,
+    pub motions: Vec<Key<'a>>,
     /// For `animationdatasinglefile.txt`
     pub rotations: Vec<RotationData<'a>>,
 }

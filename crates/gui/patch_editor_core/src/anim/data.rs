@@ -26,7 +26,7 @@
 
 use std::{collections::BTreeSet, path::Path};
 
-use skyrim_anim_data::adsf::alt::AltAdsf;
+use skyrim_anim_data::adsf::Adsf;
 
 use crate::{
     anim::patch_file::AdsfFile,
@@ -267,28 +267,25 @@ fn motion_keys(duration: f32, motion: &[[f32; 4]]) -> (Vec<[f32; 4]>, Vec<[f32; 
 
 /// The trigger names in the template's clips, for completion.
 ///
-/// e.g., `SoundPlay.Foo:0.5` -> `SoundPlay.Foo`. Only `.bin` templates; else none.
+/// e.g., `SoundPlay.Foo:0.5` -> `SoundPlay.Foo`. None without the template.
 pub fn template_trigger_names(template_root: &Path) -> BTreeSet<String> {
-    let path = anim_template(template_root);
-    let Ok(bytes) = std::fs::read(path) else { return BTreeSet::new() };
-    let Ok(adsf) = rmp_serde::from_slice::<AltAdsf<'_>>(&bytes) else { return BTreeSet::new() };
-    let blocks = adsf.0.values().flat_map(|project| project.clip_anim_blocks.values());
-    blocks.flat_map(|block| &block.trigger_names).map(|trigger| trigger_name(trigger).to_owned()).collect()
+    let Some(text) = read_anim_template(template_root) else { return BTreeSet::new() };
+    let Ok(adsf) = Adsf::parse(&text) else { return BTreeSet::new() };
+    let clips = adsf.projects.values().flat_map(|project| &project.clips);
+    clips.flat_map(|clip| &clip.trigger_names).map(|trigger| trigger_name(trigger).to_owned()).collect()
 }
 
-/// `<template_root>/meshes/animationdatasinglefile.bin`
-fn anim_template(template_root: &Path) -> std::path::PathBuf {
-    let mut path = joined(template_root, &["meshes", ADSF]);
-    path.set_extension("bin");
-    path
+/// `<template_root>/meshes/animationdatasinglefile.txt`
+fn read_anim_template(template_root: &Path) -> Option<String> {
+    let path = joined(template_root, &["meshes", ADSF]).with_extension("txt");
+    std::fs::read_to_string(path).ok()
 }
 
-/// The projects of the clip data template. e.g. `DefaultMale~1`. Only `.bin` templates; else none.
+/// The projects of the clip data template. e.g. `DefaultMale~1`. None without it.
 pub fn template_projects(template_root: &Path) -> Vec<String> {
-    let path = anim_template(template_root);
-    let Ok(bytes) = std::fs::read(path) else { return Vec::new() };
-    let Ok(adsf) = rmp_serde::from_slice::<AltAdsf<'_>>(&bytes) else { return Vec::new() };
-    adsf.0.keys().map(|project| project.as_ref().to_owned()).collect()
+    let Some(text) = read_anim_template(template_root) else { return Vec::new() };
+    let Ok(adsf) = Adsf::parse(&text) else { return Vec::new() };
+    adsf.projects.keys().map(ToString::to_string).collect()
 }
 
 /// Where a file of animation data can go, sorted: `template`, and the folders of the files there are.

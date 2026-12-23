@@ -652,18 +652,6 @@ mod tests {
         }
     }
 
-    /// The shipped `.bin` gives the same anim sets as the `.txt` template.
-    #[test]
-    #[ignore = "needs the template files of the repository"]
-    fn asdsf_bin_matches_txt() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../resource");
-        let bin = Behavior::open(&root.join("assets/templates/meshes/animationsetdatasinglefile.bin")).unwrap();
-        let txt = Behavior::open(&root.join("xml/templates/meshes/animationsetdatasinglefile.txt")).unwrap();
-        assert_eq!(bin.objects.len(), txt.objects.len());
-        let differ = bin.objects.iter().zip(&txt.objects).filter(|(a, b)| a.id != b.id || a.text != b.text).count();
-        assert_eq!(differ, 0);
-    }
-
     /// An event a referenced mod adds is defined in its names object: kept as `#0083@amco` to go to.
     #[test]
     fn a_referenced_mod_s_names_object_is_kept_to_go_to() {

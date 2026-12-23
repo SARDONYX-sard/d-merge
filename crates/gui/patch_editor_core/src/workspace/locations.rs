@@ -128,17 +128,9 @@ pub(crate) fn patch_dirs_of(selected: &Path) -> Vec<PathBuf> {
     if dirs.is_empty() { vec![selected.to_path_buf()] } else { dirs }
 }
 
-/// The template of animation data, `.bin` or `.txt`. (`.bin` if neither exists: clip data needs none.)
+/// The template of animation data. (It may not exist: clip data needs none.)
 pub(super) fn anim_template_path(template_root: &Path, stem: &str) -> PathBuf {
-    let mut path = joined(template_root, &["meshes", stem]);
-    path.set_extension("bin");
-    if !path.is_file() {
-        path.set_extension("txt");
-        if !path.is_file() {
-            path.set_extension("bin");
-        }
-    }
-    path
+    joined(template_root, &["meshes", stem]).with_extension("txt")
 }
 
 pub(crate) fn meshes_path(template: &Path) -> String {

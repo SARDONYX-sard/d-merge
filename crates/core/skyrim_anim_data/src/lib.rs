@@ -1,29 +1,33 @@
-//! # Animation Data Modules
+//! The two files that tell the game about animations, and the Nemesis patches of them.
 //!
-//! This crate provides modules for handling animation-related data files:
+//! | Module    | File                             | What is in it                                             |
+//! | --------- | -------------------------------- | --------------------------------------------------------- |
+//! | [`adsf`]  | `animationdatasinglefile.txt`    | per project: the clips, their triggers and their movement |
+//! | [`asdsf`] | `animationsetdatasinglefile.txt` | per project: which attacks and hkx go with which weapons  |
 //!
-//! - `adsf`: Represents `animationdatasinglefile.txt`
-//! - `asdsf`: Represents `animationsetdatasinglefile.txt`
-//! - `projects`: The vanilla projects, under the names each format has for them
+//! Both are plain lines without any keys: what a line means depends on the lines before it. So
 //!
-//! Each module is organized into three variants:
+//! - `lines` reads line by line, and every error says at which line it is.
+//! - [`patch`] finds the marked changes of a patch, and what of the file they change.
 //!
-//! - **alt**:
-//!   Contains data structures transformed for easier application of Nemesis patches.
-//!   These are optimized for runtime performance and serve as templates for patching.
-//!
-//! - **normal**:
-//!   Directly parsed data structures from vanilla Skyrim files, maintaining original layout.
-//!
-//! - **patch**:
-//!   Code for analyzing diffs from Nemesis patches, enabling interpretation and comparison.
-//!
-//! Each variant contains submodules:
-//!
-//! - `ser`: Serialization logic
-//! - `de`: Deserialization logic
+//! A file and its patches borrow from their text: nothing is copied but what a merge makes up.
+#![deny(clippy::arithmetic_side_effects, clippy::as_conversions, clippy::indexing_slicing)]
+#![cfg_attr(test, allow(clippy::indexing_slicing, clippy::unwrap_used))]
+
 pub mod adsf;
 pub mod asdsf;
-pub(crate) mod common_parser;
-pub mod diff_line;
+pub(crate) mod lines;
+pub mod patch;
 pub mod projects;
+
+use std::borrow::Cow;
+
+pub use self::lines::Counts;
+
+/// Text of a file or a patch, or made up by a merge.
+pub type Str<'a> = Cow<'a, str>;
+
+/// Reads or changes failed, with the place in the text.
+pub type Error = winnow_ext::ReadableError;
+
+pub type Result<T, E = Error> = std::result::Result<T, E>;

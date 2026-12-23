@@ -354,7 +354,7 @@ seq #0085/hkbBehaviorGraphData/eventInfos
   ]
 seq #4038/hkbStateMachineTransitionInfoArray/transitions
   priority=7 push [
-    {triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #FNIS_aa_global_auto_gen5235, condition: null, eventId: $eventID[sample_drink]$, toStateId: 66720258, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_DISABLE_CONDITION|FLAG_IS_GLOBAL_WILDCARD|FLAG_IS_LOCAL_WILDCARD}
+    {triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #FNIS_aa_global_auto_gen5235, condition: null, eventId: $eventID[sample_drink]$, toStateId: 66720258, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION}
   ]
 seq #5138/hkbStateMachine/states
   priority=7 push [

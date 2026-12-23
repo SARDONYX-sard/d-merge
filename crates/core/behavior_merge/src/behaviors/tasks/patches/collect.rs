@@ -16,6 +16,7 @@ use super::{
 use crate::{
     Config, PriorityMap,
     behaviors::tasks::{
+        anim_data::OwnedAnimPatch,
         patches::types::{
             BehaviorIndexes, BehaviorPatchesMap, HkxPatchMaps, OwnedPatchMap, OwnedPatches, PatchCollection,
         },
@@ -59,10 +60,10 @@ pub(crate) fn collect_owned_patches(nemesis_entries: &PriorityMap, config: &Conf
                                 acc.owned_patches.insert(path, (content, priority));
                             }
                             Category::Adsf => {
-                                acc.adsf_patches.insert(path, (content, priority));
+                                acc.adsf_patches.push(OwnedAnimPatch { path, text: content, priority });
                             }
                             Category::Asdsf => {
-                                acc.asdsf_patches.insert(path, (content, priority));
+                                acc.asdsf_patches.push(OwnedAnimPatch { path, text: content, priority });
                             }
                         },
                         Err(source) => acc.errors.push(Error::FailedIo { path, source }),
@@ -89,8 +90,8 @@ pub(crate) fn collect_owned_patches(nemesis_entries: &PriorityMap, config: &Conf
     tracing::info!(
         mod_dirs = nemesis_entries.len(),
         nemesis = owned.owned_patches.len(),
-        adsf = owned.adsf_patches.0.len(),
-        asdsf = owned.asdsf_patches.0.len(),
+        adsf = owned.adsf_patches.len(),
+        asdsf = owned.asdsf_patches.len(),
         errors = owned.errors.len(),
         elapsed = ?start.elapsed(),
         "Read Nemesis patch files"
