@@ -110,8 +110,6 @@ fn take_old_force_ext(dir: &Path, entries: &[PathBuf]) -> bool {
     found
 }
 
-/// A behavior of a cache dir: `<dir>/<behavior>/template.path` and its objects. `None`: no behavior.
-/// `done`: counts the objects read.
 /// Reads the referenced mods `ref_mods` (patch directories) into `behaviors` again, a behavior on
 /// each thread: they are thousands of small files, often on another drive. Counts in `done` the files
 /// read.
@@ -126,12 +124,34 @@ fn read_refs(behaviors: &mut [Behavior], ref_mods: &[String], done: &AtomicUsize
     });
 }
 
-/// The behavior a work kept in `entry`, counting in `done` its template and its patch files.
+/// The file that a kept work means by its `template.path`.
+///
+/// Templates of behaviors were `.bin` files of another format before they became `.hkx`, and works kept then still
+/// name those. The animation data is a `.bin` as ever.
+///
+/// - `.../behaviors/0_master.bin` -> `.../behaviors/0_master.hkx` (`.xml` if only that is there)
+/// - `.../meshes/animationdatasinglefile.bin` -> the same
+fn kept_template(template: &Path) -> Cow<'_, Path> {
+    let is_anim_data = template
+        .file_stem()
+        .is_some_and(|stem| [ADSF, ASDSF].iter().any(|anim_data| stem.eq_ignore_ascii_case(anim_data)));
+    let is_bin = template.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("bin"));
+    if is_anim_data || !is_bin {
+        return Cow::Borrowed(template);
+    }
+
+    let hkx = template.with_extension("hkx");
+    let xml = template.with_extension("xml");
+    Cow::Owned(if !hkx.is_file() && xml.is_file() { xml } else { hkx })
+}
+
+/// The behavior a work kept in `entry` (`<entry>/template.path` and its objects), counting in `done` its template
+/// and its patch files. `None`: no behavior.
 fn read_cached_behavior(entry: &Path, done: &AtomicUsize) -> Result<Option<Behavior>, String> {
     let Ok(template) = std::fs::read_to_string(entry.join("template.path")) else {
         return Ok(None);
     };
-    let mut behavior = Behavior::open(Path::new(template.trim()))?;
+    let mut behavior = Behavior::open(&kept_template(Path::new(template.trim())))?;
     done.fetch_add(1, Ordering::Relaxed);
     behavior.pandora_file = std::fs::read_to_string(entry.join("pandora_file")).ok();
     for file in read_dir(entry)?.filter(|p| p.extension().is_some_and(|e| e == "xml")) {
@@ -963,6 +983,44 @@ mod tests {
         loaded.save(&dir.join("other"), "mine").unwrap();
         assert_eq!(read(&elsewhere.join("D~1%2Fa.txt.xml")), "a\n");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A work kept when templates were `.bin` opens the template of today: its edits stay edits, and are no new
+    /// objects that nothing links to. An old `.bin` that is still there is not read.
+    #[test]
+    fn a_work_of_an_old_template_keeps_its_edits() {
+        let dir = std::env::temp_dir().join(format!("d_merge_old_template_{}", std::process::id()));
+        let meshes = dir.join("templates/meshes");
+        let object =
+            "\t\t<hkobject name=\"#0083\" class=\"hkbStateMachine\" signature=\"0x816c1dcb\">\n\t\t</hkobject>\n";
+        std::fs::create_dir_all(&meshes).unwrap();
+        std::fs::write(
+            meshes.join("x.xml"),
+            format!("<hkpackfile>\n\t<hksection name=\"__data__\">\n{object}\t</hksection>\n</hkpackfile>\n"),
+        )
+        .unwrap();
+        std::fs::write(meshes.join("x.bin"), [0x93, 0x01]).unwrap();
+
+        let entry = dir.join("caches/mine/meshes~x.bin");
+        std::fs::create_dir_all(&entry).unwrap();
+        std::fs::write(entry.join("template.path"), meshes.join("x.bin").to_string_lossy().as_bytes()).unwrap();
+        std::fs::write(entry.join("#0083.xml"), object).unwrap();
+
+        let behavior = read_cached_behavior(&entry, &AtomicUsize::new(0)).unwrap().unwrap();
+        let not_a_template = Behavior::open(&meshes.join("x.bin"));
+        std::fs::remove_dir_all(&dir).unwrap();
+
+        assert!(behavior.edits.contains_key("#0083"), "an edit");
+        assert!(behavior.added.is_empty(), "no new object");
+        assert_eq!(behavior.template_path, meshes.join("x.xml"));
+        assert!(not_a_template.is_err(), "no template without objects");
+    }
+
+    #[test]
+    fn the_animation_data_is_still_a_bin() {
+        let adsf = Path::new("meshes/animationdatasinglefile.bin");
+        assert_eq!(kept_template(adsf), adsf);
+        assert_eq!(kept_template(Path::new("meshes/0_master.bin")), Path::new("meshes/0_master.hkx"));
     }
 
     /// An animation data patch (a header the mod adds to) comes back from the cache as it was read

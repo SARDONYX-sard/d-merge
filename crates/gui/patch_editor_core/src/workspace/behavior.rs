@@ -194,10 +194,14 @@ impl Behavior {
                 pandora_doc_ids: Vec::new(),
             });
         }
-        let xml = if template_path.extension().is_some_and(|e| e.eq_ignore_ascii_case("hkx")) {
+        let is_extension = |other: &str| template_path.extension().is_some_and(|e| e.eq_ignore_ascii_case(other));
+        let xml = if is_extension("hkx") {
             hkx_io::template_xml(&bytes, template_path).map_err(|e| e.to_string())?
-        } else {
+        } else if is_extension("xml") {
             String::from_utf8_lossy(&bytes).replace("\r\n", "\n")
+        } else {
+            // Without its objects, every edit would look like a new object, and every link broken.
+            return Err(error("a template is a .hkx or .xml file".to_owned()));
         };
         let meshes_path = meshes_path(template_path);
         let nemesis = nemesis_folder(&meshes_path);
