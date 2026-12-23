@@ -58,16 +58,6 @@ pub struct PatchCollection<'a> {
 pub struct BehaviorPatchesMap<'a>(pub HashMap<TemplateKey<'static>, HkxPatchMaps<'a>>);
 
 impl<'a> BehaviorPatchesMap<'a> {
-    #[inline]
-    pub fn is_empty(&self) -> bool {
-        self.len() == 0
-    }
-
-    /// How many paths are patched, over every template.
-    pub fn len(&self) -> usize {
-        self.0.values().map(HkxPatchMaps::len).sum()
-    }
-
     /// Takes in the patches of `other`: of a template both have, as [`HkxPatchMaps::merge`] does.
     pub fn merge(&mut self, other: Self) {
         for (key, other_maps) in other.0 {

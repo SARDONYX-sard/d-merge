@@ -206,7 +206,6 @@ impl EguiDisplay for Arc<gui_shared::patch::PatchProgress> {
             behavior_merge::Status::GeneratingFnisPatches { .. } => phase::GENERATING_FNIS_PATCHES,
             behavior_merge::Status::ReadingPatches { .. } => phase::READING_PATCHES,
             behavior_merge::Status::ParsingPatches { .. } => phase::PARSING_PATCHES,
-            behavior_merge::Status::ApplyingPatches { .. } => phase::APPLYING_PATCHES,
             behavior_merge::Status::GeneratingHkxFiles { .. } => phase::GENERATING_HKX_FILES,
             behavior_merge::Status::Done => phase::DONE,
             behavior_merge::Status::Error(_) => phase::ERROR,
@@ -222,7 +221,6 @@ impl EguiDisplay for Arc<gui_shared::patch::PatchProgress> {
             }
             behavior_merge::Status::GeneratingFnisPatches { index, total }
             | behavior_merge::Status::ParsingPatches { index, total }
-            | behavior_merge::Status::ApplyingPatches { index, total }
             | behavior_merge::Status::GeneratingHkxFiles { index, total } => {
                 self.index.store(index, Ordering::Relaxed);
                 self.total.store(total, Ordering::Relaxed);
@@ -248,7 +246,6 @@ impl EguiDisplay for Arc<gui_shared::patch::PatchProgress> {
             phase::GENERATING_FNIS_PATCHES => egui::Color32::from_rgb(120, 170, 255),
             phase::READING_PATCHES => NotificationColor::RIGHT_BLUE,
             phase::PARSING_PATCHES => egui::Color32::from_rgb(140, 200, 255),
-            phase::APPLYING_PATCHES => egui::Color32::from_rgb(255, 170, 120),
             phase::GENERATING_HKX_FILES => egui::Color32::from_rgb(200, 140, 255),
             phase::DONE => egui::Color32::GREEN,
             phase::ERROR => egui::Color32::RED,

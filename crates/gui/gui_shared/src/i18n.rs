@@ -1644,9 +1644,6 @@ pub enum I18nKey {
     /// Make a new patch mod, or open an existing one to edit it.
     StartHint,
 
-    /// Applying patches...
-    StatusApplyingPatches,
-
     /// Done.
     StatusDone,
 
@@ -1656,7 +1653,7 @@ pub enum I18nKey {
     /// Generating FNIS patches...
     StatusGeneratingFnisPatches,
 
-    /// Generating .hkx files...
+    /// Applying patches and generating .hkx files...
     StatusGeneratingHkxFiles,
 
     /// Parsing patches...

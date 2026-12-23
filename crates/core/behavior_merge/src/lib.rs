@@ -6,7 +6,6 @@
 mod behaviors;
 pub mod cache_remover;
 pub mod errors;
-mod results;
 
 // Imported at the root so paths read `crate::config::..`, as before the crate split.
 use behavior_merge_types::config;

@@ -1,5 +1,4 @@
-pub(crate) mod collect;
-pub(crate) mod types;
+pub(crate) mod file;
 
 // Shared with `fnis_patch_gen`.
 pub(crate) use behavior_merge_types::template_key as key;

@@ -600,7 +600,6 @@ version = "0.0.0"
 dependencies = [
  "array_patch",
  "behavior_merge_types",
- "dashmap",
  "fast_hash",
  "fnis_patch_gen",
  "hkx",

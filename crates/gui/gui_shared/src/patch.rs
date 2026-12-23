@@ -23,10 +23,9 @@ pub mod phase {
     pub const GENERATING_FNIS_PATCHES: u8 = 1;
     pub const READING_PATCHES: u8 = 2;
     pub const PARSING_PATCHES: u8 = 3;
-    pub const APPLYING_PATCHES: u8 = 4;
-    pub const GENERATING_HKX_FILES: u8 = 5;
-    pub const DONE: u8 = 6;
-    pub const ERROR: u8 = 7;
+    pub const GENERATING_HKX_FILES: u8 = 4;
+    pub const DONE: u8 = 5;
+    pub const ERROR: u8 = 6;
 
     /// Number of steps shown as `[n/STEPS]`.
     pub(crate) const STEPS: u8 = DONE;
@@ -105,13 +104,12 @@ impl PatchProgress {
             phase::GENERATING_FNIS_PATCHES => Some(I18nKey::StatusGeneratingFnisPatches),
             phase::READING_PATCHES => Some(I18nKey::StatusReadingPatches),
             phase::PARSING_PATCHES => Some(I18nKey::StatusParsingPatches),
-            phase::APPLYING_PATCHES => Some(I18nKey::StatusApplyingPatches),
             phase::GENERATING_HKX_FILES => Some(I18nKey::StatusGeneratingHkxFiles),
             _ => None,
         };
         if let Some(key) = progress_key {
             let (step, label, index, total) = (snapshot.phase, i18n.t(key), snapshot.index, snapshot.total);
-            // e.g. `[2/6] Reading templates and patches... (12/69, files: 8421)`
+            // e.g. `[2/5] Reading templates and patches... (12/69, files: 8421)`
             if step == phase::READING_PATCHES {
                 let files = i18n.t(I18nKey::StatusReadFilesLabel);
                 return format!("[{step}/{steps}] {label} ({index}/{total}, {files} {})", snapshot.files);

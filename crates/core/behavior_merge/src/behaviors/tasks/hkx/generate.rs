@@ -5,73 +5,67 @@ use std::{
 };
 
 use hkx::{Document, Header, IdMaps, write_bytes, write_xml};
-use rayon::prelude::*;
+use hkx_patch::Patcher;
 use snafu::ResultExt;
 
 use super::names::{check_lengths, id_maps};
 use crate::{
     Config, OutPutTarget,
-    behaviors::tasks::{patches::types::BehaviorIndexMap, templates::types::TemplateMap},
-    config::{ReportType, StatusReportCounter},
-    errors::{Error, FailedIoSnafu, HkxWriteSnafu, NamesSnafu, Result},
-    results::filter_results,
+    behaviors::tasks::{patches::types::BehaviorIndexes, templates::key::TemplateKey},
+    errors::{FailedIoSnafu, HkxWriteSnafu, NamesSnafu, Result},
 };
 
-pub(crate) fn generate_hkx_files(
+/// Writes a patched template as the hkx file of the game.
+///
+/// `indexes`: where its event and variable names are. `None`: Nemesis variables are not replaced.
+///
+/// # Errors
+/// Its names do not fit to their infos, or it cannot be written.
+pub(crate) fn write_behavior(
+    behavior: Patcher<'_>,
+    key: &TemplateKey<'_>,
+    indexes: Option<&BehaviorIndexes>,
     config: &Config,
-    templates: TemplateMap<'_>,
-    behavior_index_map: BehaviorIndexMap<'_>,
-) -> Result<(), Vec<Error>> {
-    let reporter = StatusReportCounter::new(&config.status_report, ReportType::GeneratingHkxFiles, templates.len());
+) -> Result<()> {
+    let inner_path = key.as_meshes_inner_path();
+    let mut output_path = config.output_dir.join(inner_path);
 
-    let results = templates
-        .into_par_iter()
-        .map(|(key, template)| {
-            reporter.increment();
-            let inner_path = key.as_meshes_inner_path();
-            let mut output_path = config.output_dir.join(inner_path);
+    if let Some(output_dir_all) = output_path.parent() {
+        fs::create_dir_all(output_dir_all).context(FailedIoSnafu { path: output_dir_all })?;
+    }
 
-            if let Some(output_dir_all) = output_path.parent() {
-                fs::create_dir_all(output_dir_all).context(FailedIoSnafu { path: output_dir_all })?;
+    // Before the checks: this file shows what the patches made of the template when a check fails.
+    if config.debug.output_merged_xml {
+        write_patched_xml(&debug_file_path(&config.output_dir, inner_path), behavior.document())?;
+    }
+
+    let ids = match indexes {
+        Some(indexes) => {
+            // Not known from the Nemesis patch xml.
+            if let Some(graph_data_id) = indexes.behavior_graph.as_deref() {
+                check_lengths(&behavior, graph_data_id).with_context(|_| NamesSnafu { path: output_path.clone() })?;
             }
+            id_maps(&behavior, &indexes.string_data)
+        }
+        None => IdMaps::default(),
+    };
 
-            // Before the checks: this file shows what the patches made of the template when a check fails.
-            if config.debug.output_merged_xml {
-                write_patched_xml(&debug_file_path(&config.output_dir, inner_path), template.document())?;
-            }
+    let hkx_bytes = {
+        let mut document = behavior.into_document();
+        document.sort_for_bytes(); // NOTE: If we don't sort hkx by dependency order, a T/A pose will occur.
+        let header = match config.output_target {
+            OutPutTarget::SkyrimLe => Header::skyrim_le(),
+            OutPutTarget::SkyrimSe => Header::skyrim_se(),
+        };
+        write_bytes(&document, &header, &ids).with_context(|_| HkxWriteSnafu { path: output_path.clone() })?
+    };
 
-            // NOTE: If the indexes are unknown, Nemesis variables are not replaced.
-            let ids = match behavior_index_map.0.get(&key) {
-                Some(indexes) => {
-                    // Not known from the Nemesis patch xml.
-                    if let Some(graph_data_id) = indexes.behavior_graph.as_deref() {
-                        check_lengths(&template, graph_data_id)
-                            .with_context(|_| NamesSnafu { path: output_path.clone() })?;
-                    }
-                    id_maps(&template, &indexes.string_data)
-                }
-                None => IdMaps::default(),
-            };
+    output_path.set_extension("hkx");
+    fs::write(&output_path, hkx_bytes).with_context(|_| FailedIoSnafu { path: output_path.clone() })?;
 
-            let mut document = template.into_document();
-            document.sort_for_bytes(); // NOTE: If we don't sort hkx by dependency order, a T/A pose will occur.
-            let header = match config.output_target {
-                OutPutTarget::SkyrimLe => Header::skyrim_le(),
-                OutPutTarget::SkyrimSe => Header::skyrim_se(),
-            };
-            let hkx_bytes =
-                write_bytes(&document, &header, &ids).with_context(|_| HkxWriteSnafu { path: output_path.clone() })?;
-
-            output_path.set_extension("hkx");
-            fs::write(&output_path, hkx_bytes).with_context(|_| FailedIoSnafu { path: output_path.clone() })?;
-
-            #[cfg(feature = "tracing")]
-            tracing::info!("Generated: {}", output_path.display());
-            Ok(())
-        })
-        .collect();
-
-    filter_results(results)
+    #[cfg(feature = "tracing")]
+    tracing::info!("Generated: {}", output_path.display());
+    Ok(())
 }
 
 fn debug_file_path(output_dir: &Path, inner_path: &Path) -> PathBuf {
