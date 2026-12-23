@@ -10,6 +10,9 @@ use gui_shared::{log::LOG_FILENAME, settings};
 // `wgpu` is a direct dependency only on Linux (see Cargo.toml).
 #[cfg(all(feature = "wgpu", target_os = "linux"))]
 use wgpu as _;
+// Only for its features (see Cargo.toml).
+#[cfg(target_os = "linux")]
+use winit as _;
 
 #[cfg(feature = "mimalloc")]
 #[global_allocator]

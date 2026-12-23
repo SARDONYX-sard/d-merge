@@ -31,6 +31,7 @@ eframe = { workspace = true, features = [
   "default_fonts",
   "glow",
   "links",
+  "system_fonts",
 ] }
 egui  = { workspace = true, features = ["monochrome_emoji_fonts"] }
 image = { workspace = true, features = ["jpeg", "png"] }
@@ -58,6 +59,8 @@ gui_shared        = { path = "../gui_shared", features = ["tracing"] }
 eframe = { workspace = true, features = ["wayland", "x11"] }
 # Match the dynamically loaded Fontconfig bindings used by eframe's system fonts.
 font-kit = { workspace = true, features = ["source-fontconfig-dlopen"] }
+# Only for the features: the window frame on GNOME, and starting without the libraries of Wayland.
+winit  = { workspace = true, features = ["wayland-csd-adwaita", "wayland-dlopen"] }
 wgpu   = { workspace = true, features = ["fragile-send-sync-non-atomic-wasm"], optional = true } # https://github.com/emilk/egui/issues/4885#issuecomment-2256316573
 
 [features]

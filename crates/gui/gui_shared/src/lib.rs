@@ -1,8 +1,5 @@
-/// File dialogs, for the page crates: Linux needs another version with the xdg portal backend.
-#[cfg(not(target_os = "linux"))]
+/// File dialogs, for the page crates.
 pub use rfd;
-#[cfg(target_os = "linux")]
-pub use rfd_linux as rfd;
 
 pub mod error;
 pub mod fetch;
