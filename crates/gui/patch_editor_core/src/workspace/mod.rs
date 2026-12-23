@@ -38,9 +38,10 @@ pub use ::mod_info::deps::VersionCheck;
 use gui_shared::settings::pages::patch_editor::WorkspaceView;
 use rayon::prelude::*;
 
+pub(crate) use self::locations::anim_template_path;
 use self::{
     behavior::cache_file,
-    locations::{anim_template_path, file_stem, patch_dirs_of},
+    locations::{file_stem, patch_dirs_of},
     mod_info::{info_ini, parse_info},
 };
 pub use self::{
@@ -763,6 +764,14 @@ mod tests {
         assert!(reloaded);
     }
 
+    /// A template of anim sets with one project, `AData~A`.
+    fn write_anim_sets(template_root: &Path, sets: &str) {
+        let path = anim_template_path(template_root, ASDSF);
+        let packed = skyrim_anim_data::packed::Packed { projects: vec![("AData\\A.txt", sets)] };
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, packed.to_bytes().unwrap()).unwrap();
+    }
+
     /// The export replaces the files read: an anim set file that is no edit of the template must
     /// come out as it went in. Real mods have `tkuc$New.txt` and `$header$.txt`.
     #[test]
@@ -774,7 +783,7 @@ mod tests {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(path, text).unwrap();
         };
-        write("templates/meshes/animationsetdatasinglefile.txt", &format!("1\nAData\\A.txt\n1\nx.txt\n{set}"));
+        write_anim_sets(&dir.join("templates"), &format!("1\nx.txt\n{set}"));
         write(&format!("mod/{ASDSF}/AData~A/m$New.txt"), set);
         write(&format!("mod/{ASDSF}/AData~A/$header$.txt"), "1\nNew.txt\n");
         let mut skipped = Vec::new();
@@ -801,10 +810,7 @@ mod tests {
             std::fs::write(path, text).unwrap();
         };
         let set = "V3\n0\n0\n0\n1\n1\n2\n7891816\n";
-        write(
-            &dir.join("templates/meshes/animationsetdatasinglefile.txt"),
-            &format!("1\nAData\\A.txt\n1\nx.txt\n{set}"),
-        );
+        write_anim_sets(&dir.join("templates"), &format!("1\nx.txt\n{set}"));
         let code_dir = root.join("Nemesis_Engine/mod/abcd");
         let (patch, readme, unknown) = (
             code_dir.join(ASDSF).join("AData~A/abcd$New.txt"),

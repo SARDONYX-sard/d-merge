@@ -90,7 +90,9 @@ Generates code from the resources (builds the heavy crates on first use).
   behavior-table                  dummy/debug/FNIS_output/fnis_table.json + templates -> dummy/behaviors_table.json
   behaviors [<json>]              behaviors table json -> fnis_patch_gen generated_behaviors.rs
                                   (default: dummy/debug/behaviors_table.json)
-  nemesis-indexes                 3rd person template indexes -> dummy/extracted_indexes.json";
+  nemesis-indexes                 3rd person template indexes -> dummy/extracted_indexes.json
+  anim-data                       resource/xml/templates/**/animation(set)datasinglefile.txt
+                                  -> resource/assets/templates/**/*.bin";
 
 /// `gen` needs heavy crates (`behavior_merge`, ...), so it is a separate binary built with the
 /// `gen` feature: `cargo xtask release` stays fast and `cargo xtask gen` still just works.

@@ -8,6 +8,7 @@ use std::{
 
 use gui_shared::settings::pages::patch::behavior::ParserMode;
 use nemesis_diff::{View, XmlObject, normalize, object_patch, objects, resolve};
+use skyrim_anim_data::packed::Packed;
 
 use super::{
     ExportFormat,
@@ -116,10 +117,10 @@ pub fn class_attribute(text: &str) -> &str {
     text.split_once("class=\"").and_then(|(_, rest)| rest.split('"').next()).unwrap_or_default()
 }
 
-/// File stem of the anim set data template (`meshes/animationsetdatasinglefile.txt`).
+/// File stem of the anim set data template (`meshes/animationsetdatasinglefile.bin`).
 pub const ASDSF: &str = "animationsetdatasinglefile";
 
-/// File stem of the clip data template (`meshes/animationdatasinglefile.txt`).
+/// File stem of the clip data template (`meshes/animationdatasinglefile.bin`).
 pub const ADSF: &str = "animationdatasinglefile";
 
 /// Cache file name of an id: `/` (anim set ids) can not be in a file name.
@@ -138,7 +139,7 @@ pub(crate) fn index(object: XmlObject<'_>) -> TemplateObject {
 }
 
 impl Behavior {
-    /// Reads and indexes the template (behavior xml, or the anim set data txt).
+    /// Reads and indexes the template (behavior xml, or the anim set data).
     /// A `.hkx` (d-merge's shipped template) is converted to XML first, with the ids of hkxcmd.
     ///
     /// # Errors
@@ -165,13 +166,10 @@ impl Behavior {
             });
         }
         let asdsf = template_path.file_stem().is_some_and(|s| s.eq_ignore_ascii_case(ASDSF));
-        // Saved works still name the `.bin` that was here before.
-        let text_path = template_path.with_extension("txt");
-        let template_path = if asdsf { &text_path } else { template_path };
         let error = |e: String| format!("{}: {e}", template_path.display());
         let bytes = std::fs::read(template_path).map_err(|e| error(e.to_string()))?;
         if asdsf {
-            let text = String::from_utf8_lossy(&bytes);
+            let text = Packed::read(&bytes).map_err(|e| error(e.to_string()))?.to_text();
             let objects = nemesis_diff::asdsf::anim_sets(&text.replace("\r\n", "\n"))
                 .map_err(error)?
                 .into_iter()

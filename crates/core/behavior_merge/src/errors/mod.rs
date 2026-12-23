@@ -57,6 +57,10 @@ pub enum Error {
     #[snafu(display("[Animation data Parse Error] {}:\n{source}", path.display()))]
     AnimDataParse { source: ReadableError, path: PathBuf },
 
+    /// The template of the animation data is not one of this version.
+    #[snafu(display("[Animation data template Error] {}: {source}", path.display()))]
+    AnimDataPacked { source: skyrim_anim_data::packed::PackedError, path: PathBuf },
+
     /// A patch changes something that the template does not have.
     #[snafu(display("[Animation data Error] {mod_id}:\nthere is no `{name}` in `{target}` to change"))]
     MissingAnimData { mod_id: String, target: String, name: String },

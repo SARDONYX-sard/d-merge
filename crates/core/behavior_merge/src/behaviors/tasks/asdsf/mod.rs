@@ -7,14 +7,15 @@ pub(crate) use behavior_merge_types::asdsf::{AsdsfPatch, PatchKind};
 use fast_hash::{HashMap, RandomState};
 use indexmap::IndexMap;
 use skyrim_anim_data::{
-    Str,
+    Result as AnimDataResult, Str,
     asdsf::{AnimSet, Asdsf, SetPatch},
+    find,
     patch::{ListPatch, has_changes, parse_names},
 };
 use snafu::ResultExt as _;
 
 use self::path_parser::{ParserType, parse_asdsf_path};
-use super::anim_data::{AnimFile, ModIds, OwnedAnimPatch, find, out_of_range, parse_patches, project_index};
+use super::anim_data::{AnimFile, ModIds, OwnedAnimPatch, out_of_range, parse_patches};
 use crate::{
     Config,
     config::CollectedPatches,
@@ -54,9 +55,14 @@ pub(crate) fn apply_asdsf_patches(
 /// `patches`: the lowest priority first.
 fn merge(patches: Vec<AsdsfPatch<'_>>, file: AnimFile<'_>, errors: &mut Vec<Error>) -> Result<(), Error> {
     let template = file.read_template()?;
-    let mut asdsf = Asdsf::parse(&template).with_context(|_| AnimDataParseSnafu { path: file.template_path() })?;
-    let lists = apply(patches, &mut asdsf, errors);
-    file.write_debug_merged(&asdsf);
+    let mut asdsf = Asdsf::from_packed(&file.unpack(&template)?)?;
+
+    let wrong_template = |_: &mut _| AnimDataParseSnafu { path: file.template_path() };
+    let lists = apply(patches, &mut asdsf, errors).with_context(wrong_template)?;
+    if file.config.debug.output_merged_json {
+        asdsf.projects.open_all().with_context(wrong_template)?;
+        file.write_debug_merged(&asdsf);
+    }
     file.write(&lists.write(&asdsf)?)
 }
 
@@ -74,7 +80,14 @@ impl Lists<'_> {
 }
 
 /// The edits of one thing are first gathered from all mods, as their indexes are those of the template.
-fn apply<'a>(patches: Vec<AsdsfPatch<'a>>, asdsf: &mut Asdsf<'a>, errors: &mut Vec<Error>) -> Lists<'a> {
+///
+/// # Errors
+/// The template is wrong. The errors of the patches go to `errors`.
+fn apply<'a>(
+    patches: Vec<AsdsfPatch<'a>>,
+    asdsf: &mut Asdsf<'a>,
+    errors: &mut Vec<Error>,
+) -> AnimDataResult<Lists<'a>> {
     let mods: ModIds<'_> = patches.iter().map(|patch| (patch.priority, patch.id)).collect();
     let mut lists = Lists { projects: asdsf.project_names(), sets: HashMap::default() };
     let mut project_names = ListPatch::default();
@@ -85,8 +98,8 @@ fn apply<'a>(patches: Vec<AsdsfPatch<'a>>, asdsf: &mut Asdsf<'a>, errors: &mut V
 
     for AsdsfPatch { target, patch, .. } in &patches {
         if let PatchKind::SetNames(patch) = patch {
-            let project = project_index(&mut asdsf.projects, target);
-            let sets = || asdsf.projects.get_index(project).map(|(_, sets)| sets.keys().cloned().collect());
+            let project = asdsf.projects.open(target)?;
+            let sets = || asdsf.projects.opened.get_index(project).map(|(_, sets)| sets.keys().cloned().collect());
             let (_, names) =
                 set_names.entry(project).or_insert_with(|| (sets().unwrap_or_default(), Default::default()));
             names.merge(patch.clone());
@@ -98,8 +111,8 @@ fn apply<'a>(patches: Vec<AsdsfPatch<'a>>, asdsf: &mut Asdsf<'a>, errors: &mut V
             project_names.merge(patch);
             continue;
         }
-        let project = project_index(&mut asdsf.projects, target);
-        let Some((_, sets)) = asdsf.projects.get_index_mut(project) else { continue };
+        let project = asdsf.projects.open(target)?;
+        let Some((_, sets)) = asdsf.projects.opened.get_index_mut(project) else { continue };
         match patch {
             PatchKind::ProjectNames(_) | PatchKind::SetNames(_) => {}
             PatchKind::AddSet { file_name, set, replaces } => match find(sets, &file_name) {
@@ -128,16 +141,16 @@ fn apply<'a>(patches: Vec<AsdsfPatch<'a>>, asdsf: &mut Asdsf<'a>, errors: &mut V
 
     errors.extend(out_of_range("$header$", "$header$", project_names.apply(&mut lists.projects), &mods));
     for (project, (mut names, patch)) in set_names {
-        let Some((target, _)) = asdsf.projects.get_index(project) else { continue };
+        let Some((target, _)) = asdsf.projects.opened.get_index(project) else { continue };
         errors.extend(out_of_range(target, "$header$", patch.apply(&mut names), &mods));
         lists.sets.insert(target.clone(), names);
     }
     for ((project, set), patch) in edits {
-        let Some((target, sets)) = asdsf.projects.get_index_mut(project) else { continue };
+        let Some((target, sets)) = asdsf.projects.opened.get_index_mut(project) else { continue };
         let Some((name, set)) = sets.get_index_mut(set) else { continue };
         errors.extend(out_of_range(target, name, patch.apply(set), &mods));
     }
-    lists
+    Ok(lists)
 }
 
 fn parse_patch(patch: &OwnedAnimPatch) -> Result<AsdsfPatch<'_>, Error> {
@@ -180,7 +193,7 @@ mod tests {
             .collect();
         let (patches, mut errors) = parse_patches(&mut owned, parse_patch);
         let mut asdsf = Asdsf::parse(TEMPLATE).unwrap_or_else(|e| panic!("{e}"));
-        let lists = apply(patches, &mut asdsf, &mut errors);
+        let lists = apply(patches, &mut asdsf, &mut errors).unwrap_or_else(|e| panic!("{e}"));
         let text = lists.write(&asdsf).unwrap_or_else(|e| panic!("{e}"));
         (text.replace("\r\n", "\n"), errors)
     }

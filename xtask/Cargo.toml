@@ -23,6 +23,7 @@ serde              = { workspace = true, optional = true }
 behavior_merge_types = { workspace = true, optional = true }
 hkx_io               = { workspace = true, optional = true }
 hkxcmd_ids           = { workspace = true, optional = true }
+skyrim_anim_data     = { workspace = true, optional = true }
 
 [[bin]]
 name = "xtask"
@@ -40,6 +41,7 @@ gen = [
   "dep:hkxcmd_ids",
   "dep:rayon",
   "dep:serde",
+  "dep:skyrim_anim_data",
 ]
 
 [lints]

@@ -5,6 +5,7 @@
 //! (Windows cannot overwrite a running exe).
 
 mod alt_groups;
+mod anim_data;
 mod behavior_table;
 mod behaviors;
 mod nemesis_indexes;
@@ -30,6 +31,7 @@ fn run(args: &[String]) -> Result {
     let (what, rest) = args.split_first().ok_or("usage: cargo xtask gen <what> (see `cargo xtask help gen`)")?;
     match what.as_str() {
         "alt-groups" => alt_groups::run(&ws),
+        "anim-data" => anim_data::run(&ws),
         "behavior-table" => behavior_table::run(&ws),
         "behaviors" => {
             let input = rest.first().map_or_else(|| ws.join("dummy/debug/behaviors_table.json"), |path| ws.join(path));

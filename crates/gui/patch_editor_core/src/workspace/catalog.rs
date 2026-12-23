@@ -42,7 +42,7 @@ pub fn catalog(template_dir: &Path, scope: TemplateScope) -> Vec<TemplateEntry> 
             let is_stem = |stem: &str| path.file_stem().is_some_and(|s| s.eq_ignore_ascii_case(stem));
             let is_template = match ext.as_deref() {
                 Some("hkx" | "xml") => true,
-                Some("txt") => is_stem(ASDSF) || is_stem(ADSF),
+                Some("bin") => is_stem(ASDSF) || is_stem(ADSF),
                 _ => false,
             };
             if !is_template {

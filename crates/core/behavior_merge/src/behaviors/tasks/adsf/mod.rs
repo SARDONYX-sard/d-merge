@@ -7,14 +7,14 @@ pub(crate) use behavior_merge_types::adsf::{AdsfPatch, PatchKind};
 use fast_hash::RandomState;
 use indexmap::IndexMap;
 use skyrim_anim_data::{
-    Str,
+    Result as AnimDataResult, Str,
     adsf::{Adsf, Clip, ClipPatch, Header, HeaderPatch, Motion, MotionPatch},
     patch::{ListPatch, has_changes, parse_names},
 };
 use snafu::ResultExt as _;
 
 use self::path_parser::{ParserType, parse_adsf_path};
-use super::anim_data::{AnimFile, ModIds, OwnedAnimPatch, out_of_range, parse_patches, project_index};
+use super::anim_data::{AnimFile, ModIds, OwnedAnimPatch, out_of_range, parse_patches};
 use crate::{
     Config,
     config::CollectedPatches,
@@ -57,23 +57,30 @@ pub(crate) fn apply_adsf_patches(
 /// `patches`: the lowest priority first.
 fn merge(patches: Vec<AdsfPatch<'_>>, file: AnimFile<'_>, errors: &mut Vec<Error>) -> Result<(), Error> {
     let template = file.read_template()?;
-    let mut adsf = Adsf::parse(&template).with_context(|_| AnimDataParseSnafu { path: file.template_path() })?;
+    let mut adsf = Adsf::from_packed(&file.unpack(&template)?);
     let mut project_names = adsf.project_names();
 
-    apply(patches, &mut adsf, &mut project_names, errors);
-    file.write_debug_merged(&adsf);
+    let wrong_template = |_: &mut _| AnimDataParseSnafu { path: file.template_path() };
+    apply(patches, &mut adsf, &mut project_names, errors).with_context(wrong_template)?;
+    if file.config.debug.output_merged_json {
+        adsf.projects.open_all().with_context(wrong_template)?;
+        file.write_debug_merged(&adsf);
+    }
 
     errors.extend(adsf.check_names(&mut project_names).into_iter().map(Error::from));
     file.write(&adsf.write(&project_names)?)
 }
 
 /// The edits of one thing are first gathered from all mods, as their indexes are those of the template.
+///
+/// # Errors
+/// The template is wrong. The errors of the patches go to `errors`.
 fn apply<'a>(
     patches: Vec<AdsfPatch<'a>>,
     adsf: &mut Adsf<'a>,
     project_names: &mut Vec<Str<'a>>,
     errors: &mut Vec<Error>,
-) {
+) -> AnimDataResult<()> {
     let mods: ModIds<'_> = patches.iter().map(|patch| (patch.priority, patch.id)).collect();
     let mut names = ListPatch::default();
     let mut headers = IndexMap::<usize, HeaderPatch<'_>, RandomState>::default();
@@ -85,8 +92,8 @@ fn apply<'a>(
             names.merge(patch);
             continue;
         }
-        let project_at = project_index(&mut adsf.projects, target);
-        let Some((_, project)) = adsf.projects.get_index_mut(project_at) else { continue };
+        let project_at = adsf.projects.open(target)?;
+        let Some((_, project)) = adsf.projects.opened.get_index_mut(project_at) else { continue };
         let missing = |name: &str| Error::MissingAnimData {
             mod_id: id.to_owned(),
             target: target.to_owned(),
@@ -125,20 +132,21 @@ fn apply<'a>(
 
     errors.extend(out_of_range("$header$", "$header$", names.apply(project_names), &mods));
     for (project, patch) in headers {
-        if let Some((target, project)) = adsf.projects.get_index_mut(project) {
+        if let Some((target, project)) = adsf.projects.opened.get_index_mut(project) {
             errors.extend(out_of_range(target, "$header$", patch.apply(&mut project.header), &mods));
         }
     }
     for ((project, clip), patch) in clips {
-        let Some((target, project)) = adsf.projects.get_index_mut(project) else { continue };
+        let Some((target, project)) = adsf.projects.opened.get_index_mut(project) else { continue };
         let Some(clip) = project.clips.get_mut(clip) else { continue };
         errors.extend(out_of_range(target, &format!("{}~{}", clip.name, clip.clip_id), patch.apply(clip), &mods));
     }
     for ((project, motion), patch) in motions {
-        let Some((target, project)) = adsf.projects.get_index_mut(project) else { continue };
+        let Some((target, project)) = adsf.projects.opened.get_index_mut(project) else { continue };
         let Some(motion) = project.motions.get_mut(motion) else { continue };
         errors.extend(out_of_range(target, &motion.clip_id.clone(), patch.apply(motion), &mods));
     }
+    Ok(())
 }
 
 /// In place of the one at `at`, or at the end.
@@ -203,7 +211,7 @@ mod tests {
         let (patches, mut errors) = parse_patches(&mut owned, |patch| parse_patch(patch, file));
         let mut adsf = Adsf::parse(TEMPLATE).unwrap_or_else(|e| panic!("{e}"));
         let mut names = adsf.project_names();
-        apply(patches, &mut adsf, &mut names, &mut errors);
+        apply(patches, &mut adsf, &mut names, &mut errors).unwrap_or_else(|e| panic!("{e}"));
         errors.extend(adsf.check_names(&mut names).into_iter().map(Error::from));
         (adsf.write(&names).unwrap_or_else(|e| panic!("{e}")).replace("\r\n", "\n"), errors)
     }

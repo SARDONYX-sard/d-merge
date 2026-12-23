@@ -3,17 +3,16 @@
 use std::path::{Path, PathBuf};
 
 use array_patch::OutOfRange;
-use fast_hash::{HashMap, RandomState};
-use indexmap::IndexMap;
+use fast_hash::HashMap;
 use rayon::{iter::Either, prelude::*};
-use skyrim_anim_data::{Counts, Str};
+use skyrim_anim_data::{Counts, packed::Packed};
 use snafu::ResultExt as _;
 use stdx::path::joined;
 
 use crate::{
     Config, ParserMode,
     behaviors::tasks::hkx::generate::write_patched_json,
-    errors::{Error, FailedIoSnafu},
+    errors::{AnimDataPackedSnafu, Error, FailedIoSnafu},
 };
 
 /// A file of a mod.
@@ -66,13 +65,18 @@ impl AnimFile<'_> {
     }
 
     pub(super) fn template_path(self) -> PathBuf {
-        self.config.resource_dir.join(self.key).with_extension("txt")
+        self.config.resource_dir.join(self.key)
     }
 
-    /// Reads the file of the game.
-    pub(super) fn read_template(self) -> Result<String, Error> {
+    /// Reads the file of the game, for [`Self::unpack`].
+    pub(super) fn read_template(self) -> Result<Vec<u8>, Error> {
         let path = self.template_path();
-        std::fs::read_to_string(&path).context(FailedIoSnafu { path })
+        std::fs::read(&path).context(FailedIoSnafu { path })
+    }
+
+    /// `template`: what [`Self::read_template`] read.
+    pub(super) fn unpack(self, template: &[u8]) -> Result<Packed<'_>, Error> {
+        Packed::read(template).with_context(|_| AnimDataPackedSnafu { path: self.template_path() })
     }
 
     /// Writes the file for the game.
@@ -122,21 +126,6 @@ pub(super) fn out_of_range(target: &str, name: &str, found: Vec<OutOfRange>, mod
         source,
     };
     found.into_iter().map(error).collect()
-}
-
-/// The entry that the file or folder `name` of a mod is for: Windows does not tell the case of these apart.
-/// e.g. `fullcharacter.txt` is `FullCharacter.txt`
-pub(super) fn find<V>(entries: &IndexMap<Str<'_>, V, RandomState>, name: &str) -> Option<usize> {
-    let ignoring_case = || entries.keys().position(|key| key.eq_ignore_ascii_case(name));
-    entries.get_index_of(name).or_else(ignoring_case)
-}
-
-/// The project of a mod's folder. A new one, if there is none.
-pub(super) fn project_index<'a, V: Default>(
-    projects: &mut IndexMap<Str<'a>, V, RandomState>,
-    target: &'a str,
-) -> usize {
-    find(projects, target).unwrap_or_else(|| projects.insert_full(target.into(), V::default()).0)
 }
 
 fn create_parent(path: &Path) -> Result<(), Error> {

@@ -21,8 +21,10 @@ use serde::Serialize;
 
 pub use self::patch::SetPatch;
 use crate::{
-    Counts, Result, Str,
+    Counts, Projects, Result, Str,
     lines::{Lines, WriteLine as _, is_count, is_flag},
+    opened::{State, read_all},
+    packed::Packed,
     patch::{Entry, read_list, write_list},
 };
 
@@ -32,7 +34,7 @@ use crate::{
 pub struct Asdsf<'a> {
     /// By the folder of a project in a Nemesis patch: `DefaultMaleData~DefaultMale` for
     /// `DefaultMaleData\DefaultMale.txt`.
-    pub projects: IndexMap<Str<'a>, AnimSets<'a>, RandomState>,
+    pub projects: Projects<'a, AnimSets<'a>>,
 }
 
 /// The sets of a project by their names. e.g. `_MTSolo.txt`
@@ -274,34 +276,61 @@ fn project_name(key: &str) -> String {
     format!("{}.txt", key.replacen('~', "\\", 1))
 }
 
+impl<'a> crate::Project<'a> for AnimSets<'a> {
+    fn read_text(text: &'a str) -> Result<Self> {
+        read_all(text, "project", read_sets)
+    }
+}
+
+/// The sets of a project. It can have none at all, not even their number.
+fn read_sets<'a>(lines: &mut Lines<'_, 'a>) -> Result<AnimSets<'a>> {
+    if !lines.peek().is_some_and(is_count) {
+        return Ok(AnimSets::default());
+    }
+    let names: Vec<Str<'_>> = read_list(lines, "file_names", Counts::Exact)?;
+    names.into_iter().map(|name| Ok((name, AnimSet::read(lines)?))).collect()
+}
+
 impl<'a> Asdsf<'a> {
     /// Reads the file.
     ///
     /// # Errors
     /// The text is not as the module docs say.
     pub fn parse(text: &'a str) -> Result<Self> {
-        let lines: Vec<&str> = text.lines().collect();
-        let mut lines = Lines::new(text, &lines);
-        let count: usize = lines.number("project_names_len: usize")?;
-        let mut keys = Vec::new();
-        for _ in 0..count {
-            let name = lines.next_if("project_name: <folder>\\<file>.txt", |name| project_key(name).is_some())?;
-            keys.push(project_key(name).unwrap_or_default());
-        }
-
-        let mut projects = IndexMap::with_capacity_and_hasher(keys.len(), RandomState::default());
-        for key in keys {
-            let mut sets = AnimSets::default();
-            if lines.peek().is_some_and(is_count) {
-                let names: Vec<Str<'_>> = read_list(&mut lines, "file_names", Counts::Exact)?;
-                for name in names {
-                    sets.insert(name, AnimSet::read(&mut lines)?);
-                }
+        read_all(text, "project", |lines| {
+            let count: usize = lines.number("project_names_len: usize")?;
+            let mut keys = Vec::new();
+            for _ in 0..count {
+                let name = lines.next_if("project_name: <folder>\\<file>.txt", |name| project_key(name).is_some())?;
+                keys.push(project_key(name).unwrap_or_default());
             }
-            projects.insert(key.into(), sets);
-        }
-        lines.finish("this line is not a part of any project")?;
-        Ok(Self { projects })
+            let projects = keys.into_iter().map(|key| Ok((key.into(), read_sets(lines)?)));
+            Ok(Self { projects: projects.collect::<Result<_>>()? })
+        })
+    }
+
+    /// Takes the template. No project of it is read yet.
+    ///
+    /// # Errors
+    /// A name is not one of a project.
+    pub fn from_packed(packed: &Packed<'a>) -> Result<Self, WriteError> {
+        let with_key = |(name, text): &(&str, &'a str)| {
+            let key = project_key(name).ok_or_else(|| WriteError::ProjectName { name: (*name).to_owned() })?;
+            Ok((key.into(), *text))
+        };
+        let texts: Vec<_> = packed.projects.iter().map(with_key).collect::<Result<_, _>>()?;
+        Ok(Self { projects: Projects::from_texts(texts) })
+    }
+
+    /// The names and texts for a [`Packed`].
+    #[must_use]
+    pub fn to_texts(&self) -> Vec<(Str<'a>, String)> {
+        let texts = self.project_names().into_iter().zip(self.projects.opened.values()).map(|(name, sets)| {
+            let mut text = String::new();
+            write_sets(sets, &[], &mut text);
+            (name, text)
+        });
+        texts.collect()
     }
 
     /// The names of the projects as the file lists them.
@@ -326,11 +355,13 @@ impl<'a> Asdsf<'a> {
         let mut out = String::new();
         write_list(&mut out, project_names);
 
-        let none = AnimSets::default();
         for name in project_names {
             let key = project_key(name).ok_or_else(|| WriteError::ProjectName { name: name.to_string() })?;
-            let sets = self.projects.get(key.as_str()).unwrap_or(&none);
-            write_sets(sets, set_names(&key).unwrap_or_default(), &mut out);
+            match self.projects.get(&key) {
+                Some(State::Opened(sets)) => write_sets(sets, set_names(&key).unwrap_or_default(), &mut out),
+                Some(State::Text(text)) => out.push_str(text),
+                None => {}
+            }
         }
         Ok(out)
     }
@@ -358,8 +389,7 @@ fn write_sets(sets: &AnimSets<'_>, names: &[Str<'_>], out: &mut String) {
 mod tests {
     use super::*;
 
-    const VANILLA: &str =
-        include_str!("../../../../../resource/assets/templates/meshes/animationsetdatasinglefile.txt");
+    const VANILLA: &str = include_str!("../../../../../resource/xml/templates/meshes/animationsetdatasinglefile.txt");
 
     #[test]
     fn the_file_of_the_game_stays_the_same() {
@@ -369,11 +399,24 @@ mod tests {
         assert!(written.lines().eq(VANILLA.lines()));
     }
 
+    #[test]
+    fn the_template_is_written_as_it_was_and_so_is_an_opened_project() {
+        let texts = Asdsf::parse(VANILLA).unwrap_or_else(|e| panic!("{e}")).to_texts();
+        let bytes = Packed { projects: texts.iter().map(|(name, text)| (&**name, &**text)).collect() }.to_bytes();
+        let bytes = bytes.unwrap();
+        let mut asdsf = Asdsf::from_packed(&Packed::read(&bytes).unwrap()).unwrap();
+        asdsf.projects.open("DefaultMaleData~DefaultMale").unwrap_or_else(|e| panic!("{e}"));
+
+        let written = asdsf.write(&asdsf.project_names(), |_| None).unwrap();
+        assert!(written.lines().eq(VANILLA.lines()));
+        assert_eq!(asdsf.projects.opened.len(), 1);
+    }
+
     /// All that tells an entry from the next list is seen from its lines, so the numbers are not needed.
     #[test]
     fn the_sets_of_the_game_are_read_without_the_numbers() {
         let asdsf = Asdsf::parse(VANILLA).unwrap_or_else(|e| panic!("{e}"));
-        for (name, set) in asdsf.projects.values().flatten() {
+        for (name, set) in asdsf.projects.opened.values().flatten() {
             let mut text = String::new();
             set.write(&mut text);
             let lines: Vec<&str> = text.lines().skip(1).collect();
@@ -403,7 +446,7 @@ mod tests {
         let names: [Str<'_>; 4] = ["a".into(), "new".into(), "of no set".into(), "a".into()];
         let written = asdsf.write(&asdsf.project_names(), |key| (key == "D~P").then_some(&names[..])).unwrap();
         let written = Asdsf::parse(&written).unwrap_or_else(|e| panic!("{e}"));
-        assert!(written.projects["D~P"].keys().eq(["a", "new", "b"]));
+        assert!(written.projects.opened["D~P"].keys().eq(["a", "new", "b"]));
     }
 
     #[test]

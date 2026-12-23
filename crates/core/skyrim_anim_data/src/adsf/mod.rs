@@ -23,14 +23,15 @@
 
 mod patch;
 
-use fast_hash::{HashMap, HashSet, RandomState};
-use indexmap::IndexMap;
+use fast_hash::{HashMap, HashSet};
 use serde::Serialize;
 
 pub use self::patch::{ClipPatch, HeaderPatch, MotionPatch};
 use crate::{
-    Counts, Result, Str,
+    Counts, Projects, Result, Str,
     lines::{Lines, WriteLine as _},
+    opened::{State, read_all},
+    packed::Packed,
     patch::{Entry, read_list, write_list},
 };
 
@@ -40,7 +41,7 @@ use crate::{
 pub struct Adsf<'a> {
     /// By the folder of a project in a Nemesis patch: `DefaultMale~1` for the first project that is
     /// named `DefaultMale.txt`, `DefaultMale~2` for the next one.
-    pub projects: IndexMap<Str<'a>, Project<'a>, RandomState>,
+    pub projects: Projects<'a, Project<'a>>,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Serialize)]
@@ -231,6 +232,12 @@ fn read_whole<'a, T>(
     Ok(entry)
 }
 
+impl<'a> crate::Project<'a> for Project<'a> {
+    fn read_text(text: &'a str) -> Result<Self> {
+        read_all(text, "project", Self::read)
+    }
+}
+
 impl<'a> Project<'a> {
     fn read(lines: &mut Lines<'_, 'a>) -> Result<Self> {
         let line_count: usize = lines.number("anim_line_len: usize")?;
@@ -315,8 +322,9 @@ impl<'s> ClipIds<'s> {
     /// The game reads an i16.
     const MAX: u16 = 32767;
 
+    /// A project that is not opened is one of the game: its ids are up to [`Self::VANILLA_MAX`].
     fn new(adsf: &'s Adsf<'_>) -> Self {
-        let clips = adsf.projects.values().flat_map(|project| &project.clips);
+        let clips = adsf.projects.opened.values().flat_map(|project| &project.clips);
         let ids = clips.filter_map(|clip| clip.clip_id.parse::<u16>().ok());
         Self {
             last: Self::VANILLA_MAX,
@@ -366,17 +374,34 @@ impl<'a> Adsf<'a> {
     /// # Errors
     /// The text is not as the module docs say.
     pub fn parse(text: &'a str) -> Result<Self> {
-        let lines: Vec<&str> = text.lines().collect();
-        let mut lines = Lines::new(text, &lines);
-        let names: Vec<Str<'_>> = read_list(&mut lines, "project_names", Counts::Exact)?;
+        read_all(text, "project", |lines| {
+            let names: Vec<Str<'_>> = read_list(lines, "project_names", Counts::Exact)?;
+            let mut counts = HashMap::default();
+            let projects = names.iter().map(|name| Ok((project_key(name, &mut counts).into(), Project::read(lines)?)));
+            Ok(Self { projects: projects.collect::<Result<_>>()? })
+        })
+    }
 
+    /// Takes the template. No project of it is read yet.
+    #[must_use]
+    pub fn from_packed(packed: &Packed<'a>) -> Self {
         let mut counts = HashMap::default();
-        let mut projects = IndexMap::with_capacity_and_hasher(names.len(), RandomState::default());
-        for name in &names {
-            projects.insert(project_key(name, &mut counts).into(), Project::read(&mut lines)?);
-        }
-        lines.finish("this line is not a part of any project")?;
-        Ok(Self { projects })
+        let texts = packed.projects.iter().map(|(name, text)| (project_key(name, &mut counts).into(), *text));
+        Self { projects: Projects::from_texts(texts) }
+    }
+
+    /// The names and texts for a [`Packed`].
+    ///
+    /// # Errors
+    /// There are too many new clips.
+    pub fn to_texts(&self) -> Result<Vec<(Str<'a>, String)>, WriteError> {
+        let mut ids = ClipIds::new(self);
+        let texts = self.project_names().into_iter().zip(self.projects.opened.values()).map(|(name, project)| {
+            let mut text = String::new();
+            project.write(&mut ids, &mut text)?;
+            Ok((name, text))
+        });
+        texts.collect()
     }
 
     /// The names of the projects as the file lists them. e.g. `DefaultMale.txt`
@@ -392,7 +417,7 @@ impl<'a> Adsf<'a> {
     pub fn check_names(&self, names: &mut Vec<Str<'_>>) -> Vec<WriteError> {
         let mut counts = HashMap::default();
         let keys: Vec<String> = names.iter().map(|name| project_key(name, &mut counts)).collect();
-        let has_project = |key: &&String| self.projects.contains_key(key.as_str());
+        let has_project = |key: &&String| self.projects.get(key).is_some();
 
         let missing = keys.iter().filter(|key| !has_project(key));
         let mut errors: Vec<_> = missing.map(|key| WriteError::MissingProject { name: key.clone() }).collect();
@@ -417,10 +442,11 @@ impl<'a> Adsf<'a> {
         let mut counts = HashMap::default();
         for name in names {
             let key = project_key(name, &mut counts);
-            let Some(project) = self.projects.get(key.as_str()) else {
-                return Err(WriteError::MissingProject { name: key });
-            };
-            project.write(&mut ids, &mut out)?;
+            match self.projects.get(&key) {
+                Some(State::Opened(project)) => project.write(&mut ids, &mut out)?,
+                Some(State::Text(text)) => out.push_str(text),
+                None => return Err(WriteError::MissingProject { name: key }),
+            }
         }
         Ok(out)
     }
@@ -430,7 +456,7 @@ impl<'a> Adsf<'a> {
 mod tests {
     use super::*;
 
-    const VANILLA: &str = include_str!("../../../../../resource/assets/templates/meshes/animationdatasinglefile.txt");
+    const VANILLA: &str = include_str!("../../../../../resource/xml/templates/meshes/animationdatasinglefile.txt");
 
     #[test]
     fn the_file_of_the_game_stays_the_same() {
@@ -439,8 +465,22 @@ mod tests {
         // `==`: a difference would print all of both.
         assert!(written.lines().eq(VANILLA.lines()));
 
-        let ids = adsf.projects.values().flat_map(|project| &project.clips).map(|clip| clip.clip_id.parse::<u16>());
+        let ids =
+            adsf.projects.opened.values().flat_map(|project| &project.clips).map(|clip| clip.clip_id.parse::<u16>());
         assert_eq!(ids.map(Result::unwrap).max(), Some(ClipIds::VANILLA_MAX));
+    }
+
+    #[test]
+    fn the_template_is_written_as_it_was_and_so_is_an_opened_project() {
+        let texts = Adsf::parse(VANILLA).unwrap_or_else(|e| panic!("{e}")).to_texts().unwrap();
+        let bytes = Packed { projects: texts.iter().map(|(name, text)| (&**name, &**text)).collect() }.to_bytes();
+        let bytes = bytes.unwrap();
+        let mut adsf = Adsf::from_packed(&Packed::read(&bytes).unwrap());
+        adsf.projects.open("DefaultMale~1").unwrap_or_else(|e| panic!("{e}"));
+
+        let written = adsf.write(&adsf.project_names()).unwrap();
+        assert!(written.lines().eq(VANILLA.lines()));
+        assert_eq!(adsf.projects.opened.len(), 1);
     }
 
     #[test]
@@ -473,7 +513,7 @@ mod tests {
         let adsf = Adsf { projects: std::iter::once(("P~1".into(), project)).collect() };
         let written = adsf.write(&adsf.project_names()).unwrap();
         let written = Adsf::parse(&written).unwrap_or_else(|e| panic!("{e}"));
-        let project = &written.projects["P~1"];
+        let project = &written.projects.opened["P~1"];
         assert!(project.clips.iter().map(|clip| &*clip.clip_id).eq(["1657", "1658", "1657", "7", "1656"]));
         assert!(project.motions.iter().map(|motion| &*motion.clip_id).eq(["1658", "1657", "1659"]));
     }

@@ -10,6 +10,8 @@
 //! - `lines` reads line by line, and every error says at which line it is.
 //! - [`patch`] finds the marked changes of a patch, and what of the file they change.
 //!
+//! The template of a merge is a [`packed`] file: only the projects that a mod changes are read from it.
+//!
 //! A file and its patches borrow from their text: nothing is copied but what a merge makes up.
 #![deny(clippy::arithmetic_side_effects, clippy::as_conversions, clippy::indexing_slicing)]
 #![cfg_attr(test, allow(clippy::indexing_slicing, clippy::unwrap_used))]
@@ -17,12 +19,17 @@
 pub mod adsf;
 pub mod asdsf;
 pub(crate) mod lines;
+mod opened;
+pub mod packed;
 pub mod patch;
 pub mod projects;
 
 use std::borrow::Cow;
 
-pub use self::lines::Counts;
+pub use self::{
+    lines::Counts,
+    opened::{Project, Projects, find},
+};
 
 /// Text of a file or a patch, or made up by a merge.
 pub type Str<'a> = Cow<'a, str>;

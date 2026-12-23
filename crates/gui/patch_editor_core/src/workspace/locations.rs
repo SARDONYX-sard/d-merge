@@ -128,9 +128,9 @@ pub(crate) fn patch_dirs_of(selected: &Path) -> Vec<PathBuf> {
     if dirs.is_empty() { vec![selected.to_path_buf()] } else { dirs }
 }
 
-/// The template of animation data. (It may not exist: clip data needs none.)
-pub(super) fn anim_template_path(template_root: &Path, stem: &str) -> PathBuf {
-    joined(template_root, &["meshes", stem]).with_extension("txt")
+/// The template of animation data, a [`skyrim_anim_data::packed`] file. (It may not exist: clip data needs none.)
+pub(crate) fn anim_template_path(template_root: &Path, stem: &str) -> PathBuf {
+    joined(template_root, &["meshes", stem]).with_extension("bin")
 }
 
 pub(crate) fn meshes_path(template: &Path) -> String {
