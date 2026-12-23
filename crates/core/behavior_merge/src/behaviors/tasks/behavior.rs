@@ -14,7 +14,7 @@ use super::{
         apply::apply_patches,
         types::{BehaviorIndexMap, BehaviorPatchesMap, HkxPatchMaps},
     },
-    templates::{file::TemplateFile, key::TemplateKey},
+    templates::{file::TemplateFile, in_mods::ModTemplates, key::TemplateKey},
 };
 use crate::{
     Config,
@@ -46,12 +46,13 @@ pub(crate) fn make_behaviors(
     config: &Config,
 ) -> BehaviorErrors {
     let reporter = StatusReportCounter::new(&config.status_report, ReportType::GeneratingHkxFiles, patches.0.len());
+    let in_mods = ModTemplates::new(config.skyrim_data_dir_glob.as_deref(), &config.output_dir);
 
     patches
         .0
         .into_par_iter()
         .map(|(key, patches)| {
-            let errors = make_behavior(&key, patches, indexes, config)
+            let errors = make_behavior(&key, patches, indexes, (&in_mods, config))
                 .unwrap_or_else(|error| BehaviorErrors { apply: vec![error], write: Vec::new() });
             reporter.increment();
             errors
@@ -65,9 +66,9 @@ fn make_behavior(
     key: &TemplateKey<'_>,
     patches: HkxPatchMaps<'_>,
     indexes: &BehaviorIndexMap<'_>,
-    config: &Config,
+    (in_mods, config): (&ModTemplates<'_>, &Config),
 ) -> Result<BehaviorErrors> {
-    let file = TemplateFile::read(&config.resource_dir, key)?;
+    let file = TemplateFile::read(&config.resource_dir, in_mods, key)?;
     let mut behavior = file.parse(key)?;
 
     // The patches that fit are applied, so the behavior is written also when others do not.
@@ -117,6 +118,17 @@ mod tests {
         assert!(write.is_empty(), "{write:?}");
         assert!(output_dir.join("meshes/a.hkx").is_file());
         assert!(!output_dir.join("meshes/missing.hkx").exists());
+
+        // Now a mod has it.
+        std::fs::create_dir_all(dir.join("mods/a mod/meshes")).unwrap();
+        std::fs::copy(output_dir.join("meshes/a.hkx"), dir.join("mods/a mod/meshes/missing.hkx")).unwrap();
+        let glob = format!("{}/mods/*", dir.to_string_lossy().replace('\\', "/"));
+        let config = Config { skyrim_data_dir_glob: Some(glob), ..config };
+        let patches = BehaviorPatchesMap(std::iter::once((key("missing"), added_object())).collect());
+        let BehaviorErrors { apply, write } = make_behaviors(patches, &BehaviorIndexMap::new(), &config);
+
+        assert!(apply.is_empty() && write.is_empty(), "{apply:?} {write:?}");
+        assert!(output_dir.join("meshes/missing.hkx").is_file());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

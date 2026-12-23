@@ -53,6 +53,8 @@ pub struct Config {
     /// - In manual mode (outside of VFS), if multiple versions of the same mod exist,
     ///   they share the same namespace and may cause unintended conflicts such as
     ///   duplicate animation registrations and bugs.
+    ///
+    /// A template that is not in `resource_dir` is read from the hkx files in these directories.
     pub skyrim_data_dir_glob: Option<String>,
 
     /// If true, generates a FNIS.esp(dummy ESP) file with the correct version and author information.

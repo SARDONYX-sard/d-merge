@@ -7,31 +7,31 @@ use hkxcmd_ids::assign_ids;
 use snafu::ResultExt as _;
 
 use crate::{
-    behaviors::tasks::templates::key::TemplateKey,
+    behaviors::tasks::templates::{in_mods::ModTemplates, key::TemplateKey},
     errors::{Error, FailedIoSnafu, Result, TemplateIdSnafu, TemplateSnafu, TemplateXmlSnafu},
 };
 
 /// A template file as it was read.
 #[derive(Debug)]
 pub(crate) enum TemplateFile {
-    /// The hkx file of the game.
+    /// The hkx file of the game, or of a mod.
     Hkx(Vec<u8>),
     /// A template of the user. It has the object ids of `hkxcmd`, as all XML.
     Xml(String),
 }
 
 impl TemplateFile {
-    /// A name ends with `.bin` in patches (`Nemesis_EngineExt/mod/a/meshes/x.bin/#0029.txt`) and settings. The
-    /// file has another extension:
+    /// Looks for, in this order:
     ///
-    /// - `<template_root>/meshes/actors/character/behaviors/0_master.hkx`
-    /// - `<template_root>/meshes/actors/character/behaviors/0_master.xml` if there is no `.hkx`
+    /// - `<template_root>/meshes/actors/character/behaviors/0_master.hkx`: a file of the game
+    /// - the same `.xml`: of the user
+    /// - the `.hkx` of a mod: see [`ModTemplates`]
     ///
     /// `template_root`: the parent of `meshes`. e.g. `assets/templates`
     ///
     /// # Errors
     /// There is no such file, or it cannot be read.
-    pub(crate) fn read(template_root: &Path, key: &TemplateKey<'_>) -> Result<Self> {
+    pub(crate) fn read(template_root: &Path, in_mods: &ModTemplates<'_>, key: &TemplateKey<'_>) -> Result<Self> {
         let mut path = template_root.join(key.as_meshes_inner_path());
         path.set_extension("hkx");
         if path.is_file() {
@@ -41,8 +41,12 @@ impl TemplateFile {
         if path.is_file() {
             return Ok(Self::Xml(std::fs::read_to_string(&path).context(FailedIoSnafu { path })?));
         }
+
         path.set_extension("hkx");
-        Err(Error::NotFoundTemplate { template_name: path.display().to_string() })
+        in_mods
+            .read(&key.as_meshes_inner_path().with_extension("hkx"))
+            .map(Self::Hkx)
+            .ok_or_else(|| Error::NotFoundTemplate { template_name: path.display().to_string() })
     }
 
     /// All objects have the ids that patches use. e.g. `#0106`

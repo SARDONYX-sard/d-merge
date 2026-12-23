@@ -38,7 +38,7 @@ pub enum Error {
     #[snafu(display("{}", source))]
     FailedToGenerateBehaviors { source: BehaviorGenerationError },
 
-    /// [Apply patch Error] No such template `{template_name}`.
+    /// [Apply patch Error] No such template `{template_name}`, and no mod has this hkx file.
     NotFoundTemplate { template_name: String },
 
     /// A patch does not fit to the template.
