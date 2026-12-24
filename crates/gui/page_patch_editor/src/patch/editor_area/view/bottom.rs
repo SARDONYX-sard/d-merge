@@ -35,7 +35,7 @@ impl EditorPane {
             .show(ui, |ui| {
                 // `Vim ▾` and `⚙` at its right end, as VS Code's status bar items.
                 let mut chosen = keymap;
-                let status = egui_code_editor::StatusBar::new(&self.state, keymap, &self.text)
+                let status = egui_code_editor::StatusBar::new(&self.state, keymap)
                     .keymap_select(&mut chosen)
                     .options(&mut self.show_lsp_options, i18n.t(I18nKey::LspOptionsTitle))
                     .show(ui);

@@ -409,7 +409,7 @@ fn status_bar(
     egui::Panel::bottom("hkanno_status_bar")
         .show(ui, |ui| {
             let mut chosen = keymap;
-            let status = egui_code_editor::StatusBar::new(&tab.editor, keymap, &tab.text)
+            let status = egui_code_editor::StatusBar::new(&tab.editor, keymap)
                 .keymap_select(&mut chosen)
                 .options(show_options, i18n.t(I18nKey::LspOptionsTitle))
                 .show(ui);

@@ -133,7 +133,7 @@ fn log_view(
 
     egui::Panel::bottom("log_viewer_status").show(ui, |ui| {
         let mut chosen = keymap;
-        let status = StatusBar::new(&editor.state, keymap, log.as_str()).keymap_select(&mut chosen).show(ui);
+        let status = StatusBar::new(&editor.state, keymap).keymap_select(&mut chosen).show(ui);
         if status.keymap_changed {
             editor.chosen = Some(chosen);
             ui.ctx().request_repaint_of(egui::ViewportId::ROOT); // the app takes it when it draws

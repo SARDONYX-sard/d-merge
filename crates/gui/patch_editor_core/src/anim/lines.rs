@@ -586,6 +586,11 @@ impl Language for AnimDataLanguage<'_> {
         role_colors(role, line, &Palette::new(visuals.dark_mode))
     }
 
+    /// A line added moves the roles of all lines below it, and a count says what they are.
+    fn colors_each_line_alone(&self) -> bool {
+        false
+    }
+
     fn hover_at(&self, _text: &str, line: usize, _column: usize) -> Option<String> {
         self.roles.get(line)?.doc().map(str::to_owned)
     }

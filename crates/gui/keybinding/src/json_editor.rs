@@ -149,7 +149,7 @@ impl JsonEditor {
             &mut open,
             |ui| {
                 egui::Panel::bottom("keybindings_json_status").show(ui, |ui| {
-                    egui_code_editor::status_line(ui, &self.state, keymap, &self.text);
+                    egui_code_editor::status_line(ui, &self.state, keymap);
                 });
                 let language = KeybindingsJson { bindings };
                 let output = egui::ScrollArea::both()
