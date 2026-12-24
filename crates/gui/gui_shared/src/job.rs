@@ -50,7 +50,7 @@ impl<T> Job<T> {
     pub fn progress(&self) -> Option<f32> {
         let (done, total) = self.counts();
         #[expect(clippy::cast_precision_loss, reason = "a ratio for a progress bar")]
-        let ratio = (total > 0).then(|| done as f32 / total as f32);
+        let ratio = (total > 0).then_some(done as f32 / total as f32);
         ratio.map(|ratio| ratio.min(1.0))
     }
 

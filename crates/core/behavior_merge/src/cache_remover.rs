@@ -17,10 +17,10 @@ where
     P: AsRef<Path>,
 {
     let output_dir = output_dir.as_ref();
-    let output_path = output_dir.canonicalize().map_or_else(|_| Cow::Borrowed(output_dir), Cow::Owned);
+    let output_path = output_dir.canonicalize().map_or(Cow::Borrowed(output_dir), Cow::Owned);
 
     let skyrim_data_dir = skyrim_data_dir.as_ref();
-    let skyrim_data_dir = skyrim_data_dir.canonicalize().map_or_else(|_| Cow::Borrowed(skyrim_data_dir), Cow::Owned);
+    let skyrim_data_dir = skyrim_data_dir.canonicalize().map_or(Cow::Borrowed(skyrim_data_dir), Cow::Owned);
 
     output_path == skyrim_data_dir
 }
