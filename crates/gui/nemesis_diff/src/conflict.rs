@@ -20,20 +20,22 @@ use std::ops::Range;
 
 use hkx_patch::{Edit, NemesisPatch, parse_nemesis};
 
+use crate::rewrite::lines_at;
+
 /// A block of a patch that replaces lines.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Replaced {
+pub struct Replaced<'a> {
     /// 0-based lines of what it patches, as the patch counts them.
     pub lines: Range<u32>,
     /// Those lines, as the patch says they were.
-    pub original: Box<str>,
+    pub original: &'a str,
     /// What replaces them. Empty: they are removed.
-    pub text: Box<str>,
+    pub text: &'a str,
 }
 
 /// The blocks of `patch` that replace lines, in order. `None`: it has no `MOD_CODE` blocks, so the
 /// file is the thing itself, e.g. a new object. What only adds lines is not one of them.
-pub fn replacing_blocks(patch: &str) -> Option<Vec<Replaced>> {
+pub fn replacing_blocks(patch: &str) -> Option<Vec<Replaced<'_>>> {
     enum In {
         Target,
         New,
@@ -44,31 +46,28 @@ pub fn replacing_blocks(patch: &str) -> Option<Vec<Replaced>> {
     }
     let mut blocks = Vec::new();
     let (mut state, mut line) = (In::Target, 0_u32);
-    let (mut text, mut original, mut start) = (String::new(), String::new(), 0_u32);
-    for source in patch.lines() {
+    let (mut text, mut original, mut first) = (0..0, 0..0, 0_u32);
+    for (start, source) in lines_at(patch) {
+        let end = start + source.len();
         let trimmed = source.trim();
         if trimmed.starts_with("<!-- MOD_CODE") {
             state = In::New;
-            text.clear();
-            original.clear();
-            start = line;
+            (text, original, first) = (end..end, end..end, line);
         } else if trimmed.starts_with("<!-- ORIGINAL") {
             state = In::Original;
+            original = end..end;
         } else if trimmed.starts_with("<!-- CLOSE") {
-            if line > start {
-                blocks.push(Replaced {
-                    lines: start..line,
-                    original: original.as_str().into(),
-                    text: text.as_str().into(),
-                });
+            if line > first {
+                let (original, text) = (&patch[original.clone()], &patch[text.clone()]);
+                blocks.push(Replaced { lines: first..line, original, text });
             }
             state = In::Target;
         } else {
             match state {
                 In::Target => line += 1,
-                In::New => push_line(&mut text, source),
+                In::New => text.end = end,
                 In::Original => {
-                    push_line(&mut original, source);
+                    original.end = end;
                     line += 1;
                 }
             }
@@ -104,7 +103,7 @@ fn makes_change(patch: &NemesisPatch<'_>, path: &str) -> bool {
 /// The block of `patch` that makes the change at `path`, asking the parser about each block alone.
 ///
 /// `path`: e.g. `#0106/hkbModifierList/enable`, or for a part of an array `#0106/hkbX/items/[0:2]`.
-pub fn block_of_change(patch: &str, path: &str) -> Option<Replaced> {
+pub fn block_of_change<'a>(patch: &'a str, path: &str) -> Option<Replaced<'a>> {
     let blocks = replacing_blocks(patch)?;
     (0..blocks.len()).find_map(|at| {
         let only_this = with_only_block(patch, at);
@@ -115,7 +114,7 @@ pub fn block_of_change(patch: &str, path: &str) -> Option<Replaced> {
 
 /// Every block of `patch` that has part in the change at `path`. A conflict over several elements can be
 /// in several blocks of a mod. e.g., `#0106/hkbX/items/[0:2]`, with a block for each element.
-pub fn blocks_of_change(patch: &str, path: &str) -> Vec<Replaced> {
+pub fn blocks_of_change<'a>(patch: &'a str, path: &str) -> Vec<Replaced<'a>> {
     let Some(blocks) = replacing_blocks(patch) else { return Vec::new() };
     let makes_it = |at: &usize| {
         let only_this = with_only_block(patch, *at);
@@ -171,13 +170,13 @@ fn line_key(line: &str) -> &str {
 /// where a mod has one per line. e.g. `#0338 #0340` holds what `#0338` replaces.
 ///
 /// `None`: those lines are not there. e.g., a mod made for another version of the template.
-pub(crate) fn apply_block(text: &str, block: &Replaced) -> Option<(String, usize)> {
+pub(crate) fn apply_block(text: &str, block: &Replaced<'_>) -> Option<(String, usize)> {
     let text = crate::normalize(text);
-    let original = crate::normalize(&block.original);
+    let original = crate::normalize(block.original);
     let lines: Vec<&str> = text.split('\n').collect();
     let original: Vec<&str> = original.lines().collect();
     let at = find_lines(&lines, &original, block.lines.start as usize)?;
-    Some((splice(&lines, at, original.len(), &block.text), at))
+    Some((splice(&lines, at, original.len(), block.text), at))
 }
 
 /// Where `wanted` are in `lines`, as near as possible to line `near`.
@@ -206,7 +205,7 @@ fn splice(lines: &[&str], at: usize, len: usize, new_text: &str) -> String {
 ///
 /// e.g. `#0338` was replaced by `#flinch$2`, and now `#zcbe$107` is picked for that place.
 #[inline]
-pub fn apply_block_over(template: &str, text: &str, block: &Replaced) -> Option<(String, usize)> {
+pub fn apply_block_over(template: &str, text: &str, block: &Replaced<'_>) -> Option<(String, usize)> {
     apply_block(text, block).or_else(|| replace_in_hunk(template, text, block)).or_else(|| {
         (0..crate::hunks(template, text).len())
             .find_map(|index| apply_block(&crate::revert_hunk(template, text, index), block))
@@ -218,10 +217,10 @@ pub fn apply_block_over(template: &str, text: &str, block: &Replaced) -> Option<
 /// line diff.
 ///
 /// e.g. `#a`, `#b` became `#x`, `#y`, and now `#p` is picked for `#a`: `#p`, `#y`.
-fn replace_in_hunk(template: &str, text: &str, block: &Replaced) -> Option<(String, usize)> {
-    let before = crate::normalize(template);
-    let after = crate::align_numelements(&before, &crate::normalize(text));
-    let original = crate::normalize(&block.original);
+fn replace_in_hunk(template: &str, text: &str, block: &Replaced<'_>) -> Option<(String, usize)> {
+    let (before, edited) = (crate::normalize(template), crate::normalize(text));
+    let after = crate::align_numelements(&before, &edited);
+    let original = crate::normalize(block.original);
     let original: Vec<&str> = original.lines().collect();
     let before_lines: Vec<&str> = before.split('\n').collect();
     let in_template = find_lines(&before_lines, &original, block.lines.start as usize)?;
@@ -234,7 +233,7 @@ fn replace_in_hunk(template: &str, text: &str, block: &Replaced) -> Option<(Stri
     })?;
     let at = hunk.new.start + (in_template - hunk.old.start);
     let lines: Vec<&str> = after.split('\n').collect();
-    Some((splice(&lines, at, original.len(), &block.text), at))
+    Some((splice(&lines, at, original.len(), block.text), at))
 }
 
 #[cfg(test)]
@@ -259,9 +258,9 @@ mod tests {
         let blocks = replacing_blocks(&two).unwrap();
         assert_eq!(blocks.len(), 2);
         assert_eq!(blocks[0].lines, 0..1);
-        assert_eq!(&*blocks[0].text, "a\nb\nc\n");
+        assert_eq!(blocks[0].text, "a\nb\nc\n");
         assert_eq!(blocks[1].lines, 2..4);
-        assert_eq!(&*blocks[1].original, "t2\nt3\n");
+        assert_eq!(blocks[1].original, "t2\nt3\n");
         assert_eq!(replacing_blocks("<hkobject/>"), None);
     }
 
@@ -305,8 +304,8 @@ mod tests {
     fn applies_a_block_where_its_field_is_now() {
         let block = Replaced {
             lines: 1..2,
-            original: "\t<hkparam name=\"f\">A|B</hkparam>\n".into(),
-            text: "\t<hkparam name=\"f\">C</hkparam>\n".into(),
+            original: "\t<hkparam name=\"f\">A|B</hkparam>\n",
+            text: "\t<hkparam name=\"f\">C</hkparam>\n",
         };
         // The flags are written in another order, and other lines moved it.
         let text = "a\nb\nc\n\t<hkparam name=\"f\">B|A</hkparam>\nd\n";
@@ -315,7 +314,7 @@ mod tests {
         assert_eq!(line, 3);
         assert_eq!(apply_block("gone\n", &block), None);
 
-        let first = Replaced { lines: 0..1, original: "t0\n".into(), text: "n\n".into() };
+        let first = Replaced { lines: 0..1, original: "t0\n", text: "n\n" };
         assert_eq!(apply_block("t0\nt1\n", &first), Some(("n\nt1\n".to_owned(), 0)));
     }
 
@@ -335,13 +334,14 @@ mod tests {
                 "\t\t\t<hkparam name=\"modifiers\" numelements=\"2\">\n\t\t\t\t{value}\n\t\t\t\t#0340\n\t\t\t</hkparam>\n"
             ))
         };
-        let first = block_of_change(&patch("#flinch$2"), PATH).unwrap();
+        let (first, second) = (patch("#flinch$2"), patch("#zcbe$107"));
+        let first = block_of_change(&first, PATH).unwrap();
         let (taken, line) = apply_block_over(&template, &template, &first).unwrap();
         assert_eq!(taken, wanted("#flinch$2"));
         assert_eq!(line, 2);
 
         // Another mod's value for the same place, then the first one again.
-        let second = block_of_change(&patch("#zcbe$107"), PATH).unwrap();
+        let second = block_of_change(&second, PATH).unwrap();
         let (taken, _) = apply_block_over(&template, &taken, &second).unwrap();
         assert_eq!(taken, wanted("#zcbe$107"));
         let (taken, _) = apply_block_over(&template, &taken, &first).unwrap();
@@ -361,19 +361,19 @@ mod tests {
         };
         let template = array("\t\t\t\t#a\n\t\t\t\t#b\n\t\t\t\t#c\n");
         let picked = array("\t\t\t\t#x\n\t\t\t\t#y\n\t\t\t\t#c\n");
-        let block = Replaced { lines: 2..3, original: "\t\t\t\t#a\n".into(), text: "\t\t\t\t#p\n".into() };
+        let block = Replaced { lines: 2..3, original: "\t\t\t\t#a\n", text: "\t\t\t\t#p\n" };
         let (taken, line) = apply_block_over(&template, &picked, &block).unwrap();
         assert_eq!(taken, array("\t\t\t\t#p\n\t\t\t\t#y\n\t\t\t\t#c\n"));
         assert_eq!(line, 2);
 
-        let block = Replaced { lines: 3..4, original: "\t\t\t\t#b\n".into(), text: "\t\t\t\t#q\n".into() };
+        let block = Replaced { lines: 3..4, original: "\t\t\t\t#b\n", text: "\t\t\t\t#q\n" };
         let (taken, line) = apply_block_over(&template, &picked, &block).unwrap();
         assert_eq!(taken, array("\t\t\t\t#x\n\t\t\t\t#q\n\t\t\t\t#c\n"));
         assert_eq!(line, 3);
 
         // Lines added or removed there: a line is no other line's change, so all of it gives way.
         let more = array("\t\t\t\t#x\n\t\t\t\t#y\n\t\t\t\t#z\n\t\t\t\t#c\n");
-        let block = Replaced { lines: 2..3, original: "\t\t\t\t#a\n".into(), text: "\t\t\t\t#p\n".into() };
+        let block = Replaced { lines: 2..3, original: "\t\t\t\t#a\n", text: "\t\t\t\t#p\n" };
         let (taken, _) = apply_block_over(&template, &more, &block).unwrap();
         assert_eq!(taken, array("\t\t\t\t#p\n\t\t\t\t#b\n\t\t\t\t#c\n"));
     }
@@ -389,8 +389,8 @@ mod tests {
             .replace("\t\t\t<hkparam name=\"b\">", "\t\t\t<hkparam name=\"c\">9</hkparam>\n\t\t\t<hkparam name=\"b\">");
         let block = Replaced {
             lines: 3..4,
-            original: "\t\t\t<hkparam name=\"b\">0</hkparam>\n".into(),
-            text: "\t\t\t<hkparam name=\"b\">7</hkparam>\n".into(),
+            original: "\t\t\t<hkparam name=\"b\">0</hkparam>\n",
+            text: "\t\t\t<hkparam name=\"b\">7</hkparam>\n",
         };
         // `line_key` goes by the field, so a value picked for a field fits at once.
         let (taken, _) = apply_block_over(&template, &edited, &block).unwrap();

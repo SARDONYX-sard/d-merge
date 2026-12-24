@@ -263,26 +263,23 @@ pub fn class_parents(class: &str) -> Vec<&'static str> {
 /// e.g., `<hkobject name="#a" class="hkbModifierList" signature="0x0">`
 /// -> `<hkobject name="#a" class="hkbModifierList" signature="0xa4180ca1">`
 pub fn line_with_signature(line: &str) -> Option<String> {
-    let trimmed = line.trim_start();
-    let rest = trimmed.strip_prefix("<hkobject")?;
-    let signature = class_signature(attribute(rest, "class")?)?;
-    match attribute(rest, "signature") {
-        Some(current) if same_signature(current, &signature) => None,
-        Some(current) => {
-            Some(line.replacen(&format!("signature=\"{current}\""), &format!("signature=\"{signature}\""), 1))
-        }
-        None => {
-            let at = line.rfind('>')?;
-            let before = line[..at].trim_end_matches('/').trim_end();
-            Some(format!("{before} signature=\"{signature}\"{}", &line[before.len()..]))
-        }
+    let class = class_to_sign(line)?;
+    if let Some(current) = attribute(line, "signature") {
+        let at = crate::offset_in(line, current);
+        return Some(format!("{}{:#x}{}", &line[..at], class.signature, &line[at + current.len()..]));
     }
+    let before = line[..line.rfind('>')?].trim_end_matches('/').trim_end();
+    Some(format!("{before} signature=\"{:#x}\"{}", class.signature, &line[before.len()..]))
 }
 
-/// Numbers, not text: `0x95aca5d` is `0x095ACA5D`.
-fn same_signature(a: &str, b: &str) -> bool {
-    let value = |s: &str| u32::from_str_radix(s.trim_start_matches("0x"), 16).ok();
-    value(a).is_some() && value(a) == value(b)
+/// The class of an `<hkobject .. class="x" ..>` line that does not have its signature.
+pub(crate) fn class_to_sign(line: &str) -> Option<&'static Class> {
+    let rest = line.trim_start().strip_prefix("<hkobject")?;
+    let class = find_class(attribute(rest, "class")?)?;
+    // A number, not text: `0x95aca5d` is `0x095ACA5D`.
+    let is_right = |signature: &str| u32::from_str_radix(signature.trim_start_matches("0x"), 16) == Ok(class.signature);
+    let needs_it = attribute(rest, "signature").map_or_else(|| line.contains('>'), |current| !is_right(current));
+    needs_it.then_some(class)
 }
 
 /// Is `class` `base` or one of its subclasses?

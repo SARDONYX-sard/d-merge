@@ -121,7 +121,7 @@ fn read_anim_sets(path: &Path) -> Result<Template, String> {
 
     let mut template = Template::default();
     for set in nemesis_diff::asdsf::anim_sets(&text).map_err(error)? {
-        let (id, class, name) = (&set.id(), &set.project, &set.file);
+        let (id, class, name) = (&set.id(), &*set.project, set.file);
         template.push(TemplateObject { id, class, name, text: &set.text });
     }
     template.shrink_to_fit();

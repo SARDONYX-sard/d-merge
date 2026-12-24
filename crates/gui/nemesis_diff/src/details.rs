@@ -27,6 +27,8 @@ use hkx::schema::HK2010;
 use crate::{
     attribute,
     fields::Token,
+    offset_in,
+    rewrite::lines_at,
     schema::{Class, Field, is_list, nested_class},
 };
 
@@ -98,10 +100,7 @@ fn depth_in(open: &[Open]) -> usize {
 pub fn object_details(object: &str) -> Vec<DetailRow<'_>> {
     let mut open: Vec<Open> = Vec::new();
     let mut rows = Vec::new();
-    let mut at = 0;
-    for line in object.split_inclusive('\n') {
-        let start = at;
-        at += line.len();
+    for (start, line) in lines_at(object) {
         let trimmed = line.trim();
         let depth = depth_in(&open);
 
@@ -190,11 +189,6 @@ fn element_line<'a>(
     } else if !content.starts_with('<') {
         content.split_whitespace().for_each(push);
     }
-}
-
-/// Where `part` (a slice of `whole`) starts in it.
-fn offset_in(whole: &str, part: &str) -> usize {
-    part.as_ptr() as usize - whole.as_ptr() as usize
 }
 
 #[cfg(test)]

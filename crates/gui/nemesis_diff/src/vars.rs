@@ -13,9 +13,13 @@
 //! `numelements` is left as is: Nemesis / d-merge count the elements themselves, and leaving it
 //! keeps patches of different mods from conflicting on that line.
 
-use std::borrow::Cow;
+use std::{borrow::Cow, ops::Range};
 
-use crate::kept_array::is_kept_line;
+use crate::{
+    kept_array::is_kept_line,
+    offset_in,
+    rewrite::{Rewrite, lines_at},
+};
 
 /// How patches refer to an event: `$eventID[name]$`.
 pub const EVENT_ID_PREFIX: &str = "$eventID[";
@@ -102,15 +106,11 @@ impl VariableType {
 /// The `<hkcstring>` names of an array, e.g. `eventNames` of a `hkbBehaviorGraphStringData`.
 pub fn names<'a>(object: &'a str, param: &str) -> Vec<&'a str> {
     let Some(array) = Array::find(object, param) else { return Vec::new() };
-    array
-        .elements
-        .iter()
-        .filter_map(|lines| {
-            // (Only an element just written is not in `object`, and that is not here.)
-            let Cow::Borrowed(line) = lines.first()? else { return None };
-            line.trim().strip_prefix("<hkcstring>")?.strip_suffix("</hkcstring>")
-        })
-        .collect()
+    let name_of = |element: &'a str| {
+        let line = element.lines().next()?;
+        line.trim().strip_prefix("<hkcstring>")?.strip_suffix("</hkcstring>")
+    };
+    array.elements().filter_map(name_of).collect()
 }
 
 /// The 0-based line of `name` in array `param` of `object` (ignoring ASCII case, as Nemesis does),
@@ -118,9 +118,8 @@ pub fn names<'a>(object: &'a str, param: &str) -> Vec<&'a str> {
 ///
 /// e.g., `eventNames` + `moveStop` -> the line of `<hkcstring>moveStop</hkcstring>`
 pub fn name_line(object: &str, param: &str, name: &str) -> Option<usize> {
-    let open = format!("<hkparam name=\"{param}\"");
     let mut lines = object.lines().enumerate();
-    lines.find(|(_, line)| line.trim_start().starts_with(&open))?;
+    lines.find(|(_, line)| after_name(line, param).is_some())?;
     let (line, _) = lines.take_while(|(_, line)| !line.trim_start().starts_with("</hkparam>")).find(|(_, line)| {
         let value = line.trim().strip_prefix("<hkcstring>").and_then(|v| v.strip_suffix("</hkcstring>"));
         value.is_some_and(|value| value.eq_ignore_ascii_case(name))
@@ -152,23 +151,21 @@ pub fn variable_types(graph_data: &str) -> Vec<&str> {
 /// e.g. `<hkobject><hkparam name="value">1045220557</hkparam></hkobject>` -> `1045220557`
 pub fn word_values(value_set: &str) -> Vec<i64> {
     let Some(array) = Array::find(value_set, "wordVariableValues") else { return Vec::new() };
-    let value_of = |lines: &Vec<Cow<'_, str>>| {
-        lines.iter().find_map(|line| {
+    let value_of = |element: &str| {
+        element.lines().find_map(|line| {
             let value = line.trim().strip_prefix("<hkparam name=\"value\">")?.strip_suffix("</hkparam>")?;
             value.trim().parse::<i64>().ok()
         })
     };
-    array.elements.iter().map(|lines| value_of(lines).unwrap_or_default()).collect()
+    array.elements().map(|element| value_of(element).unwrap_or_default()).collect()
 }
 
 /// The 0-based line element `index` of the array `param` of `object` starts at.
 ///
 /// e.g. `wordVariableValues`, 1 -> the line of the second `<hkobject>` of it
 pub fn element_line(object: &str, param: &str, index: usize) -> Option<usize> {
-    let array = Array::find(object, param)?;
-    let before: usize = array.elements.get(..index)?.iter().map(Vec::len).sum();
-    array.elements.get(index)?;
-    Some(array.head.len() + before)
+    let element = Array::find(object, param)?.elements().nth(index)?;
+    Some(object[..offset_in(object, element)].matches('\n').count())
 }
 
 /// `object` with the field `field` of element `index` of the array `param` set to `value`. `None`:
@@ -177,11 +174,11 @@ pub fn element_line(object: &str, param: &str, index: usize) -> Option<usize> {
 /// e.g. `variableInfos`, 3, `type`, `VARIABLE_TYPE_REAL`;
 /// `wordVariableValues`, 3, `value`, `1045220557`
 pub fn set_element_field(object: &str, param: &str, index: usize, field: &str, value: &str) -> Option<String> {
-    let mut array = Array::find(object, param)?;
-    let open = format!("<hkparam name=\"{field}\">");
-    let line = array.elements.get_mut(index)?.iter_mut().find(|line| line.trim_start().starts_with(&open))?;
-    *line = Cow::Owned(format!("{}{open}{value}</hkparam>", indent_of(line)));
-    Some(array.join())
+    let array = Array::find(object, param)?;
+    let mut lines = array.elements().nth(index)?.lines();
+    let line = lines.find(|line| after_name(line, field).is_some_and(|rest| rest.starts_with('>')))?;
+
+    Some(array.with_line(line, &format!("<hkparam name=\"{field}\">{value}</hkparam>")))
 }
 
 /// A field inside a `variableInfos` element, not the next field of the object.
@@ -193,11 +190,9 @@ fn is_nested(line: &str) -> bool {
 ///
 /// e.g., `eventNames`, 1, `run` turns `<hkcstring>moveStop</hkcstring>` into `<hkcstring>run</hkcstring>`
 pub fn rename(object: &str, param: &str, index: usize, new_name: &str) -> Option<String> {
-    let mut array = Array::find(object, param)?;
-    let line = array.elements.get_mut(index)?.first_mut()?;
-    let renamed = format!("{}<hkcstring>{new_name}</hkcstring>", indent_of(line));
-    *line = Cow::Owned(renamed);
-    Some(array.join())
+    let array = Array::find(object, param)?;
+    let line = array.elements().nth(index)?.lines().next()?;
+    Some(array.with_line(line, &format!("<hkcstring>{new_name}</hkcstring>")))
 }
 
 /// `text` with every use of a name changed, or `None` if it has none. Case is ignored, as Nemesis
@@ -206,8 +201,7 @@ pub fn rename(object: &str, param: &str, index: usize, new_name: &str) -> Option
 /// e.g., `$eventID[`, `old`, `new`: `<hkparam name="id">$EVENTID[OLD]$</hkparam>` ->
 /// `<hkparam name="id">$EVENTID[new]$</hkparam>`
 pub fn rename_uses(text: &str, prefix: &str, old: &str, new: &str) -> Option<String> {
-    let mut out = String::new();
-    let mut copied = 0;
+    let mut out = Rewrite::new(text);
     for (at, _) in text.match_indices('$') {
         let rest = &text[at..];
         let after_prefix = rest
@@ -217,32 +211,37 @@ pub fn rename_uses(text: &str, prefix: &str, old: &str, new: &str) -> Option<Str
         let closed = after_prefix.and_then(|after| after.get(old.len()..)).is_some_and(|tail| tail.starts_with("]$"));
         if name.is_some() && closed {
             let name_start = at + prefix.len();
-            out.push_str(&text[copied..name_start]);
-            out.push_str(new);
-            copied = name_start + old.len();
+            out.replace(name_start..name_start + old.len(), new);
         }
     }
-    if copied == 0 {
-        return None;
+    match out.finish() {
+        Cow::Borrowed(_) => None,
+        Cow::Owned(renamed) => Some(renamed),
     }
-    out.push_str(&text[copied..]);
-    Some(out)
 }
 
 /// Appends an element (lines relative to the element indent) to array `param` of `object`.
 pub fn push(object: &str, param: &str, element: &[&str]) -> Option<String> {
-    let mut array = Array::find(object, param)?;
-    let indent = format!("{}\t", array.indent);
-    array.elements.push(element.iter().map(|line| Cow::Owned(format!("{indent}{line}"))).collect());
-    Some(array.join())
+    let array = Array::find(object, param)?;
+    let mut out = array.edit();
+    for line in element {
+        for part in [array.indent, "\t", line, "\n"] {
+            out.insert(array.elements.end, part);
+        }
+    }
+    Some(array.finish(out))
 }
 
 /// Removes element `index` of array `param` of `object`.
 #[inline]
 pub fn remove(object: &str, param: &str, index: usize) -> Option<String> {
-    let mut array = Array::find(object, param)?;
-    (index < array.elements.len()).then(|| array.elements.remove(index))?;
-    Some(array.join())
+    let array = Array::find(object, param)?;
+    let element = array.elements().nth(index)?;
+
+    let mut out = array.edit();
+    let start = offset_in(object, element);
+    out.remove(start..start + element.len());
+    Some(array.finish(out))
 }
 
 /// `(string data, graph data)` with event `name` appended.
@@ -289,82 +288,106 @@ fn indent_of(line: &str) -> &str {
     &line[..line.len() - line.trim_start().len()]
 }
 
-/// An array field split into its elements. Its lines are the object's, but for what is changed.
-struct Array<'a> {
-    /// Lines before the field's opening line, and the opening line (`<hkparam name=".." ...>`).
-    head: Vec<Cow<'a, str>>,
-    /// The field's indent.
-    indent: &'a str,
-    /// Each element's lines: one line (`<hkcstring>`, a pointer) or an `<hkobject>` block.
-    elements: Vec<Vec<Cow<'a, str>>>,
-    /// The closing `</hkparam>` line and the rest.
-    tail: Vec<Cow<'a, str>>,
+/// What follows the name of the field `field`, if `line` opens it.
+///
+/// e.g., `\t<hkparam name="type">VARIABLE_TYPE_REAL</hkparam>`, `type` -> `>VARIABLE_TYPE_REAL</hkparam>`
+fn after_name<'a>(line: &'a str, field: &str) -> Option<&'a str> {
+    line.trim_start().strip_prefix("<hkparam name=\"")?.strip_prefix(field)?.strip_prefix('"')
 }
 
-/// `lines` as they are.
-fn borrowed<'a>(lines: &[&'a str]) -> impl Iterator<Item = Cow<'a, str>> {
-    lines.iter().map(|line| Cow::Borrowed(*line))
+/// Is `line` the closing tag `tag` of what was opened at `indent`?
+fn closes(line: &str, tag: &str, indent: &str) -> bool {
+    line.trim() == tag && indent_of(line) == indent
+}
+
+/// Where an array field and its elements are in an object.
+struct Array<'a> {
+    object: &'a str,
+    /// The field's indent.
+    indent: &'a str,
+    /// From the `</hkparam>` on the opening line to the end of that line, if it has one: an edit takes it out.
+    inline_close: Option<Range<usize>>,
+    /// The lines of the elements: from the end of the opening line to the closing `</hkparam>` line.
+    elements: Range<usize>,
+    /// `<hkparam name="x" numelements="0"></hkparam>` without elements: an edit writes the closing line.
+    is_empty_line: bool,
 }
 
 impl<'a> Array<'a> {
     fn find(object: &'a str, param: &str) -> Option<Self> {
-        let lines: Vec<&str> = object.lines().collect();
-        let open = format!("<hkparam name=\"{param}\"");
-        let at = lines.iter().position(|line| line.trim_start().starts_with(&open))?;
-        let indent = indent_of(lines[at]);
-        let mut head: Vec<Cow<'a, str>> = borrowed(&lines[..at]).collect();
+        let (at, line) = lines_at(object).find(|(_, line)| after_name(line, param).is_some())?;
+        let indent = indent_of(line);
+        let start = at + line.len();
+        let rest = &object[start..];
 
-        match lines[at].strip_suffix("</hkparam>") {
-            // `<hkparam name="x" numelements="0"></hkparam>`: no elements yet, split the line.
-            Some(opening) if !is_kept_line(&lines, at) => {
-                head.push(Cow::Borrowed(opening));
-                let mut tail = vec![Cow::Owned(format!("{indent}</hkparam>"))];
-                tail.extend(borrowed(&lines[at + 1..]));
-                return Some(Self { head, indent, elements: Vec::new(), tail });
-            }
-            // A push that kept the line of the empty array has its elements after it.
-            Some(opening) => head.push(Cow::Borrowed(opening)),
-            None => head.push(Cow::Borrowed(lines[at])),
-        }
-
-        let close = lines[at + 1..]
-            .iter()
-            .position(|line| {
-                line.trim() == "</hkparam>" && line.starts_with(indent) && line[indent.len()..].starts_with('<')
-            })
-            .map(|i| at + 1 + i)?;
-        let mut elements = Vec::new();
-        let mut i = at + 1;
-        while i < close {
-            let line = lines[i];
-            if line.trim() == "<hkobject>" {
-                let element_indent = indent_of(line);
-                let end = (i + 1..close)
-                    .find(|&j| {
-                        lines[j].trim() == "</hkobject>"
-                            && lines[j].starts_with(element_indent)
-                            && lines[j][element_indent.len()..].starts_with('<')
-                    })
-                    .unwrap_or(close - 1);
-                elements.push(borrowed(&lines[i..=end]).collect());
-                i = end + 1;
-            } else {
-                elements.push(vec![Cow::Borrowed(line)]);
-                i += 1;
-            }
-        }
-        let tail = borrowed(&lines[close..]).collect();
-        Some(Self { head, indent, elements, tail })
+        let opening = line.trim_end_matches(['\n', '\r']).strip_suffix("</hkparam>");
+        // A push that kept the line of the empty array has its elements after it.
+        let is_empty_line = opening.is_some() && !is_kept_line(line, rest);
+        let len = if is_empty_line {
+            0
+        } else {
+            lines_at(rest).find(|(_, line)| closes(line, "</hkparam>", indent)).map(|(close, _)| close)?
+        };
+        Some(Self {
+            object,
+            indent,
+            inline_close: opening.map(|opening| at + opening.len()..start),
+            elements: start..start + len,
+            is_empty_line,
+        })
     }
 
-    fn join(&self) -> String {
-        let mut out = String::new();
-        for line in self.head.iter().chain(self.elements.iter().flatten()).chain(&self.tail) {
-            out.push_str(line);
+    /// The lines of each element: one line (`<hkcstring>`, a pointer) or an `<hkobject>` block.
+    fn elements(&self) -> impl Iterator<Item = &'a str> + use<'a> {
+        let mut rest = &self.object[self.elements.clone()];
+        std::iter::from_fn(move || {
+            let element;
+            (element, rest) = rest.split_at(first_element_len(rest)?);
+            Some(element)
+        })
+    }
+
+    /// The object with `line` of an element (without its line end) replaced by `new`, at the same indent.
+    fn with_line(&self, line: &str, new: &str) -> String {
+        let start = offset_in(self.object, line);
+        let mut out = self.edit();
+        out.replace(start + indent_of(line).len()..start + line.len(), new);
+        self.finish(out)
+    }
+
+    /// Starts an edit of the elements. See [`Self::finish`].
+    fn edit(&self) -> Rewrite<'a> {
+        let mut out = Rewrite::new(self.object);
+        if let Some(close) = &self.inline_close {
+            out.replace(close.clone(), "\n");
+        }
+        out
+    }
+
+    /// The edited object, with the array closed and a `\n` at the end.
+    fn finish(&self, mut out: Rewrite<'a>) -> String {
+        if self.is_empty_line {
+            for part in [self.indent, "</hkparam>\n"] {
+                out.insert(self.elements.end, part);
+            }
+        }
+        let mut out = out.finish().into_owned();
+        if !out.ends_with('\n') {
             out.push('\n');
         }
         out
     }
+}
+
+/// How long the first element of `elements` is. `None`: there are no more.
+fn first_element_len(elements: &str) -> Option<usize> {
+    let mut lines = lines_at(elements);
+    let (_, first) = lines.next()?;
+    if first.trim() != "<hkobject>" {
+        return Some(first.len());
+    }
+    let close = lines.find(|(_, line)| closes(line, "</hkobject>", indent_of(first)));
+    Some(close.map_or(elements.len(), |(start, line)| start + line.len()))
 }
 
 #[cfg(test)]
@@ -433,12 +456,12 @@ mod tests {
 
         let (string_data, graph_data) = add_event(STRING_DATA, GRAPH_DATA, "MyEvent").unwrap();
         assert_eq!(names(&string_data, "eventNames"), ["moveStart", "moveStop", "MyEvent"]);
-        assert_eq!(Array::find(&graph_data, "eventInfos").unwrap().elements.len(), 2);
+        assert_eq!(Array::find(&graph_data, "eventInfos").unwrap().elements().count(), 2);
 
         // The array is empty in the template, and the element follows its line.
         let kept = "\t\t\t<hkparam name=\"eventNames\" numelements=\"0\"></hkparam>\n\t\t\t\t<hkcstring>Hi</hkcstring>\n\t\t\t</hkparam>\n";
         let array = Array::find(kept, "eventNames").unwrap();
-        assert_eq!(array.elements, [["\t\t\t\t<hkcstring>Hi</hkcstring>"]]);
+        assert!(array.elements().eq(["\t\t\t\t<hkcstring>Hi</hkcstring>\n"]));
 
         let (string_data, graph_data, value_set) =
             add_variable(&string_data, &graph_data, VALUE_SET, "myVar", VariableType::Real, 1_045_220_557).unwrap();

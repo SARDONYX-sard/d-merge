@@ -20,6 +20,8 @@ use std::ops::Range;
 
 use imara_diff::{Algorithm, Diff, InternedInput};
 
+use crate::rewrite::lines_at;
+
 /// One changed block: lines of the template (`old`) replaced by lines of the edit (`new`).
 /// Line indices are of the [`crate::normalize`]d texts.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,28 +36,32 @@ pub(crate) struct Lines<'a> {
     pub after: Side<'a>,
 }
 
-/// A text, and its lines with their `\n`.
+/// A text by its lines, which have their `\n`.
 pub(crate) struct Side<'a> {
     pub text: &'a str,
-    pub lines: Vec<&'a str>,
     /// Where each line starts in `text`, and its end.
     starts: Vec<usize>,
 }
 
 impl<'a> Side<'a> {
-    fn new(text: &'a str) -> Self {
-        let lines: Vec<&str> = text.split_inclusive('\n').collect();
-        let mut starts = Vec::with_capacity(lines.len() + 1);
-        starts.push(0);
-        starts.extend(lines.iter().scan(0, |at, line| {
-            *at += line.len();
-            Some(*at)
-        }));
-        Self { text, lines, starts }
+    pub(crate) fn new(text: &'a str) -> Self {
+        let ends = lines_at(text).map(|(start, line)| start + line.len());
+        Self { text, starts: std::iter::once(0).chain(ends).collect() }
     }
 
-    fn text_of(&self, node: &Node) -> &'a str {
-        &self.text[self.starts[node.lines.start]..self.starts[node.lines.end]]
+    /// How many lines there are.
+    pub(crate) const fn len(&self) -> usize {
+        self.starts.len() - 1
+    }
+
+    /// The text of these lines.
+    #[inline]
+    pub(crate) fn lines(&self, range: Range<usize>) -> &'a str {
+        &self.text[self.starts[range.start]..self.starts[range.end]]
+    }
+
+    fn line(&self, at: usize) -> Option<&'a str> {
+        (at < self.len()).then(|| self.lines(at..at + 1))
     }
 }
 
@@ -68,10 +74,10 @@ impl<'a> Lines<'a> {
     ///
     /// While a text is being typed, its tags do not fit together: then it is a diff of lines.
     pub(crate) fn hunks(&self) -> Vec<Hunk> {
-        let (Some(old), Some(new)) = (nodes(&self.before.lines), nodes(&self.after.lines)) else {
+        let (Some(old), Some(new)) = (nodes(&self.before), nodes(&self.after)) else {
             return line_hunks(self.before.text, self.after.text);
         };
-        let ends = (self.before.lines.len(), self.after.lines.len());
+        let ends = (self.before.len(), self.after.len());
         let mut found = Vec::new();
         self.compare(&old, &new, ends, &mut found);
         found
@@ -80,8 +86,8 @@ impl<'a> Lines<'a> {
     /// `ends`: the lines after the last node of each side.
     fn compare(&self, old: &[Node], new: &[Node], ends: (usize, usize), found: &mut Vec<Hunk>) {
         let mut input = InternedInput::default();
-        input.update_before(old.iter().map(|node| self.before.text_of(node)));
-        input.update_after(new.iter().map(|node| self.after.text_of(node)));
+        input.update_before(old.iter().map(|node| self.before.lines(node.lines.clone())));
+        input.update_after(new.iter().map(|node| self.after.lines(node.lines.clone())));
         let mut diff = Diff::compute(Algorithm::Histogram, &input);
         diff.postprocess_no_heuristic(&input);
 
@@ -136,11 +142,15 @@ impl<'a> Lines<'a> {
 
     /// How many lines are the same. 0: they are not the same element, or have nothing inside.
     fn likeness(&self, old: &Node, new: &Node) -> usize {
-        let (before, after) = (&self.before.lines[old.lines.clone()], &self.after.lines[new.lines.clone()]);
-        if !(old.is_open && new.is_open) || before.first() != after.first() || before.last() != after.last() {
+        if !(old.is_open && new.is_open) {
             return 0;
         }
-        before.iter().zip(after).filter(|(a, b)| a == b).count()
+        let before = self.before.lines(old.lines.clone()).split_inclusive('\n');
+        let after = self.after.lines(new.lines.clone()).split_inclusive('\n');
+        if before.clone().next() != after.clone().next() || before.clone().next_back() != after.clone().next_back() {
+            return 0;
+        }
+        before.zip(after).filter(|(a, b)| a == b).count()
     }
 }
 
@@ -186,15 +196,15 @@ struct Node {
 }
 
 /// `None`: the tags do not fit together.
-fn nodes(lines: &[&str]) -> Option<Vec<Node>> {
+fn nodes(lines: &Side<'_>) -> Option<Vec<Node>> {
     let mut at = 0;
     read_nodes(lines, &mut at, None)
 }
 
 /// Reads up to the line `</tag>`.
-fn read_nodes(lines: &[&str], at: &mut usize, tag: Option<&str>) -> Option<Vec<Node>> {
+fn read_nodes(lines: &Side<'_>, at: &mut usize, tag: Option<&str>) -> Option<Vec<Node>> {
     let mut nodes = Vec::new();
-    while let Some(line) = lines.get(*at) {
+    while let Some(line) = lines.line(*at) {
         let line = line.trim();
         let start = *at;
         *at += 1;
@@ -249,8 +259,7 @@ mod tests {
     /// `(what goes, what comes)` of each block.
     fn changes(before: &str, after: &str) -> Vec<(String, String)> {
         let lines = Lines::new(before, after);
-        let text =
-            |side: &Side<'_>, range: Range<usize>| side.lines[range].concat().replace('\n', " ").trim_end().to_owned();
+        let text = |side: &Side<'_>, range: Range<usize>| side.lines(range).replace('\n', " ").trim_end().to_owned();
         lines.hunks().into_iter().map(|hunk| (text(&lines.before, hunk.old), text(&lines.after, hunk.new))).collect()
     }
 
@@ -316,7 +325,7 @@ mod tests {
     fn tags_that_do_not_fit_together_are_compared_as_lines() {
         assert_eq!(changes("<a>\n1\n</a>\n", "<a>\n2\n</b\n"), [change("1 </a>", "2 </b")]);
         for text in ["<a>\n", "</a>\n", "<a>\n</b>\n"] {
-            assert_eq!(nodes(&text.split_inclusive('\n').collect::<Vec<_>>()), None, "{text}");
+            assert_eq!(nodes(&Side::new(text)), None, "{text}");
         }
     }
 }

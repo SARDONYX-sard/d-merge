@@ -19,7 +19,8 @@
 //! Byte offsets are of the text given, so that an edit replaces just what it changes.
 
 use crate::{
-    attribute,
+    attribute, offset_in,
+    rewrite::lines_at,
     schema::{Field, holds_pointers, xml_fields},
 };
 
@@ -91,10 +92,7 @@ pub fn object_fields(object: &str) -> Vec<ObjectField<'_>> {
     let mut open: Option<Open<'_>> = None;
     let mut fields = Vec::new();
 
-    let mut at = 0;
-    for (line_index, line) in object.split_inclusive('\n').enumerate() {
-        let start = at;
-        at += line.len();
+    for (line_index, (start, line)) in lines_at(object).enumerate() {
         let trimmed = line.trim();
 
         if open.as_ref().is_some_and(|field| field.ends_before(trimmed)) {
@@ -249,11 +247,6 @@ impl<'a> Open<'a> {
         };
         ObjectField { name, schema, line, at, value }
     }
-}
-
-/// Where `part` (a slice of `whole`) starts in it.
-fn offset_in(whole: &str, part: &str) -> usize {
-    part.as_ptr() as usize - whole.as_ptr() as usize
 }
 
 /// `text` with `token` replaced by `with`.

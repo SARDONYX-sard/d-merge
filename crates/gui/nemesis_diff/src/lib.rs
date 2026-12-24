@@ -28,6 +28,7 @@ mod format;
 mod hunks;
 pub mod ids;
 mod kept_array;
+mod rewrite;
 pub mod schema;
 pub mod vars;
 
@@ -36,11 +37,14 @@ use std::{borrow::Cow, fmt::Write as _, ops::Range};
 use fast_hash::{HashMap, HashSet};
 use hkx::schema::HK2010;
 
-use self::hunks::Lines;
 pub use self::{
     format::format_object,
     hunks::{Hunk, line_changes},
     kept_array::{is_in_kept_array, open_kept_arrays},
+};
+use self::{
+    hunks::{Lines, Side},
+    rewrite::{Rewrite, lines_at},
 };
 
 /// One top-level `<hkobject name="#0106" class="..">` of a behavior xml.
@@ -59,12 +63,10 @@ pub struct XmlObject<'a> {
 /// The top-level objects of `xml` (the ones with a `name`), in file order.
 pub fn objects(xml: &str) -> Vec<XmlObject<'_>> {
     let mut found = Vec::new();
-    let mut offset = 0;
     let mut open: Option<(usize, &str, &str, &str)> = None; // (start, indent, id, class)
 
-    for line in xml.split_inclusive('\n') {
-        let start = offset;
-        offset += line.len();
+    for (start, line) in lines_at(xml) {
+        let end = start + line.len();
         let trimmed = line.trim_start();
         let indent = &line[..line.len() - trimmed.len()];
 
@@ -79,7 +81,7 @@ pub fn objects(xml: &str) -> Vec<XmlObject<'_>> {
             }
             Some((begin, open_indent, id, class)) => {
                 if indent == open_indent && trimmed.trim_end() == "</hkobject>" {
-                    found.push(XmlObject { id, class, text: &xml[begin..offset], range: begin..offset });
+                    found.push(XmlObject { id, class, text: &xml[begin..end], range: begin..end });
                     open = None;
                 }
             }
@@ -101,39 +103,37 @@ pub(crate) fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
 ///
 /// e.g. `\t\t\t\t#0105 #0109 #0107\n` -> `\t\t\t\t#0105\n\t\t\t\t#0109\n\t\t\t\t#0107\n`
 pub fn normalize(text: &str) -> Cow<'_, str> {
-    if !needs_normalizing(text) {
-        return Cow::Borrowed(text);
-    }
-    let mut out = String::with_capacity(text.len());
-    for line in text.split_inclusive('\n') {
+    let mut out = Rewrite::new(text);
+    for (start, line) in lines_at(text) {
+        let end = start + line.len();
         let content = line.trim_end_matches(['\n', '\r']);
         let trimmed = content.trim_start();
         if is_ignored_comment(trimmed) {
+            out.remove(start..end);
             continue;
         }
+
+        let mut content_end = start + content.len();
         if has_several_pointers(trimmed) {
             let indent = &content[..content.len() - trimmed.len()];
-            for token in trimmed.split_whitespace() {
-                let _ = writeln!(out, "{indent}{token}");
+            let mut pointers = trimmed.split_whitespace().map(|pointer| (offset_in(text, pointer), pointer.len()));
+            content_end = pointers.next().map_or(content_end, |(at, len)| at + len);
+            for (at, len) in pointers {
+                out.replace(content_end..at, "\n");
+                out.insert(at, indent);
+                content_end = at + len;
             }
-        } else {
-            out.push_str(content);
-            out.push('\n');
+        }
+        if &text[content_end..end] != "\n" {
+            out.replace(content_end..end, "\n");
         }
     }
-    Cow::Owned(out)
+    out.finish()
 }
 
-/// Does [`normalize`] change `text`?
-fn needs_normalizing(text: &str) -> bool {
-    if !text.is_empty() && !text.ends_with('\n') {
-        return true;
-    }
-    text.split_inclusive('\n').any(|line| {
-        let content = line.trim_end_matches('\n');
-        let trimmed = content.trim_start();
-        content.ends_with('\r') || is_ignored_comment(trimmed) || has_several_pointers(trimmed)
-    })
+/// The byte `part` (a slice of `whole`) starts at in it.
+pub(crate) fn offset_in(whole: &str, part: &str) -> usize {
+    part.as_ptr().addr() - whole.as_ptr().addr()
 }
 
 /// serde-hkx's `<!-- referenceCount SERIALIZE_IGNORED -->`: not in Nemesis' templates.
@@ -167,8 +167,11 @@ const CLOSE: &str = "<!-- CLOSE -->";
 ///
 /// Both sides are [`normalize`]d first.
 pub fn object_patch(mod_code: &str, template: &str, edited: &str) -> Option<String> {
-    let before = normalize(template);
-    let after = align_numelements(&before, &normalize(edited));
+    if template == edited {
+        return None;
+    }
+    let (before, edited) = (normalize(template), normalize(edited));
+    let after = align_numelements(&before, &edited);
     if before == after {
         return None;
     }
@@ -178,50 +181,46 @@ pub fn object_patch(mod_code: &str, template: &str, edited: &str) -> Option<Stri
 
 /// The patch of `hunks`. See [`object_patch`].
 fn write_patch(mod_code: &str, lines: &Lines<'_>, hunks: &[Hunk]) -> String {
-    let (before_lines, after_lines) = (&lines.before.lines, &lines.after.lines);
-    let mut out = String::with_capacity(lines.after.text.len() + 128);
+    let Lines { before, after } = lines;
+    let mut out = String::with_capacity(after.text.len() + 128);
     let mut at = 0; // next unwritten `before` line
-    for Hunk { old, new } in hunks.iter().cloned() {
-        before_lines[at..old.start].iter().for_each(|line| out.push_str(line));
+    for Hunk { old, new } in hunks {
+        out.push_str(before.lines(at..old.start));
 
         let _ = writeln!(out, "{}", open_marker(mod_code));
         if new.is_empty() {
             // Nemesis' way of deleting: a blank line for each line taken out. See `is_deletion_mark`.
             old.clone().for_each(|_| out.push('\n'));
         }
-        after_lines[new].iter().for_each(|line| out.push_str(line));
+        out.push_str(after.lines(new.clone()));
         if !old.is_empty() {
             let _ = writeln!(out, "{ORIGINAL}");
-            before_lines[old.clone()].iter().for_each(|line| out.push_str(line));
+            out.push_str(before.lines(old.clone()));
         }
         let _ = writeln!(out, "{CLOSE}");
         at = old.end;
     }
-    before_lines[at..].iter().for_each(|line| out.push_str(line));
+    out.push_str(before.lines(at..before.len()));
     out
 }
 
 /// The changed blocks of an edited object (the `OPEN` blocks of its patch, in order).
 #[inline]
 pub fn hunks(template: &str, edited: &str) -> Vec<Hunk> {
-    let before = normalize(template);
-    let after = align_numelements(&before, &normalize(edited));
-    Lines::new(&before, &after).hunks()
+    let (before, edited) = (normalize(template), normalize(edited));
+    Lines::new(&before, &align_numelements(&before, &edited)).hunks()
 }
 
 /// `edited` ([`normalize`]d) with hunk `index` put back to the template's lines.
 pub fn revert_hunk(template: &str, edited: &str, index: usize) -> String {
-    let before = normalize(template);
-    let after = align_numelements(&before, &normalize(edited));
+    let (before, edited) = (normalize(template), normalize(edited));
+    let after = align_numelements(&before, &edited);
     let lines = Lines::new(&before, &after);
     let Some(Hunk { old, new }) = lines.hunks().into_iter().nth(index) else {
-        return after;
+        return after.into_owned();
     };
-    let mut out = String::with_capacity(after.len());
-    lines.after.lines[..new.start].iter().for_each(|line| out.push_str(line));
-    lines.before.lines[old].iter().for_each(|line| out.push_str(line));
-    lines.after.lines[new.end..].iter().for_each(|line| out.push_str(line));
-    out
+    let Lines { before, after } = &lines;
+    [after.lines(0..new.start), before.lines(old), after.lines(new.end..after.len())].concat()
 }
 
 /// `edited` with the `<hkparam ... numelements=` lines as a patch has to write them. The k-th such line
@@ -231,50 +230,43 @@ pub fn revert_hunk(template: &str, edited: &str, index: usize) -> String {
 ///   a changed `<hkparam ...>` line would become a patch block where the parsers do not accept one.
 /// - An array that is empty in the template keeps its line, however its elements were written, so
 ///   that the patch only adds them instead of replacing the array: see [`kept_array`].
-pub(crate) fn align_numelements(template: &str, edited: &str) -> String {
-    // field name -> its `numelements` values in template order, and the line if it is an empty array
-    let mut template_counts: HashMap<&str, Vec<(&str, Option<&str>)>> = HashMap::default();
+pub(crate) fn align_numelements<'a>(template: &str, edited: &'a str) -> Cow<'a, str> {
+    if template == edited || !edited.contains(NUMELEMENTS) {
+        return Cow::Borrowed(edited);
+    }
+    let mut seen: HashMap<&str, usize> = HashMap::default();
+    // (field name, how many of it came before) -> its `numelements`, and the line if it is an empty array
+    let mut template_counts: HashMap<(&str, usize), (&str, Option<&str>)> = HashMap::default();
     for line in template.lines() {
         if let (Some(name), Some(count)) = (counted_field(line), count_of(line)) {
             let empty = line.trim_end().ends_with("\"0\"></hkparam>").then_some(line);
-            template_counts.entry(name).or_default().push((count, empty));
+            let nth = seen.entry(name).or_default();
+            template_counts.insert((name, *nth), (count, empty));
+            *nth += 1;
         }
     }
 
-    let lines: Vec<&str> = edited.split_inclusive('\n').collect();
     let mut seen: HashMap<&str, usize> = HashMap::default();
-    let mut out = String::with_capacity(edited.len());
-    let mut at = 0;
-    while at < lines.len() {
-        let line = lines[at];
-        at += 1;
-        let template_field = counted_field(line).and_then(|name| {
-            let k = seen.entry(name).or_default();
-            let found = template_counts.get(name)?.get(*k)?;
-            *k += 1;
-            Some(found)
-        });
-        let Some(&(original, empty)) = template_field else {
-            out.push_str(line);
-            continue;
-        };
+    let mut out = Rewrite::new(edited);
+    let mut done = 0; // The lines before this byte are taken care of.
+    for (start, line) in lines_at(edited) {
+        let Some(name) = counted_field(line).filter(|_| start >= done) else { continue };
+        let nth = seen.entry(name).or_default();
+        let Some(&(original, empty)) = template_counts.get(&(name, *nth)) else { continue };
+        *nth += 1;
+
+        let end = start + line.len();
         if let Some(kept) = empty
-            && let Some(skip) = keep_empty_array_line(kept, line, &lines[at..], &mut out)
+            && let Some((lines, new)) = kept_empty_array(kept, line, &edited[end..])
         {
-            at += skip;
-            continue;
-        }
-        match count_of(line).filter(|current| *current != original) {
-            Some(current) => {
-                let (before, after) = line.split_at(line.find(NUMELEMENTS).unwrap_or_default() + NUMELEMENTS.len());
-                out.push_str(before);
-                out.push_str(original);
-                out.push_str(&after[current.len()..]);
-            }
-            None => out.push_str(line),
+            done = end + lines;
+            out.replace(start..done, &new);
+        } else if let Some(current) = count_of(line).filter(|current| *current != original) {
+            let at = offset_in(edited, current);
+            out.replace(at..at + current.len(), original);
         }
     }
-    out
+    out.finish()
 }
 
 const NUMELEMENTS: &str = " numelements=\"";
@@ -291,29 +283,25 @@ fn count_of(line: &str) -> Option<&str> {
     line[at..].split('"').next()
 }
 
-/// Writes an array that is empty in the template the way that keeps its line (`kept`). Returns how
-/// many lines of `rest` it took care of. `None`: it did not write anything: this is that line, or the
-/// array does not close yet.
+/// An array that is empty in the template, written the way that keeps its line (`kept`): how many bytes of `rest`,
+/// what follows `line`, go too, and what comes for them. `None`: it stays, as it is that line already, or the array
+/// does not close yet.
 ///
 /// e.g., for `numelements="0"></hkparam>`
 /// - `numelements="0">`, `<hkcstring>a</hkcstring>`, `</hkparam>`: the line, and the rest as it is
 /// - `numelements="0">`, `</hkparam>`: the line alone, since nothing is added
 /// - `numelements="0"><hkcstring>a</hkcstring></hkparam>`: the line, the element, `</hkparam>`
-fn keep_empty_array_line(kept: &str, line: &str, rest: &[&str], out: &mut String) -> Option<usize> {
+fn kept_empty_array(kept: &str, line: &str, rest: &str) -> Option<(usize, String)> {
     let indent = &kept[..kept.len() - kept.trim_start().len()];
     if line.contains("</hkparam>") {
         let (_, value) = line.split_once('>')?;
         let (value, _) = value.rsplit_once("</hkparam>")?;
         let value = value.trim();
-        if value.is_empty() {
-            return None;
-        }
-        let _ = writeln!(out, "{kept}\n{indent}\t{value}\n{indent}</hkparam>");
-        return Some(0);
+        return (!value.is_empty()).then(|| (0, format!("{kept}\n{indent}\t{value}\n{indent}</hkparam>\n")));
     }
     let end = kept_array::array_end(rest)?;
-    let _ = writeln!(out, "{kept}");
-    Some(if end.has_elements { 0 } else { end.close + 1 })
+    let gone = if end.has_elements { 0 } else { rest.split_inclusive('\n').take(end.close + 1).map(str::len).sum() };
+    Some((gone, format!("{kept}\n")))
 }
 
 /// What a patch file means: the edited object (`Mod`) or the template object (`Original`).
@@ -329,41 +317,69 @@ pub enum View {
 ///
 /// e.g. [`View::Mod`] of a `#0106.txt` is the object as the mod changes it.
 pub fn resolve(patch: &str, view: View) -> Cow<'_, str> {
-    // Without a comment, there is no marker to take out.
-    if !patch.contains("<!--") && (patch.is_empty() || patch.ends_with('\n')) {
-        return Cow::Borrowed(patch);
-    }
-    #[derive(PartialEq)]
-    enum Section {
-        Common,
-        New,
-        Old,
-    }
-    let mut section = Section::Common;
-    let mut out = String::with_capacity(patch.len());
-    for line in patch.split_inclusive('\n') {
-        let trimmed = line.trim();
-        if trimmed.starts_with("<!-- MOD_CODE ~") && trimmed.ends_with("OPEN -->") {
-            section = Section::New;
-        } else if trimmed == ORIGINAL {
-            section = Section::Old;
-        } else if trimmed == CLOSE {
-            section = Section::Common;
-        } else {
-            let keep = match section {
-                Section::Common => true,
-                Section::New => view == View::Mod && !is_deletion_mark(line),
-                Section::Old => view == View::Original,
-            };
-            if keep {
-                out.push_str(line);
-                if !line.ends_with('\n') {
-                    out.push('\n');
-                }
-            }
+    let mut out = Rewrite::new(patch);
+    let mut end = 0; // of the last line kept
+    for (start, line) in lines_of_view(patch, view) {
+        if end < start {
+            out.remove(end..start);
+        }
+        end = start + line.len();
+        if !line.ends_with('\n') {
+            out.insert(end, "\n");
         }
     }
-    Cow::Owned(out)
+    if end < patch.len() {
+        out.remove(end..patch.len());
+    }
+    out.finish()
+}
+
+/// The lines [`resolve`] keeps, and the byte each starts at.
+fn lines_of_view(patch: &str, view: View) -> impl Iterator<Item = (usize, &str)> {
+    let mut section = None; // The marker above.
+    lines_at(patch).filter(move |(_, line)| {
+        if let Some(marker) = Marker::of(line) {
+            section = Some(marker);
+            return false;
+        }
+        match section {
+            None | Some(Marker::Close) => true,
+            Some(Marker::Open) => view == View::Mod && !is_deletion_mark(line),
+            Some(Marker::Original) => view == View::Original,
+        }
+    })
+}
+
+/// Is `template` what `patch` says it patches? Both [`normalize`]d.
+fn is_made_for(patch: &str, template: &str) -> bool {
+    let mut rest = template;
+    lines_of_view(patch, View::Original).all(|(_, line)| rest.strip_prefix(line).map(|next| rest = next).is_some())
+        && rest.is_empty()
+}
+
+/// A line of a patch file that is not of the object.
+#[derive(Clone, Copy)]
+enum Marker {
+    /// `<!-- MOD_CODE ~mymod~ OPEN -->`
+    Open,
+    Original,
+    Close,
+}
+
+impl Marker {
+    fn of(line: &str) -> Option<Self> {
+        // Nearly every line stops here.
+        let comment = line.trim_start();
+        if !comment.starts_with("<!--") {
+            return None;
+        }
+        match comment.trim_end() {
+            open if open.starts_with("<!-- MOD_CODE ~") && open.ends_with("OPEN -->") => Some(Self::Open),
+            ORIGINAL => Some(Self::Original),
+            CLOSE => Some(Self::Close),
+            _ => None,
+        }
+    }
 }
 
 /// A blank line in the `OPEN` section of a block: Nemesis' mark of a deleted line, not a line of the
@@ -388,32 +404,26 @@ fn is_deletion_mark(line: &str) -> bool {
 struct PatchBlock<'a> {
     at: usize,
     old: usize,
-    new: Vec<&'a str>,
+    /// With the marks of deleted lines, see [`is_deletion_mark`].
+    new: &'a str,
 }
 
 fn patch_blocks(patch: &str) -> Vec<PatchBlock<'_>> {
     let (mut blocks, mut at) = (Vec::new(), 0);
     let mut current: Option<(PatchBlock<'_>, bool)> = None; // (the block, in its `ORIGINAL`)
-    for line in patch.lines() {
-        let trimmed = line.trim();
-        if trimmed.starts_with("<!-- MOD_CODE ~") && trimmed.ends_with("OPEN -->") {
-            current = Some((PatchBlock { at, old: 0, new: Vec::new() }, false));
-        } else if trimmed == ORIGINAL {
-            if let Some((_, in_original)) = &mut current {
-                *in_original = true;
+    for (start, line) in lines_at(patch) {
+        let end = start + line.len();
+        match (Marker::of(line), &mut current) {
+            (Some(Marker::Open), _) => current = Some((PatchBlock { at, old: 0, new: &patch[end..end] }, false)),
+            (Some(Marker::Original), Some((_, in_original))) => *in_original = true,
+            (Some(Marker::Original), None) => {}
+            (Some(Marker::Close), _) => blocks.extend(current.take().map(|(block, _)| block)),
+            (None, Some((block, false))) => block.new = &patch[offset_in(patch, block.new)..end],
+            (None, Some((block, true))) => {
+                block.old += 1;
+                at += 1;
             }
-        } else if trimmed == CLOSE {
-            blocks.extend(current.take().map(|(block, _)| block));
-        } else {
-            match &mut current {
-                Some((_, false)) if is_deletion_mark(line) => {}
-                Some((block, false)) => block.new.push(line),
-                Some((block, true)) => {
-                    block.old += 1;
-                    at += 1;
-                }
-                None => at += 1,
-            }
+            (None, None) => at += 1,
         }
     }
     blocks
@@ -451,28 +461,24 @@ fn place_of_lines(hunks: &[Hunk], at: usize, len: usize) -> Option<Range<usize>>
 pub fn apply_to_template(patch: &str, template: &str) -> String {
     let patch = normalize(patch);
     let template = normalize(template);
-    let base = resolve(&patch, View::Original);
-    if base == template {
+    if is_made_for(&patch, &template) {
         return resolve(&patch, View::Mod).into_owned();
     }
-    let hunks = line_changes(&base, &template);
+    let hunks = line_changes(&resolve(&patch, View::Original), &template);
     let blocks = patch_blocks(&patch);
     let places: Option<Vec<Range<usize>>> =
         blocks.iter().map(|block| place_of_lines(&hunks, block.at, block.old)).collect();
     let Some(places) = places else { return resolve(&patch, View::Mod).into_owned() };
 
-    let lines: Vec<&str> = template.split_inclusive('\n').collect();
-    let mut out = String::with_capacity(template.len() + patch.len());
+    let template = Side::new(&template);
+    let mut out = String::with_capacity(template.text.len() + patch.len());
     let mut done = 0; // The lines of the template that were written or replaced.
     for (block, place) in blocks.iter().zip(places) {
-        lines[done..place.start].iter().for_each(|line| out.push_str(line));
-        for line in &block.new {
-            out.push_str(line);
-            out.push('\n');
-        }
+        out.push_str(template.lines(done..place.start));
+        out.extend(block.new.split_inclusive('\n').filter(|line| !is_deletion_mark(line)));
         done = place.end;
     }
-    lines[done..].iter().for_each(|line| out.push_str(line));
+    out.push_str(template.lines(done..template.len()));
     out
 }
 
@@ -570,25 +576,21 @@ fn new_ids(
         .collect()
 }
 
-/// Replaces whole pointer tokens (`#0109`, not the `#01` in it).
-/// `text` with its pointers to new objects renamed. Without new objects, it stays borrowed.
+/// `text` with its pointers to new objects renamed: whole tokens (`#0109`, not the `#01` in it).
 fn renamed<'a>(text: &'a str, renames: &HashMap<String, String>) -> Cow<'a, str> {
-    if renames.is_empty() { Cow::Borrowed(text) } else { Cow::Owned(rename_pointers(text, renames)) }
-}
-
-fn rename_pointers(text: &str, renames: &HashMap<String, String>) -> String {
-    let is_id_char = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '$';
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(at) = rest.find('#') {
-        out.push_str(&rest[..at]);
-        let token_len = rest[at + 1..].find(|c: char| !is_id_char(c)).unwrap_or(rest.len() - at - 1);
-        let token = &rest[at..at + 1 + token_len];
-        out.push_str(renames.get(token).map_or(token, String::as_str));
-        rest = &rest[at + 1 + token_len..];
+    if renames.is_empty() {
+        return Cow::Borrowed(text);
     }
-    out.push_str(rest);
-    out
+    let is_id_char = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '$';
+    let mut out = Rewrite::new(text);
+    for (at, _) in text.match_indices('#') {
+        let len = text[at + 1..].find(|c: char| !is_id_char(c)).unwrap_or(text.len() - at - 1);
+        let token = at..at + 1 + len;
+        if let Some(new) = renames.get(&text[token.clone()]) {
+            out.replace(token, new);
+        }
+    }
+    out.finish()
 }
 
 /// Applies a mod's patch files to the template: the edited copy to keep working on.
@@ -661,7 +663,7 @@ pub fn check_fields(object: &str) -> Vec<FieldProblem> {
             if let Some(class) = class.filter(|_| info.is_none()) {
                 problems.push(FieldProblem { line: line_no, message: format!("Unknown class `{class}`.") });
             }
-            if let Some(info) = info.filter(|_| schema::line_with_signature(line).is_some()) {
+            if let Some(info) = schema::class_to_sign(line) {
                 let message = format!("The signature of `{}` is `{}`.", info.name, schema::signature_text(info));
                 problems.push(FieldProblem { line: line_no, message });
             }
@@ -975,5 +977,17 @@ mod tests {
         assert!(!is_existing_mod_code(""));
         assert!(!is_existing_mod_code("VANILLA"));
         assert!(!is_existing_mod_code("ab-cd"));
+    }
+
+    #[test]
+    fn a_text_that_stays_as_it_is_is_not_copied() {
+        let object = "<hkobject>\n\t<hkparam name=\"a\" numelements=\"1\">\n\t\t#1\n\t</hkparam>\n</hkobject>\n";
+        let more = object.replace("#1\n", "#1\n\t\t#2\n");
+
+        assert!(matches!(normalize(object), Cow::Borrowed(_)));
+        assert!(matches!(resolve(object, View::Mod), Cow::Borrowed(_)), "no blocks");
+        assert!(matches!(align_numelements(object, object), Cow::Borrowed(_)));
+        assert!(matches!(align_numelements(object, &more), Cow::Borrowed(_)), "its count is the template's");
+        assert!(matches!(open_kept_arrays(object), Cow::Borrowed(_)));
     }
 }
