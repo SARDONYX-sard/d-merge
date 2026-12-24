@@ -1,6 +1,5 @@
 //! Logging ui
 use std::{
-    collections::VecDeque,
     fs::OpenOptions,
     io::{BufRead as _, BufReader, Seek as _, SeekFrom},
     path::{Path, PathBuf},
@@ -13,12 +12,13 @@ use std::{
 };
 
 use gui_shared::log::LOG_FILENAME;
-use parking_lot::RwLock;
+use parking_lot::Mutex;
 use snafu::prelude::*;
 
 static LOG_DIR_CHANGED: AtomicBool = AtomicBool::new(false);
 
-pub(crate) type LogQueueLock = Arc<RwLock<VecDeque<LogLine>>>;
+/// Written by the thread that follows the log file, shown by the log window.
+pub(crate) type SharedLog = Arc<Mutex<LogText>>;
 
 impl super::App {
     pub(crate) fn start_log_watcher(&mut self) {
@@ -29,10 +29,10 @@ impl super::App {
         let log_path = Path::new(self.settings.log.dir_path.as_str()).join(LOG_FILENAME);
         self.current_log_dir = Some(Path::new(&self.settings.log.dir_path).to_path_buf());
 
-        let log_lines = Arc::clone(&self.log_lines);
+        let log_text = Arc::clone(&self.log_text);
 
         LOG_DIR_CHANGED.store(true, Ordering::Release);
-        if let Err(e) = start_log_tail(log_path, log_lines) {
+        if let Err(e) = start_log_tail(log_path, log_text) {
             tracing::error!("log watcher start failed: {e}");
         }
 
@@ -49,9 +49,9 @@ impl super::App {
     }
 }
 
-fn start_log_tail(log_path: PathBuf, log_lines: LogQueueLock) -> std::result::Result<(), LogError> {
+fn start_log_tail(log_path: PathBuf, log_text: SharedLog) -> std::result::Result<(), LogError> {
     thread::spawn(move || {
-        if let Err(e) = tail_loop(log_path, log_lines) {
+        if let Err(e) = tail_loop(log_path, log_text) {
             tracing::error!("tail thread error: {e}");
         }
     });
@@ -59,7 +59,7 @@ fn start_log_tail(log_path: PathBuf, log_lines: LogQueueLock) -> std::result::Re
     Ok(())
 }
 
-fn tail_loop(log_path: PathBuf, log_lines: LogQueueLock) -> std::result::Result<(), LogError> {
+fn tail_loop(log_path: PathBuf, log_text: SharedLog) -> std::result::Result<(), LogError> {
     let mut reader = BufReader::new(open_file(&log_path)?);
     let mut pos: u64 = 0;
 
@@ -90,7 +90,7 @@ fn tail_loop(log_path: PathBuf, log_lines: LogQueueLock) -> std::result::Result<
                 }
             }
 
-            push_line(&log_lines, buf.clone());
+            log_text.lock().push_line(&buf);
         }
         // NOTE: Pausing for 1 second prevents the process from freezing due to an excessively high refresh rate
         thread::sleep(Duration::from_secs(1));
@@ -103,69 +103,63 @@ fn open_file(path: &Path) -> std::result::Result<std::fs::File, LogError> {
     OpenOptions::new().read(true).open(path).context(OpenSnafu { path: path.to_path_buf() })
 }
 
-fn push_line(log_lines: &LogQueueLock, line: String) {
-    const MAX_LOG_LINES: usize = 600;
-
-    let log_line = LogLine { layout: log_layout(&line), raw: line };
-
-    log_lines.write().push_back(log_line);
-
-    while log_lines.read().len() > MAX_LOG_LINES {
-        log_lines.write().pop_front();
-    }
+/// The log as the log window shows it: one text, so that any part of it can be selected and copied.
+#[derive(Debug, Default)]
+pub(crate) struct LogText {
+    /// The lines, without a line break after the last one.
+    text: String,
+    lines: usize,
+    /// How many chars were dropped from the start since [`Self::take_dropped`].
+    dropped: usize,
 }
 
-pub(crate) struct LogLine {
-    pub raw: String,
-    pub layout: egui::text::LayoutJob,
-}
+impl LogText {
+    /// How many lines are kept when old ones are dropped.
+    const KEPT_LINES: usize = 600;
+    /// How many more there may be before that: dropping moves the whole text, so not at every line.
+    const SLACK_LINES: usize = 100;
 
-fn log_layout(line: &str) -> egui::text::LayoutJob {
-    use egui::{Color32, FontId, TextFormat, text::LayoutJob};
+    /// Adds `line` (without its line break), and drops the oldest lines once there are too many.
+    pub(crate) fn push_line(&mut self, line: &str) {
+        if self.lines > 0 {
+            self.text.push('\n');
+        }
+        self.text.push_str(line);
+        self.lines += 1;
 
-    fn tracing_level_color(level: &str) -> egui::Color32 {
-        match level {
-            "TRACE" => egui::Color32::from_rgb(180, 0, 255),
-            "DEBUG" => egui::Color32::from_rgb(80, 160, 255),
-            "INFO" => egui::Color32::from_rgb(0, 200, 83),
-            "WARN" => egui::Color32::from_rgb(255, 193, 7),
-            "ERROR" => egui::Color32::from_rgb(244, 67, 54),
-            _ => egui::Color32::WHITE,
+        if self.lines > Self::KEPT_LINES + Self::SLACK_LINES {
+            self.drop_lines(self.lines - Self::KEPT_LINES);
         }
     }
 
-    let mut job = LayoutJob::default();
-
-    let mut parts = line.splitn(3, ' ');
-    let time_stamp = parts.next().unwrap_or("");
-    let level = parts.next().unwrap_or("");
-    let rest = parts.next().unwrap_or("");
-
-    let font_id = FontId::monospace(13.0);
-    let normal = TextFormat { font_id: font_id.clone(), color: Color32::GRAY, ..Default::default() };
-
-    let tracing_color =
-        TextFormat { font_id: font_id.clone(), color: tracing_level_color(level), ..Default::default() };
-
-    job.append(time_stamp, 0.0, tracing_color.clone());
-    job.append(" ", 0.0, normal.clone());
-    job.append(level, 0.0, tracing_color);
-    job.append(" ", 0.0, normal);
-
-    // path:line:
-    let gray = TextFormat { font_id: font_id.clone(), color: Color32::GRAY, ..Default::default() };
-    if let Some(pos) = rest.find(": ") {
-        let (location, message) = rest.split_at(pos + 1);
-        let location_color = TextFormat { font_id, color: Color32::LIGHT_GREEN, ..Default::default() };
-
-        job.append(location, 0.0, location_color);
-        job.append(" ", 0.0, gray.clone());
-        job.append(message.trim_start(), 0.0, gray);
-    } else {
-        job.append(rest, 0.0, gray);
+    /// Drops the `count` oldest lines.
+    fn drop_lines(&mut self, count: usize) {
+        let last_break = count.checked_sub(1).and_then(|nth| self.text.match_indices('\n').nth(nth));
+        let Some((at, _)) = last_break else { return };
+        self.dropped += self.text.drain(..=at).count();
+        self.lines -= count;
     }
 
-    job
+    pub(crate) fn clear(&mut self) {
+        *self = Self::default();
+    }
+
+    #[inline]
+    pub(crate) fn as_str(&self) -> &str {
+        &self.text
+    }
+
+    /// For the read-only editor, which gives it back as it was.
+    #[inline]
+    pub(crate) const fn as_buffer(&mut self) -> &mut String {
+        &mut self.text
+    }
+
+    /// How many chars went from the start since the last call: a selection moves back by as many.
+    #[inline]
+    pub(crate) const fn take_dropped(&mut self) -> usize {
+        std::mem::replace(&mut self.dropped, 0)
+    }
 }
 
 #[derive(Debug, Snafu)]
@@ -175,4 +169,26 @@ pub(crate) enum LogError {
 
     #[snafu(display("io error: {source}"))]
     Io { source: std::io::Error },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_oldest_lines_are_dropped() {
+        const MAX: usize = LogText::KEPT_LINES + LogText::SLACK_LINES;
+        let mut log = LogText::default();
+        (0..MAX).for_each(|at| log.push_line(&format!("あ{at}")));
+        assert!(log.as_str().starts_with("あ0\nあ1\n"));
+        assert_eq!(log.take_dropped(), 0);
+
+        let before = log.as_str().chars().count();
+        log.push_line("last");
+        assert_eq!(log.as_str().lines().count(), LogText::KEPT_LINES);
+        assert!(log.as_str().starts_with("あ101\n") && log.as_str().ends_with("\nlast"));
+        let after = log.as_str().chars().count();
+        assert_eq!(log.take_dropped(), before + "\nlast".len() - after);
+        assert_eq!(log.take_dropped(), 0);
+    }
 }

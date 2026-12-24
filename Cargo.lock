@@ -927,6 +927,7 @@ dependencies = [
  "dashmap",
  "eframe",
  "egui",
+ "egui_code_editor",
  "egui_glass",
  "egui_widgets",
  "font-kit",

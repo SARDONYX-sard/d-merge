@@ -1,11 +1,14 @@
-//! log viewer
+//! The log window: the last lines of the log in a read-only code editor, to select, copy and search
+//! (`Ctrl+F`) as in any other.
 
-use std::sync::Arc;
+use std::{ops::Range, sync::Arc};
 
-use gui_shared::i18n::I18nKey;
+use egui::{Color32, text::CCursor};
+use egui_code_editor::{CodeEditor, CodeEditorState, EditorFeatures, EditorLabels, Language};
+use gui_shared::i18n::{I18nKey, editor_label_texts};
 
 use crate::{
-    app::{App, update_window_geometry},
+    app::{App, log::LogText, update_window_geometry},
     ui::glass::Button,
 };
 
@@ -23,7 +26,8 @@ impl App {
         }
 
         let show_log_window = Arc::clone(&self.show_log_window);
-        let log_lines = Arc::clone(&self.log_lines);
+        let log_text = Arc::clone(&self.log_text);
+        let log_editor = Arc::clone(&self.log_editor);
         let log_window_info = Arc::clone(&self.log_window_info);
 
         let (inner_size, position, maximized) = {
@@ -38,6 +42,7 @@ impl App {
         let log_viewer_id = egui::ViewportId::from_hash_of("log_viewer");
         let copy_button_name = self.i18n.t(I18nKey::EditorCopy).to_string();
         let clear_button_name = self.i18n.t(I18nKey::ClearButton).to_string();
+        let editor_labels = editor_label_texts(&self.i18n).map(str::to_owned);
         let frame = Self::panel_frame();
 
         ctx.show_viewport_deferred(
@@ -65,21 +70,15 @@ impl App {
 
                     ui.horizontal(|ui| {
                         if ui.add(Button::new(&clear_button_name)).clicked() {
-                            log_lines.write().clear();
+                            log_text.lock().clear();
                         }
                         if ui.add(Button::new(&copy_button_name)).clicked() {
-                            let text =
-                                log_lines.read().iter().map(|log| log.raw.as_str()).collect::<Vec<_>>().join("\n");
-                            ui.ctx().copy_text(text);
+                            ui.ctx().copy_text(log_text.lock().as_str().to_owned());
                         }
                     });
 
-                    egui::ScrollArea::vertical().stick_to_bottom(true).show(ui, |ui| {
-                        for line in log_lines.read().iter() {
-                            ui.label(line.layout.clone());
-                            ui.separator();
-                        }
-                    });
+                    let labels = EditorLabels::from_texts(editor_labels.each_ref().map(String::as_str));
+                    log_view(ui, &mut log_text.lock(), &mut log_editor.lock(), labels);
                 });
 
                 // eframe applies viewport commands after presenting the frame.
@@ -93,5 +92,158 @@ impl App {
                 }
             },
         );
+    }
+}
+
+/// The log in its editor, which follows new lines while it is scrolled to the end.
+fn log_view(ui: &mut egui::Ui, log: &mut LogText, editor: &mut CodeEditorState, labels: EditorLabels<'_>) {
+    const EDITOR_SALT: &str = "log_viewer";
+    const FEATURES: EditorFeatures = EditorFeatures {
+        completion: false,
+        hover: false,
+        diagnostics: false,
+        format: false,
+        inlay_hints: false,
+        signature_help: false,
+    };
+
+    move_selection_back(ui.ctx(), egui_code_editor::editor_id(EDITOR_SALT), log.take_dropped());
+
+    let scroll = egui::ScrollArea::both().id_salt("log_viewer_scroll").auto_shrink(false).stick_to_bottom(true);
+    scroll.show(ui, |ui| {
+        CodeEditor::new(EDITOR_SALT, log.as_buffer())
+            .read_only(true)
+            .language(&LogLanguage)
+            .features(FEATURES)
+            .labels(labels)
+            .line_numbers(false)
+            .whitespace(false)
+            .show(ui, editor);
+    });
+}
+
+/// The first `dropped` chars of the text of the editor `id` went: the same text stays selected.
+fn move_selection_back(ctx: &egui::Context, id: egui::Id, dropped: usize) {
+    if dropped == 0 {
+        return;
+    }
+    let Some(mut state) = egui::TextEdit::load_state(ctx, id) else { return };
+    let Some(mut range) = state.cursor.char_range() else { return };
+
+    for cursor in [&mut range.primary, &mut range.secondary] {
+        *cursor = CCursor::new(cursor.index.0.saturating_sub(dropped));
+    }
+    state.cursor.set_char_range(Some(range));
+    state.store(ctx, id);
+}
+
+/// The colors of a line of the log: by its level, then where it was written from.
+///
+/// ```text
+/// 2026-12-24T18:32:12.123456Z ERROR crates\gui\page_patch\src\lib.rs:42: the message
+/// ^ time and level: the level's color  ^ the location: green                 ^ the text's color
+/// ```
+///
+/// A line without a level (the rest of a message of several lines) has the text's color.
+struct LogLanguage;
+
+impl Language for LogLanguage {
+    fn highlight(&self, line: &str, visuals: &egui::Visuals) -> Vec<(Range<usize>, Color32)> {
+        let Some((time, rest)) = line.split_once(' ') else { return Vec::new() };
+        let level = rest.trim_start().split(' ').next().unwrap_or_default();
+        let Some(color) = level_color(level, visuals) else { return Vec::new() };
+
+        // (The time and the level are ASCII: bytes are chars.)
+        let level_end = time.len() + 1 + (rest.len() - rest.trim_start().len()) + level.len();
+        let mut colors = vec![(0..level_end, color)];
+
+        let message = line.get(level_end..).unwrap_or_default();
+        if let Some((location, _)) = message.split_once(": ") {
+            let location_end = level_end + location.chars().count() + 1;
+            let green = if visuals.dark_mode { Color32::LIGHT_GREEN } else { Color32::DARK_GREEN };
+            colors.push((level_end..location_end, green));
+        }
+        colors
+    }
+}
+
+/// `None`: `level` is no level of the log.
+fn level_color(level: &str, visuals: &egui::Visuals) -> Option<Color32> {
+    Some(match level {
+        "ERROR" => visuals.error_fg_color,
+        "WARN" => visuals.warn_fg_color,
+        "INFO" => Color32::from_rgb(0, 200, 83),
+        "DEBUG" => Color32::from_rgb(80, 160, 255),
+        "TRACE" => Color32::from_rgb(180, 0, 255),
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_is_colored_by_its_level_and_location() {
+        let visuals = egui::Visuals::dark();
+        let parts = |line: &str| -> Vec<String> {
+            let part = |(range, _): (Range<usize>, _)| line.chars().skip(range.start).take(range.len()).collect();
+            LogLanguage.highlight(line, &visuals).into_iter().map(part).collect()
+        };
+
+        assert_eq!(
+            parts("2026-12-24T18:32:12Z  INFO src/あ.rs:42: read: ok"),
+            ["2026-12-24T18:32:12Z  INFO", " src/あ.rs:42:"]
+        );
+        assert_eq!(parts("2026-12-24T18:32:12Z ERROR failed"), ["2026-12-24T18:32:12Z ERROR"]);
+        assert!(parts("the object `#upatch$0` does not exist").is_empty());
+        assert!(parts("").is_empty());
+    }
+
+    #[test]
+    fn the_selection_follows_its_text() {
+        let ctx = egui::Context::default();
+        let id = egui::Id::unique("log");
+        let mut state = egui::text_edit::TextEditState::default();
+        state.cursor.set_char_range(Some(egui::text::CCursorRange::two(CCursor::new(10), CCursor::new(14))));
+        state.store(&ctx, id);
+
+        move_selection_back(&ctx, id, 8);
+        let range = egui::TextEdit::load_state(&ctx, id).unwrap().cursor.char_range().unwrap();
+        assert_eq!((range.secondary.index.0, range.primary.index.0), (2, 6));
+    }
+
+    /// Draws a frame of the log with `events`. Returns what was copied.
+    fn frame(ctx: &egui::Context, state: (&mut LogText, &mut CodeEditorState), events: Vec<egui::Event>) -> String {
+        let (log, editor) = state;
+        let input = egui::RawInput { events, ..Default::default() };
+        let mut output = ctx.run_ui(input, |ui| log_view(ui, log, editor, EditorLabels::default()));
+        output.textures_delta.clear(); // nothing is painted
+        let copied = output.platform_output.commands.into_iter().find_map(|command| match command {
+            egui::OutputCommand::CopyText(text) => Some(text),
+            _ => None,
+        });
+        copied.unwrap_or_default()
+    }
+
+    #[test]
+    fn a_part_is_copied_and_nothing_is_typed() {
+        let (ctx, mut log, mut editor) = (egui::Context::default(), LogText::default(), CodeEditorState::default());
+        log.push_line("2026-12-24T18:32:12Z ERROR failed");
+        log.push_line("the object `#upatch$0` does not exist");
+        let text = log.as_str().to_owned();
+        frame(&ctx, (&mut log, &mut editor), Vec::new());
+
+        let id = egui_code_editor::editor_id("log_viewer");
+        let mut state = egui::TextEdit::load_state(&ctx, id).unwrap_or_default();
+        let start = text.find('#').unwrap();
+        state.cursor.set_char_range(Some(egui::text::CCursorRange::two(CCursor::new(start), CCursor::new(start + 9))));
+        state.store(&ctx, id);
+        ctx.memory_mut(|memory| memory.request_focus(id));
+        frame(&ctx, (&mut log, &mut editor), Vec::new());
+
+        assert_eq!(frame(&ctx, (&mut log, &mut editor), vec![egui::Event::Copy]), "#upatch$0");
+        frame(&ctx, (&mut log, &mut editor), vec![egui::Event::Text("typed".to_owned())]);
+        assert_eq!(log.as_str(), text);
     }
 }

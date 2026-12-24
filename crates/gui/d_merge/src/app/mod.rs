@@ -18,11 +18,11 @@ use page_convert::ConvertPage;
 use page_hkanno::HkannoPage;
 use page_patch::{PatchPage, PatchPollCtx};
 use page_patch_editor::PatchEditorPage;
-use parking_lot::RwLock;
+use parking_lot::{Mutex, RwLock};
 
 pub(crate) use self::background_image::paint_other_windows;
 use crate::{
-    app::log::LogQueueLock,
+    app::log::SharedLog,
     ui::{notify::Notification, theme::ThemeManager},
 };
 
@@ -65,8 +65,11 @@ pub(crate) struct App {
     // ── Log viewer ────────────────────────────────────────────────────────────
     pub current_log_dir: Option<std::path::PathBuf>,
 
-    /// Accumulated log lines tailed from the log file.
-    pub log_lines: LogQueueLock,
+    /// The last lines of the log file.
+    pub log_text: SharedLog,
+
+    /// The read-only editor of the log window.
+    pub log_editor: Arc<Mutex<egui_code_editor::CodeEditorState>>,
 
     /// `true` once the log-tail watcher thread has been started.
     pub log_watcher_started: bool,
@@ -138,7 +141,8 @@ impl App {
             notify,
 
             current_log_dir: None,
-            log_lines: LogQueueLock::default(),
+            log_text: SharedLog::default(),
+            log_editor: Arc::default(),
             log_window_info: Arc::new(RwLock::new(log_window_info)),
             log_watcher_started: false,
             show_log_window: Arc::new(AtomicBool::new(false)),

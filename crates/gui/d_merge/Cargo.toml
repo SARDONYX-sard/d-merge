@@ -46,6 +46,7 @@ tokio       = { workspace = true }
 tracing     = { workspace = true }
 
 # workspace members
+egui_code_editor  = { workspace = true }
 egui_widgets      = { workspace = true }
 keybinding        = { workspace = true }
 page_convert      = { workspace = true }
