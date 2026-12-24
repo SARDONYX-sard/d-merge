@@ -117,15 +117,28 @@ pub fn template_xml(bytes: &[u8], path: &Path) -> Result<String> {
     let read_error = |message| Error::Read { path: path.to_path_buf(), message };
     let mut document = read_bytes(bytes).map_err(|error| read_error(error.to_string()))?;
     hkxcmd_ids::assign_ids(&mut document).map_err(|error| read_error(error.to_string()))?;
-    let xml = to_xml(&document, path)?;
+    to_xml(&document, path).map(without_comments)
+}
 
-    let mut out = String::with_capacity(xml.len());
-    for line in xml.split_inclusive('\n') {
-        if !line.trim_start().starts_with("<!--") {
-            out.push_str(line);
+/// Takes out the lines that are a comment, in place: the text is large, and has such a line in each object.
+///
+/// `<a>\n  <!-- x SERIALIZE_IGNORED -->\n</a>\n` -> `<a>\n</a>\n`
+fn without_comments(xml: String) -> String {
+    let mut bytes = xml.into_bytes();
+    let (mut read, mut written) = (0_usize, 0_usize);
+    while let Some(line) = bytes.get(read..).and_then(|rest| rest.split_inclusive(|&byte| byte == b'\n').next()) {
+        let is_comment = line.trim_ascii_start().starts_with(b"<!--");
+        let end = read.saturating_add(line.len());
+        if !is_comment {
+            let kept_end = written.saturating_add(line.len());
+            bytes.copy_within(read..end, written);
+            written = kept_end;
         }
+        read = end;
     }
-    Ok(out)
+    bytes.truncate(written);
+    // Whole lines were taken out, so it is UTF-8 as before.
+    String::from_utf8(bytes).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
 }
 
 /// Converts a file, or all `.hkx` and `.xml` files of a directory.
@@ -186,6 +199,14 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
+
+    #[test]
+    fn comment_lines_are_taken_out() {
+        let without = |xml: &str| without_comments(xml.to_owned());
+        assert_eq!(without("<a>\n\n\t<!-- x -->\n\t\u{e9}\n<!-- y -->\n<!-- z -->"), "<a>\n\n\t\u{e9}\n");
+        assert_eq!(without("<a>0|<!-- UNKNOWN BITS -->0x1</a>"), "<a>0|<!-- UNKNOWN BITS -->0x1</a>");
+        assert_eq!(without(""), "");
+    }
 
     const XML: &str = r##"<?xml version="1.0" encoding="ascii"?>
 <hkpackfile classversion="8" contentsversion="hk_2010.2.0-r1" toplevelobject="#0010">

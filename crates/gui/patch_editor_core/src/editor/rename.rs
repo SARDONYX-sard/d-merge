@@ -52,7 +52,7 @@ pub(super) fn edits<'b>(
     // The behavior's own, as `ids::IdIndex` finds it: not a referenced mod's.
     let own = behavior.texts().find(|object| object.class == STRING_DATA && !behavior.is_ref(object.id));
     let (names_id, names) = own.map(|object| (object.id, object.text)).ok_or("This behavior has no names object")?;
-    let template = behavior.template_object(names_id).map(|object| object.text.as_str());
+    let template = behavior.template_object(names_id).map(|object| object.text);
     if template.is_some_and(|template| vars::name_line(template, field, old).is_some()) {
         return Err(format!("`{old}` is the template's: other mods and the animations use it").into());
     }

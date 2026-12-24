@@ -219,7 +219,7 @@ impl EditorPane {
         self.preview = Some((patch.map(Cow::into_owned), check));
         self.inline_diff = behavior
             .template_object(id)
-            .map_or_else(InlineDiff::default, |template| InlineDiff::between(&template.text, &self.text));
+            .map_or_else(InlineDiff::default, |template| InlineDiff::between(template.text, &self.text));
         self.first_change();
         true
     }

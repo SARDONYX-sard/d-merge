@@ -41,7 +41,7 @@ pub fn behavior_patch(behavior: &Behavior, code: &str, problems: &mut Vec<String
         .iter()
         .filter_map(|(id, edited)| {
             let template = behavior.template_object(id)?;
-            Some((id.as_str(), template.text.as_str(), open_kept_arrays(edited)))
+            Some((id.as_str(), template.text, open_kept_arrays(edited)))
         })
         .collect();
     let added: Vec<(&str, Cow<'_, str>)> =
@@ -86,7 +86,7 @@ impl Behavior {
     /// nowhere. A file that isn't well formed changes nothing: the editor says what is wrong with it.
     pub fn apply_pandora_doc(&mut self) -> (Vec<String>, Vec<String>) {
         let Some(doc) = &self.pandora_doc else { return Default::default() };
-        let applied = apply_doc(doc, |id| self.template_object(id).map(|object| object.text.as_str()));
+        let applied = apply_doc(doc, |id| self.template_object(id).map(|object| object.text));
         let Some(applied) = applied else { return Default::default() };
 
         let mut changed = std::mem::take(&mut self.pandora_doc_ids);
@@ -117,7 +117,7 @@ impl Behavior {
             pandora_patch::tree::parse(&text).and_then(|object| replace_object_ops(doc, id, &[], Some(&object)))
         } else if let (Some(template), Some(text)) = (self.template_object(id), self.edits.get(id)) {
             let text = open_kept_arrays(text);
-            object_ops(&template.text, &text).ok().and_then(|ops| replace_object_ops(doc, id, &ops, None))
+            object_ops(template.text, &text).ok().and_then(|ops| replace_object_ops(doc, id, &ops, None))
         } else {
             replace_object_ops(doc, id, &[], None)
         };
@@ -436,7 +436,7 @@ mod tests {
         assert!(doc.contains("<!-- mine -->") && doc.contains("#m$0"), "{doc}");
 
         // An edit taken back: its operation goes.
-        let template = master.template_object("#0001").unwrap().text.clone();
+        let template = master.template_object("#0001").unwrap().text.to_owned();
         master.set_text("#0001", &template);
         master.update_pandora_doc("#0001");
         assert!(!master.pandora_doc.as_ref().unwrap().contains("#0001/enable"));

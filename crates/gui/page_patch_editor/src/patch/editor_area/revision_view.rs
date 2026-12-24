@@ -88,7 +88,7 @@ impl Views {
 /// An object no revision changed is the template's.
 fn object_text_at(workspace: &Workspace, behavior: usize, id: &str, number: Option<u32>) -> String {
     let Some(of) = workspace.behaviors.get(behavior) else { return String::new() };
-    let template = || of.template_object(id).map(|object| object.text.clone()).unwrap_or_default();
+    let template = || of.template_object(id).map(|object| object.text.to_owned()).unwrap_or_default();
     match number {
         None => of.text(id).map_or_else(template, str::to_owned),
         Some(number) => {
@@ -104,7 +104,7 @@ fn blame_of(workspace: &Workspace, behavior: usize, id: &str) -> Option<(String,
     let of = workspace.behaviors.get(behavior)?;
     let key: ObjectKey = (of.meshes_path.clone(), id.to_owned());
     let now = of.text(id).unwrap_or_default();
-    let template = of.template_object(id).map(|object| object.text.as_str());
+    let template = of.template_object(id).map(|object| object.text);
 
     let history = &workspace.history;
     let at = crate::patch::workspace::history::now();

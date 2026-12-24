@@ -7,24 +7,15 @@ use std::{
 };
 
 use gui_shared::settings::pages::patch::behavior::ParserMode;
-use nemesis_diff::{View, XmlObject, normalize, object_patch, objects, resolve};
+use nemesis_diff::{View, normalize, object_patch, resolve};
 use skyrim_anim_data::packed::Packed;
 
 use super::{
     ExportFormat,
     locations::{file_name_of, file_stem, joined, meshes_path, nemesis_folder},
     read_dir, read_text,
+    template::{Template, TemplateObject},
 };
-
-/// One template object, indexed once when the template is loaded.
-#[derive(Debug, Clone)]
-pub struct TemplateObject {
-    pub id: String,
-    pub class: String,
-    /// Its `name` field, if any (e.g. `GetUpModList`), for the list and the filter.
-    pub name: String,
-    pub text: String,
-}
 
 /// Where a behavior's patches go.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,10 +37,7 @@ pub struct Behavior {
     pub meshes_path: String,
     /// The Nemesis folder, if Nemesis supports this template.
     pub nemesis: Option<(String, bool)>,
-    pub objects: Vec<TemplateObject>,
-    /// `id` -> index in `objects`. The lookups run for every object in several places, so a scan
-    /// of `objects` (a few thousand) each time would be quadratic.
-    object_index: fast_hash::HashMap<String, u32>,
+    pub template: Template,
     /// Edited template objects: id -> object text.
     pub edits: BTreeMap<String, String>,
     /// New objects: `#code$N` -> object text.
@@ -92,12 +80,6 @@ pub const PANDORA_DOC: &str = "pandora_patch.xml";
 /// The class of the object holding the event and variable names.
 pub const STRING_DATA: &str = "hkbBehaviorGraphStringData";
 
-/// `id` -> position, for [`Behavior::template_object`].
-pub fn index_objects(objects: &[TemplateObject]) -> fast_hash::HashMap<String, u32> {
-    #[expect(clippy::cast_possible_truncation, reason = "far fewer than 4 billion objects")]
-    objects.iter().enumerate().map(|(index, object)| (object.id.clone(), index as u32)).collect()
-}
-
 /// One object of [`Behavior::texts`].
 #[derive(Debug, Clone, Copy)]
 pub struct ObjectText<'a> {
@@ -128,14 +110,10 @@ pub fn cache_file(id: &str) -> String {
     format!("{}.xml", id.replace('/', "%2F"))
 }
 
-pub(crate) fn index(object: XmlObject<'_>) -> TemplateObject {
-    let name = object
-        .text
-        .split_once("<hkparam name=\"name\">")
-        .and_then(|(_, rest)| rest.split_once("</hkparam>"))
-        .map(|(name, _)| name.to_string())
-        .unwrap_or_default();
-    TemplateObject { id: object.id.to_string(), class: object.class.to_string(), name, text: object.text.to_string() }
+/// The text of a file, with `\n` only. It is copied only if it has another line end, or is not UTF-8.
+fn with_lf(bytes: Vec<u8>) -> String {
+    let text = String::from_utf8(bytes).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned());
+    if text.contains('\r') { text.replace("\r\n", "\n") } else { text }
 }
 
 impl Behavior {
@@ -151,8 +129,7 @@ impl Behavior {
                 template_path: template_path.to_path_buf(),
                 meshes_path: format!("meshes/{ADSF}.bin"),
                 nemesis: Some((ADSF.to_string(), false)),
-                object_index: fast_hash::HashMap::default(),
-                objects: Vec::new(),
+                template: Template::default(),
                 edits: BTreeMap::new(),
                 added: BTreeMap::new(),
                 asdsf: false,
@@ -170,18 +147,18 @@ impl Behavior {
         let bytes = std::fs::read(template_path).map_err(|e| error(e.to_string()))?;
         if asdsf {
             let text = Packed::read(&bytes).map_err(|e| error(e.to_string()))?.to_text();
-            let objects = nemesis_diff::asdsf::anim_sets(&text.replace("\r\n", "\n"))
-                .map_err(error)?
-                .into_iter()
-                .map(|set| TemplateObject { id: set.id(), class: set.project, name: set.file, text: set.text })
-                .collect::<Vec<_>>();
+            let mut template = Template::default();
+            for set in nemesis_diff::asdsf::anim_sets(&text).map_err(error)? {
+                let (id, class, name) = (&set.id(), &set.project, &set.file);
+                template.push(TemplateObject { id, class, name, text: &set.text });
+            }
+            template.shrink_to_fit();
             return Ok(Self {
                 name: ASDSF.to_string(),
                 template_path: template_path.to_path_buf(),
                 meshes_path: meshes_path(template_path),
                 nemesis: Some((ASDSF.to_string(), false)),
-                object_index: index_objects(&objects),
-                objects,
+                template,
                 edits: BTreeMap::new(),
                 added: BTreeMap::new(),
                 asdsf: true,
@@ -198,7 +175,7 @@ impl Behavior {
         let xml = if is_extension("hkx") {
             hkx_io::template_xml(&bytes, template_path).map_err(|e| e.to_string())?
         } else if is_extension("xml") {
-            String::from_utf8_lossy(&bytes).replace("\r\n", "\n")
+            with_lf(bytes)
         } else {
             // Without its objects, every edit would look like a new object, and every link broken.
             return Err(error("a template is a .hkx or .xml file".to_owned()));
@@ -210,14 +187,12 @@ impl Behavior {
             Some((_, true)) => format!("_1stperson/{stem}"),
             _ => stem,
         };
-        let objects: Vec<_> = objects(&xml).into_iter().map(index).collect();
         Ok(Self {
             name,
             template_path: template_path.to_path_buf(),
             meshes_path,
             nemesis,
-            object_index: index_objects(&objects),
-            objects,
+            template: Template::from_xml(xml),
             edits: BTreeMap::new(),
             added: BTreeMap::new(),
             asdsf: false,
@@ -295,7 +270,7 @@ impl Behavior {
 
     /// The id of the first template object of `class` (e.g. the `hkbBehaviorGraphStringData`).
     pub fn object_of_class(&self, class: &str) -> Option<&str> {
-        self.objects.iter().find(|o| o.class == class).map(|o| o.id.as_str())
+        self.template.iter().find(|o| o.class == class).map(|o| o.id)
     }
 
     /// The class of object `id` (a template object or a new one).
@@ -303,9 +278,7 @@ impl Behavior {
         if let Some(text) = self.added.get(id) {
             return Some(class_attribute(text));
         }
-        self.template_object(id)
-            .map(|o| o.class.as_str())
-            .or_else(|| self.refs.get(id).map(|object| object.class.as_str()))
+        self.template_object(id).map(|o| o.class).or_else(|| self.refs.get(id).map(|object| object.class.as_str()))
     }
 
     /// Has `id` a patch preview? Not a new object (written as is), an object of a referenced mod, nor
@@ -335,11 +308,8 @@ impl Behavior {
             self.set_text(&id, &edited);
             return;
         }
-        let original = resolve(text, View::Original).into_owned();
-        #[expect(clippy::cast_possible_truncation, reason = "far fewer than 4 billion objects")]
-        self.object_index.insert(id.clone(), self.objects.len() as u32);
-        let object = TemplateObject { id: id.clone(), class: String::new(), name: String::new(), text: original };
-        self.objects.push(object);
+        let original = resolve(text, View::Original);
+        self.template.push(TemplateObject { id: &id, class: "", name: "", text: &original });
         self.set_text(&id, &edited);
     }
 
@@ -403,7 +373,7 @@ impl Behavior {
     /// have.
     fn read_ref_names(&mut self, text: &str) {
         let Some(id) = self.object_of_class(STRING_DATA) else { return };
-        let template = self.template_object(id).map_or("", |object| &object.text);
+        let template = self.template_object(id).map_or("", |object| object.text);
         let new_names = |field: &str| {
             let known = nemesis_diff::vars::names(template, field);
             let names = nemesis_diff::vars::names(text, field);
@@ -439,10 +409,10 @@ impl Behavior {
         };
         let edit = self.edits.get(id);
         Some(ObjectText {
-            id: &object.id,
-            class: &object.class,
-            name: &object.name,
-            text: edit.unwrap_or(&object.text),
+            id: object.id,
+            class: object.class,
+            name: object.name,
+            text: edit.map_or(object.text, String::as_str),
             is_new: false,
             is_edited: edit.is_some(),
         })
@@ -470,20 +440,24 @@ impl Behavior {
             is_new: true,
             is_edited: false,
         });
-        let template = self.objects.iter().map(|o| ObjectText {
-            id: &o.id,
-            class: &o.class,
-            name: &o.name,
-            text: self.edits.get(&o.id).unwrap_or(&o.text),
-            is_new: false,
-            is_edited: self.edits.contains_key(&o.id),
+        let template = self.template.iter().map(|o| {
+            let edit = self.edits.get(o.id);
+            ObjectText {
+                id: o.id,
+                class: o.class,
+                name: o.name,
+                text: edit.map_or(o.text, String::as_str),
+                is_new: false,
+                is_edited: edit.is_some(),
+            }
         });
         let refs = self.refs.iter().filter(|(id, _)| !self.added.contains_key(*id));
         new.chain(template).chain(refs.map(|(id, object)| Self::ref_text(id, object)))
     }
 
-    pub fn template_object(&self, id: &str) -> Option<&TemplateObject> {
-        self.object_index.get(id).map(|&index| &self.objects[index as usize])
+    #[inline]
+    pub fn template_object(&self, id: &str) -> Option<TemplateObject<'_>> {
+        self.template.get(id)
     }
 
     /// The current text of `id`: its edit, a new object, or the template object.
@@ -495,7 +469,7 @@ impl Behavior {
             .get(id)
             .or_else(|| self.added.get(id))
             .map(String::as_str)
-            .or_else(|| self.template_object(id).map(|o| o.text.as_str()))
+            .or_else(|| self.template_object(id).map(|o| o.text))
             .or_else(|| self.refs.get(id).map(|object| object.text.as_str()))
     }
 
@@ -505,7 +479,7 @@ impl Behavior {
             self.pandora_doc = Some(text.to_owned());
         } else if let Some(added) = self.added.get_mut(id) {
             text.clone_into(added);
-        } else if self.template_object(id).is_some_and(|o| normalize(&o.text) == normalize(text)) {
+        } else if self.template_object(id).is_some_and(|o| normalize(o.text) == normalize(text)) {
             self.edits.remove(id);
         } else if let Some(edited) = self.edits.get_mut(id) {
             text.clone_into(edited);
@@ -520,7 +494,7 @@ impl Behavior {
             // Animation data has lines, not XML: nothing to normalize.
             return Some(if self.is_anim_data() { Cow::Borrowed(text) } else { normalize(text) });
         }
-        object_patch(code, &self.template_object(id)?.text, self.edits.get(id)?).map(Cow::Owned)
+        object_patch(code, self.template_object(id)?.text, self.edits.get(id)?).map(Cow::Owned)
     }
 
     /// `#code$N` with the next free `N`.

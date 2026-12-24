@@ -3570,6 +3570,7 @@ dependencies = [
  "egui_widgets",
  "fast_hash",
  "gui_shared",
+ "hashbrown 0.17.2",
  "hkx",
  "hkx_io",
  "mod_info",

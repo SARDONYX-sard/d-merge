@@ -767,9 +767,9 @@ mod tests {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../../resource/assets/templates/meshes/actors/character/behaviors/0_master.hkx");
         let mut behavior = workspace::Behavior::open(&path).unwrap();
-        let largest = behavior.objects.iter().max_by_key(|o| o.text.len()).unwrap();
-        let (id, text) = (largest.id.clone(), largest.text.clone());
-        println!("{id} {} {} lines; {} objects", largest.class, text.lines().count(), behavior.objects.len());
+        let largest = behavior.template.iter().max_by_key(|o| o.text.len()).unwrap();
+        let (id, text) = (largest.id.to_owned(), largest.text.to_owned());
+        println!("{id} {} {} lines; {} objects", largest.class, text.lines().count(), behavior.template.iter().len());
         let edited = text.replacen("<hkparam", "<hkparam ", 1);
 
         macro_rules! time {

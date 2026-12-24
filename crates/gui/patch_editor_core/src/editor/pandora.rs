@@ -41,8 +41,8 @@ pub fn op_preview(behavior: &Behavior, id: &str) -> Result<Preview, String> {
         return Ok(Preview::of_pandora_ops(&[]));
     };
     let edited = open_kept_arrays(edited);
-    let ops = object_ops(&template.text, &edited).map_err(|problem| problem.to_string())?;
-    let same = parse(&template.text)
+    let ops = object_ops(template.text, &edited).map_err(|problem| problem.to_string())?;
+    let same = parse(template.text)
         .zip(parse(&edited))
         .is_some_and(|(mut object, edited)| apply_ops(&mut object, &ops).is_ok() && has_edit(&object, &edited));
     if same { Ok(Preview::of_pandora_ops(&ops)) } else { Err("the operations don't give this object".to_owned()) }

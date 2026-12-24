@@ -744,7 +744,7 @@ pub(crate) fn item(
 /// Every `UPPER_CASE` token per field name in the template (enum and flag values).
 pub fn field_values(behavior: &Behavior) -> FieldValues {
     let mut values: HashMap<String, std::collections::BTreeSet<String>> = HashMap::default();
-    for object in &behavior.objects {
+    for object in behavior.template.iter() {
         for line in object.text.lines() {
             let Some(rest) = line.trim_start().strip_prefix("<hkparam name=\"") else { continue };
             let Some((field, rest)) = rest.split_once("\">") else { continue };

@@ -64,12 +64,12 @@ pub(super) fn import_asdsf(
             let wanted = format!("{project_name}/{file_name}");
             // Folder / file names are case-insensitive.
             let template_id =
-                behavior.objects.iter().find(|o| o.id.eq_ignore_ascii_case(&wanted)).map(|o| o.id.clone());
+                behavior.template.iter().find(|o| o.id.eq_ignore_ascii_case(&wanted)).map(|o| o.id.to_owned());
             match template_id {
                 Some(id) => {
                     let patch = read_text(&file)?;
                     let text =
-                        apply_to_template(&patch, behavior.template_object(&id).map_or("", |object| &object.text));
+                        apply_to_template(&patch, behavior.template_object(&id).map_or("", |object| object.text));
                     behavior.set_text(&id, &text);
                 }
                 None => behavior.add_anim_file(wanted, read_text(&file)?),
@@ -177,7 +177,7 @@ impl Workspace {
                 let patch = read_text(&file)?;
                 let id = patched_id(&patch).map_or_else(|| file_stem(&file), str::to_owned);
                 if let Some(template) = behavior.template_object(&id) {
-                    let text = apply_to_template(&patch, &template.text);
+                    let text = apply_to_template(&patch, template.text);
                     behavior.set_text(&id, &text);
                 } else {
                     behavior.added.insert(id, resolve(&patch, View::Mod).into_owned());

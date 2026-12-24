@@ -26,6 +26,7 @@ mod locations;
 mod mod_info;
 pub mod pandora;
 pub mod rename;
+pub mod template;
 
 use std::{
     borrow::Cow,
@@ -576,8 +577,11 @@ impl Workspace {
     pub fn anim_set_projects(&self, template_root: &Path) -> Vec<(String, Vec<String>)> {
         // The template lists the sets of a project together, in the file's order.
         let group = |behavior: &Behavior| -> Vec<(String, Vec<String>)> {
-            let projects = behavior.objects.chunk_by(|a, b| a.class == b.class);
-            projects.map(|sets| (sets[0].class.clone(), sets.iter().map(|set| set.name.clone()).collect())).collect()
+            let template: Vec<_> = behavior.template.iter().collect();
+            let projects = template.chunk_by(|a, b| a.class == b.class);
+            projects
+                .map(|sets| (sets[0].class.to_owned(), sets.iter().map(|set| set.name.to_owned()).collect()))
+                .collect()
         };
         match self.behaviors.iter().find(|behavior| behavior.asdsf) {
             Some(asdsf) => group(asdsf),
