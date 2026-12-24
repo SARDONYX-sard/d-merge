@@ -380,6 +380,30 @@ fn errors() {
     assert!(parse_nemesis(&new).unwrap_err().to_string().contains("is not in the template"));
 }
 
+/// Else the lines for both cases would be taken, as other comments are skipped.
+#[test]
+fn a_condition_is_an_error() {
+    const NO_MEANING: &str = "`CONDITION` has no meaning in a patch";
+    let class = "hkbStateMachineStateInfo";
+
+    check_error(
+        class,
+        r#"<!-- CONDITION START ^o^ -->
+<hkparam name="stateId">1</hkparam>
+<!-- CONDITION -->
+<hkparam name="stateId">2</hkparam>
+<!-- CONDITION END -->"#,
+        NO_MEANING,
+    );
+    // Also where nothing is read: the lines after `ORIGINAL`.
+    check_error(
+        class,
+        "[\n<hkparam name=\"stateId\">1</hkparam>\n<!-- ORIGINAL -->\n<!-- condition end -->\n]",
+        NO_MEANING,
+    );
+    check(class, "<!-- CONDITIONAL is another word -->", &[]);
+}
+
 /// Whatever is cut off, the parser ends, and it does not panic.
 #[test]
 fn a_cut_patch_is_an_error() {

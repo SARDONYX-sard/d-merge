@@ -16,10 +16,14 @@
 //! original:  200, 2, 1, "0.5 0 0 0"
 //! changes:   1..2 -> 0.5    3..3 -> "0.1 0 0 0"
 //! ```
+//! `<!-- CONDITION START ^o^ -->` is an error, as it has no meaning in a patch. See `hkx_patch::nemesis`.
 
 use std::ops::Range;
 
 use crate::{Result, lines::error_at};
+
+const CONDITION: &str = "`CONDITION` has no meaning in a patch: it tests the options of an animation list, in Nemesis' `behavior templates`. \
+     Keep only the lines you want, and remove the `CONDITION` comments";
 
 /// See the module docs. Blank lines mean nothing in a patch, and are not in it.
 #[derive(Debug)]
@@ -41,7 +45,7 @@ pub(super) struct Change<'a> {
 /// Is anything marked in this patch? If not, it is a whole new entry of the file.
 #[must_use]
 pub fn has_changes(patch: &str) -> bool {
-    comments(patch).any(|(_, marker)| marker == Marker::Open)
+    comments(patch).any(|(_, marker)| matches!(marker, Marker::Open | Marker::Condition))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,6 +53,8 @@ enum Marker {
     Open,
     Original,
     Close,
+    /// Only for the `behavior templates` of Nemesis.
+    Condition,
 }
 
 impl Marker {
@@ -60,6 +66,9 @@ impl Marker {
         }
         if comment.eq_ignore_ascii_case("CLOSE") {
             return Some(Self::Close);
+        }
+        if comment.split_ascii_whitespace().next().is_some_and(|word| word.eq_ignore_ascii_case("CONDITION")) {
+            return Some(Self::Condition);
         }
         let (id_start, id_end) = (comment.find('~')?, comment.rfind('~')?);
         let is_open = comment.get(..id_start)?.trim().eq_ignore_ascii_case("MOD_CODE")
@@ -98,6 +107,7 @@ impl<'a> Marked<'a> {
             marked.add_lines(before, open.as_mut());
 
             open = match (marker, open) {
+                (Marker::Condition, _) => return Err(error_at(text, comment, CONDITION)),
                 (Marker::Open, None) => {
                     let at = marked.original.len();
                     Some((Change { range: at..at, lines: Vec::new() }, comment, false))
@@ -200,11 +210,13 @@ d
         assert_eq!(line_of("a\n<!-- MOD_CODE ~m~ OPEN -->\nb"), 1);
         assert_eq!(line_of("<!-- MOD_CODE ~m~ OPEN -->\nb\n<!-- MOD_CODE ~n~ OPEN -->\n<!-- CLOSE -->"), 2);
         assert_eq!(line_of("a\n\n<!-- CLOSE -->"), 2);
+        assert_eq!(line_of("a\n<!-- CONDITION START ^o^ -->\nb\n<!-- CONDITION END -->"), 1);
     }
 
     #[test]
     fn a_whole_entry_has_no_changes() {
         assert!(!has_changes("Idle\n348\n<!-- x -->"));
+        assert!(has_changes("Idle\n<!-- CONDITION START ^o^ -->"), "so that its error is shown");
         assert!(has_changes("Idle\n<!-- MOD_CODE ~m~ OPEN -->\n<!-- CLOSE -->"));
     }
 }
