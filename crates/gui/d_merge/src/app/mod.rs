@@ -69,7 +69,7 @@ pub(crate) struct App {
     pub log_text: SharedLog,
 
     /// The read-only editor of the log window.
-    pub log_editor: Arc<Mutex<egui_code_editor::CodeEditorState>>,
+    pub log_editor: Arc<Mutex<crate::app::ui::window::LogEditor>>,
 
     /// `true` once the log-tail watcher thread has been started.
     pub log_watcher_started: bool,

@@ -4,13 +4,24 @@
 use std::{ops::Range, sync::Arc};
 
 use egui::{Color32, text::CCursor};
-use egui_code_editor::{CodeEditor, CodeEditorState, EditorFeatures, EditorLabels, Keymap, Language};
-use gui_shared::i18n::{I18nKey, editor_label_texts};
+use egui_code_editor::{CodeEditor, CodeEditorState, EditorFeatures, EditorLabels, Keymap, Language, StatusBar};
+use gui_shared::{
+    i18n::{I18nKey, editor_label_texts},
+    settings::ui::editor::EditorMode,
+};
 
 use crate::{
     app::{App, log::LogText, update_window_geometry},
     ui::glass::Button,
 };
+
+/// The read-only editor of the log window. The window is drawn apart from the app, so both share it.
+#[derive(Debug, Default)]
+pub(crate) struct LogEditor {
+    state: CodeEditorState,
+    /// Picked in the status bar, for the app to take into the settings: they are of every editor.
+    chosen: Option<Keymap>,
+}
 
 impl App {
     /// Renders the deferred log-viewer viewport.
@@ -18,9 +29,13 @@ impl App {
     /// Opens as a separate OS window (egui deferred viewport) so it can be
     /// moved independently.  Visibility is toggled via the atomic bool
     /// [`App::show_log_window`]; closing the window sets it to `false`.
-    pub(crate) fn ui_log_window(&self, ctx: &egui::Context) {
+    pub(crate) fn ui_log_window(&mut self, ctx: &egui::Context) {
         use std::sync::atomic::Ordering;
 
+        let chosen = self.log_editor.lock().chosen.take();
+        if let Some(chosen) = chosen {
+            self.settings.ui.lsp.editor_mode = EditorMode::from_vim(chosen.is_vim());
+        }
         if !self.show_log_window.load(Ordering::Relaxed) {
             return;
         }
@@ -96,12 +111,12 @@ impl App {
     }
 }
 
-/// The log in its editor, which follows new lines while it is scrolled to the end. Under it, the status bar: Vim's mode
-/// and what is typed of a command.
+/// The log in its editor, which follows new lines while it is scrolled to the end. Under it, the status bar: `Vim ▾`,
+/// Vim's mode and what is typed of a command.
 fn log_view(
     ui: &mut egui::Ui,
     log: &mut LogText,
-    (editor, keymap): (&mut CodeEditorState, Keymap),
+    (editor, keymap): (&mut LogEditor, Keymap),
     labels: EditorLabels<'_>,
 ) {
     const EDITOR_SALT: &str = "log_viewer";
@@ -115,7 +130,12 @@ fn log_view(
     };
 
     egui::Panel::bottom("log_viewer_status").show(ui, |ui| {
-        egui_code_editor::status_line(ui, editor, keymap, log.as_str());
+        let mut chosen = keymap;
+        let status = StatusBar::new(&editor.state, keymap, log.as_str()).keymap_select(&mut chosen).show(ui);
+        if status.keymap_changed {
+            editor.chosen = Some(chosen);
+            ui.ctx().request_repaint_of(egui::ViewportId::ROOT); // the app takes it when it draws
+        }
     });
     move_selection_back(ui.ctx(), egui_code_editor::editor_id(EDITOR_SALT), log.take_dropped());
 
@@ -130,7 +150,7 @@ fn log_view(
             .minimap(true)
             .line_numbers(false)
             .whitespace(false)
-            .show(ui, editor);
+            .show(ui, &mut editor.state);
     });
 }
 
@@ -228,7 +248,7 @@ mod tests {
     /// Draws a frame of the log with `events`. Returns what was copied.
     fn frame(
         ctx: &egui::Context,
-        (log, editor, keymap): (&mut LogText, &mut CodeEditorState, Keymap),
+        (log, editor, keymap): (&mut LogText, &mut LogEditor, Keymap),
         events: Vec<egui::Event>,
     ) -> String {
         let input = egui::RawInput { events, ..Default::default() };
@@ -243,7 +263,7 @@ mod tests {
 
     #[test]
     fn a_part_is_copied_and_nothing_is_typed() {
-        let (ctx, mut log, mut editor) = (egui::Context::default(), LogText::default(), CodeEditorState::default());
+        let (ctx, mut log, mut editor) = (egui::Context::default(), LogText::default(), LogEditor::default());
         log.push_line("2026-12-24T18:32:12Z ERROR failed");
         log.push_line("the object `#upatch$0` does not exist");
         let text = log.as_str().to_owned();
@@ -264,7 +284,7 @@ mod tests {
 
     #[test]
     fn vim_keys_work_if_the_settings_say_so() {
-        let (ctx, mut log, mut editor) = (egui::Context::default(), LogText::default(), CodeEditorState::default());
+        let (ctx, mut log, mut editor) = (egui::Context::default(), LogText::default(), LogEditor::default());
         log.push_line("first");
         log.push_line("second");
         frame(&ctx, (&mut log, &mut editor, Keymap::Vim), Vec::new());

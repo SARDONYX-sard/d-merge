@@ -2,5 +2,6 @@
 
 mod settings;
 
-pub(crate) use self::settings::SettingsTab;
 mod log;
+
+pub(crate) use self::{log::LogEditor, settings::SettingsTab};
