@@ -1,9 +1,9 @@
 //! For `character/behaviors/mt_behavior.xml` 1 file patch
 //! - `FNIS Furniture Begin (ROOT)`
-use json_patch::{json_path, json_value};
+use hkx_patch::hkx_value;
 
 use crate::patch_gen::{
-    JsonPatchPairs,
+    Patches, array_of,
     classes::{ModifierGenerator, StateInfo, new_variable_binding_set},
     new_class_patch, new_seq_push,
 };
@@ -60,16 +60,16 @@ pub(crate) const FNIS_GLOBAL_FU_MT_STATE_ID: i32 = 555;
 ///
 /// See: `FNIS Behavior SE 7.6\tools\GenerateFNIS_for_Users\templates\mt_behavior_TEMPLATE.txt`
 pub(super) fn new_mt_global_patch<'a>(
-    patches: (&mut JsonPatchPairs<'a>, &mut JsonPatchPairs<'a>),
+    patches: (&mut Patches<'a>, &mut Patches<'a>),
     anim_groups_states: Vec<&'a str>,
     priority: usize,
 ) {
     let (one_patches, seq_patches) = patches;
 
     seq_patches.push(new_seq_push(
-        json_path!["#5195", "hkbStateMachine", "states"],
+        array_of("#5195", "hkbStateMachine", "states"),
         priority,
-        json_value!([FNIS_FU_MT_5200]),
+        hkx_value!([FNIS_FU_MT_5200]),
     ));
 
     one_patches.push(
@@ -88,8 +88,7 @@ pub(super) fn new_mt_global_patch<'a>(
         FNIS_FU_MT_5201,
         "hkbStateMachineTransitionInfoArray",
         priority,
-        json_value!({
-            "__ptr": FNIS_FU_MT_5201,
+        hkx_value!({
             "transitions": [
                 {
                     "triggerInterval": {
@@ -153,8 +152,7 @@ pub(super) fn new_mt_global_patch<'a>(
         FNIS_FU_MT_5203,
         "hkbModifierList",
         priority,
-        json_value!({
-            "__ptr": FNIS_FU_MT_5203,
+        hkx_value!({
             "variableBindingSet": "#0000",
             "userData": 1,
             "name": "FNIS_Furniture_ModifierList",
@@ -172,8 +170,7 @@ pub(super) fn new_mt_global_patch<'a>(
         FNIS_FU_MT_5204,
         "BSIsActiveModifier",
         priority,
-        json_value!({
-            "__ptr": FNIS_FU_MT_5204,
+        hkx_value!({
             "variableBindingSet": FNIS_FU_MT_5205,
             "userData": 2,
             "name": "bHeadTrackSpine_IsActiveModifier",
@@ -194,7 +191,7 @@ pub(super) fn new_mt_global_patch<'a>(
     one_patches.push(new_variable_binding_set(
         FNIS_FU_MT_5205,
         priority,
-        json_value!([
+        hkx_value!([
             {
                 "memberPath": "bIsActive0",
                 "variableIndex": 41, // bHeadTrackSpine
@@ -214,8 +211,7 @@ pub(super) fn new_mt_global_patch<'a>(
         FNIS_FU_MT_5206,
         "BSModifyOnceModifier",
         priority,
-        json_value!({
-            "__ptr": FNIS_FU_MT_5206,
+        hkx_value!({
             "variableBindingSet": "#0000",
             "userData": 3,
             "name": "SetSneakFalse",
@@ -229,8 +225,7 @@ pub(super) fn new_mt_global_patch<'a>(
         FNIS_FU_MT_5207,
         "hkbEvaluateExpressionModifier",
         priority,
-        json_value!({
-            "__ptr": FNIS_FU_MT_5207,
+        hkx_value!({
             "variableBindingSet": "#0000",
             "userData": 2,
             "name": "SetSneakFalse_EEM",
@@ -243,8 +238,7 @@ pub(super) fn new_mt_global_patch<'a>(
         FNIS_FU_MT_5208,
         "hkbExpressionDataArray",
         priority,
-        json_value!({
-            "__ptr": FNIS_FU_MT_5208,
+        hkx_value!({
             "expressionsData": [
                 {
                     "expression": "iIsInSneak = 0",
@@ -260,8 +254,7 @@ pub(super) fn new_mt_global_patch<'a>(
         FNIS_FU_MT_5209,
         "BSIsActiveModifier",
         priority,
-        json_value!({
-            "__ptr": FNIS_FU_MT_5209,
+        hkx_value!({
             "variableBindingSet": FNIS_FU_MT_5210,
             "userData": 2,
             "name": "bEquipOK_IsNotActive",
@@ -282,7 +275,7 @@ pub(super) fn new_mt_global_patch<'a>(
     one_patches.push(new_variable_binding_set(
         FNIS_FU_MT_5210,
         priority,
-        json_value!([
+        hkx_value!([
             {
                 "memberPath": "bIsActive0",
                 "variableIndex": 51, // bEquipOK
@@ -296,8 +289,7 @@ pub(super) fn new_mt_global_patch<'a>(
         FNIS_FU_MT_5211,
         "BSEventOnDeactivateModifier",
         priority,
-        json_value!({
-            "__ptr": FNIS_FU_MT_5211,
+        hkx_value!({
             "variableBindingSet": "#0000",
             "userData": 3,
             "name": "IdelChairGetUp_DeactivateMod", // NOTE: `Idel` is intentional, not a typo
@@ -313,8 +305,7 @@ pub(super) fn new_mt_global_patch<'a>(
         FNIS_FU_MT_5212,
         "hkbStateMachine",
         priority,
-        json_value!({
-            "__ptr": FNIS_FU_MT_5212,
+        hkx_value!({
             "variableBindingSet": FNIS_FU_MT_5213,
             "userData": 0,
             "name": "FNIS_Furniture_BehaviorGraph",
@@ -341,7 +332,7 @@ pub(super) fn new_mt_global_patch<'a>(
     one_patches.push(new_variable_binding_set(
         FNIS_FU_MT_5213,
         priority,
-        json_value!([
+        hkx_value!([
             {
                 "memberPath": "isActive",
                 "variableIndex": 1, // bAnimationDriven
@@ -355,8 +346,7 @@ pub(super) fn new_mt_global_patch<'a>(
         FNIS_FU_MT_5214,
         "hkbBlendingTransitionEffect",
         priority,
-        json_value!({
-            "__ptr": FNIS_FU_MT_5214,
+        hkx_value!({
             "variableBindingSet": "#0000",
             "userData": 0,
             "name": "DefaultBlend_FromAnimationDriven",
@@ -374,8 +364,7 @@ pub(super) fn new_mt_global_patch<'a>(
         FNIS_FU_MT_5215,
         "hkbBlendingTransitionEffect",
         priority,
-        json_value!({
-            "__ptr": FNIS_FU_MT_5215,
+        hkx_value!({
             "variableBindingSet": "#0000",
             "userData": 0,
             "name": "SlowBlendTransitionFromAnimationDriven",
@@ -393,8 +382,7 @@ pub(super) fn new_mt_global_patch<'a>(
         FNIS_FU_MT_5216,
         "hkbBlendingTransitionEffect",
         priority,
-        json_value!({
-            "__ptr": FNIS_FU_MT_5216,
+        hkx_value!({
             "variableBindingSet": "#0000",
             "userData": 0,
             "name": "0.5secondBlendToFurniture",

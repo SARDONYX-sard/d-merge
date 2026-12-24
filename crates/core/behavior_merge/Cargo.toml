@@ -14,17 +14,11 @@ rust-version.workspace = true
 
 [dependencies]
 stdx                = { workspace = true }
-dashmap             = { workspace = true, features = ["rayon", "serde"] }
 indexmap            = { workspace = true }
 jwalk               = { workspace = true }
 fast_hash           = { workspace = true }
 rayon               = { workspace = true }
-rmp-serde           = { workspace = true }
 serde               = { workspace = true }
-serde_hkx           = { workspace = true }
-serde_hkx_features  = { workspace = true, features = ["json", "serde_default"] }
-serde_path_to_error = { workspace = true, optional = true }
-simd-json           = { workspace = true }
 snafu               = { workspace = true }
 sonic-rs            = { workspace = true }
 tokio               = { workspace = true, features = ["sync"] }
@@ -33,20 +27,20 @@ winnow              = { workspace = true }
 winnow_ext          = { workspace = true }
 
 # workspace members
-hkx_io               = { workspace = true }
+array_patch          = { workspace = true }
+hkx                  = { workspace = true }
+hkx_patch            = { workspace = true }
+hkxcmd_ids           = { workspace = true }
 fnis_patch_gen       = { workspace = true }
 behavior_merge_types = { workspace = true }
-json_patch           = { workspace = true, features = ["serde"] }
 jwalk_glob           = { workspace = true }
-nemesis_xml          = { workspace = true }
-skyrim_anim_data     = { workspace = true, features = ["alt_map", "serde"] }
+skyrim_anim_data     = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt", "macros"] }
 # quick_tracing = { version = "*" }
 
 # workspace members
-hkx_io           = { workspace = true }
 jwalk_glob       = { workspace = true }
 mod_info         = { workspace = true }
 tracing_rotation = { workspace = true }
@@ -56,9 +50,8 @@ workspace = true
 
 [features]
 default = ["tracing"]
-# default = ["tracing", "json_error_path"] # For debug
 
-tracing = ["dep:tracing", "json_patch/tracing", "serde_hkx_features/dedup_tracing", "behavior_merge_types/tracing", "fnis_patch_gen/tracing"]
+tracing = ["dep:tracing", "behavior_merge_types/tracing", "fnis_patch_gen/tracing"]
 
 
 # Enables TypeScript-compatible serialization for the `Status` enum.
@@ -72,5 +65,3 @@ tracing = ["dep:tracing", "json_patch/tracing", "serde_hkx_features/dedup_tracin
 # Disable this feature if you prefer the default Rust/Serde enum format.
 ts_serde = ["behavior_merge_types/ts_serde"]
 
-# Debug simd_json error path location
-json_error_path = ["dep:serde_path_to_error"]

@@ -1,9 +1,9 @@
 //! For `character/behaviors/mt_behavior.xml` 1 file patch
 
-use json_patch::{Action, JsonPatch, Op, ValueWithPriority, json_path, json_value};
+use hkx_patch::hkx_value;
 use rayon::prelude::*;
 
-use crate::patch_gen::JsonPatchPairs;
+use crate::patch_gen::{Patches, new_class_patch};
 
 /// FNIS XML(name="#5218") - `HeadTrackingOn`
 pub(crate) const FNIS_AA_MT_AUTO_GEN_5218: &str = "#FNIS_aa_global_auto_gen5218";
@@ -37,7 +37,7 @@ pub(crate) const FNIS_AA_MT_AUTO_GEN_5235: &str = "#FNIS_aa_global_auto_gen5235"
 /// However, they are actually also reused in Offset Arm Animations, so they must be generated.
 ///
 /// See: `FNIS Behavior SE 7.6\tools\GenerateFNIS_for_Users\templates\mt_behavior_TEMPLATE.txt`
-pub(super) fn new_mt_global_patch<'a>(priority: usize) -> JsonPatchPairs<'a> {
+pub(super) fn new_mt_global_patch<'a>(priority: usize) -> Patches<'a> {
     let single_events: [(&'static str, i32); 4] = [
         (FNIS_AA_MT_AUTO_GEN_5218, 18),  // HeadTrackingOn
         (FNIS_AA_MT_AUTO_GEN_5219, 20),  // HeadTrackingOff
@@ -45,110 +45,90 @@ pub(super) fn new_mt_global_patch<'a>(priority: usize) -> JsonPatchPairs<'a> {
         (FNIS_AA_MT_AUTO_GEN_5221, 462), // EndAnimatedCamera
     ];
 
-    let mut patches: JsonPatchPairs<'a> = single_events
+    let mut patches: Patches<'a> = single_events
         .par_iter()
         .map(|&(class_index, id)| {
-            (
-                json_path![class_index, "hkbStateMachineEventPropertyArray"],
-                ValueWithPriority {
-                    patch: JsonPatch {
-                        action: Action::Pure { op: Op::Add },
-                        value: json_value!({
-                            "__ptr": class_index,
-                            "events": [
-                                {
-                                    "id": id,
-                                    "payload": "#0000",
-                                }
-                            ]
-                        }),
-                    },
-                    priority,
-                },
+            new_class_patch(
+                class_index,
+                "hkbStateMachineEventPropertyArray",
+                priority,
+                hkx_value!({
+                    "events": [
+                        {
+                            "id": id,
+                            "payload": "#0000",
+                        }
+                    ]
+                }),
             )
         })
         .collect();
 
     // ClipTriggerArray (#5222)
-    patches.push((
-        json_path![FNIS_AA_MT_AUTO_GEN_5222, "hkbClipTriggerArray"],
-        ValueWithPriority {
-            patch: JsonPatch {
-                action: Action::Pure { op: Op::Add },
-                value: json_value!({
-                    "__ptr": FNIS_AA_MT_AUTO_GEN_5222,
-                    "triggers": [
-                        {
-                            "localTime": -0.2,
-                            "event": { "id": 91, "payload": "#0000" }, // ChairNextClip
-                            "relativeToEndOfClip": true,
-                            "acyclic": false,
-                            "isAnnotation": false
-                        },
-                        {
-                            "localTime": 1.0,
-                            "event": { "id": 20, "payload": "#0000" }, // HeadTrackingOff
-                            "relativeToEndOfClip": false,
-                            "acyclic": false,
-                            "isAnnotation": false
-                        },
-                        {
-                            "localTime": -1.0,
-                            "event": { "id": 18, "payload": "#0000" }, // HeadTrackingOn
-                            "relativeToEndOfClip": false,
-                            "acyclic": false,
-                            "isAnnotation": false
-                        }
-                    ]
-                }),
-            },
-            priority,
-        },
+    patches.push(new_class_patch(
+        FNIS_AA_MT_AUTO_GEN_5222,
+        "hkbClipTriggerArray",
+        priority,
+        hkx_value!({
+            "triggers": [
+                {
+                    "localTime": -0.2,
+                    "event": { "id": 91, "payload": "#0000" }, // ChairNextClip
+                    "relativeToEndOfClip": true,
+                    "acyclic": false,
+                    "isAnnotation": false
+                },
+                {
+                    "localTime": 1.0,
+                    "event": { "id": 20, "payload": "#0000" }, // HeadTrackingOff
+                    "relativeToEndOfClip": false,
+                    "acyclic": false,
+                    "isAnnotation": false
+                },
+                {
+                    "localTime": -1.0,
+                    "event": { "id": 18, "payload": "#0000" }, // HeadTrackingOn
+                    "relativeToEndOfClip": false,
+                    "acyclic": false,
+                    "isAnnotation": false
+                }
+            ]
+        }),
     ));
 
-    patches.push((
-        json_path![FNIS_AA_MT_AUTO_GEN_5235, "hkbBlendingTransitionEffect"],
-        ValueWithPriority {
-            patch: JsonPatch {
-                action: Action::Pure { op: Op::Add },
-                value: json_value!({
-                    "__ptr": FNIS_AA_MT_AUTO_GEN_5235,
-                    "variableBindingSet": "#0000",
-                    "userData": 0,
-                    "name": "FNIS_BlendTransition1",
-                    "selfTransitionMode": "SELF_TRANSITION_MODE_CONTINUE_IF_CYCLIC_BLEND_IF_ACYCLIC",
-                    "eventMode": "EVENT_MODE_PROCESS_ALL",
-                    "duration": 0.6,
-                    "toGeneratorStartTimeFraction": 0.0,
-                    "flags": "FLAG_IGNORE_FROM_WORLD_FROM_MODEL",
-                    "endMode": "END_MODE_NONE",
-                    "blendCurve": "BLEND_CURVE_SMOOTH"
-                }),
-            },
-            priority,
-        },
+    patches.push(new_class_patch(
+        FNIS_AA_MT_AUTO_GEN_5235,
+        "hkbBlendingTransitionEffect",
+        priority,
+        hkx_value!({
+            "variableBindingSet": "#0000",
+            "userData": 0,
+            "name": "FNIS_BlendTransition1",
+            "selfTransitionMode": "SELF_TRANSITION_MODE_CONTINUE_IF_CYCLIC_BLEND_IF_ACYCLIC",
+            "eventMode": "EVENT_MODE_PROCESS_ALL",
+            "duration": 0.6,
+            "toGeneratorStartTimeFraction": 0.0,
+            "flags": "FLAG_IGNORE_FROM_WORLD_FROM_MODEL",
+            "endMode": "END_MODE_NONE",
+            "blendCurve": "BLEND_CURVE_SMOOTH"
+        }),
     ));
-    patches.push((
-        json_path![FNIS_AA_MT_AUTO_GEN_5232, "hkbBlendingTransitionEffect"],
-        ValueWithPriority {
-            patch: JsonPatch {
-                action: Action::Pure { op: Op::Add },
-                value: json_value!({
-                    "__ptr": FNIS_AA_MT_AUTO_GEN_5232,
-                    "variableBindingSet": "#0000",
-                    "userData": 0,
-                    "name": "FNIS_BlendTransition2",
-                    "selfTransitionMode": "SELF_TRANSITION_MODE_CONTINUE_IF_CYCLIC_BLEND_IF_ACYCLIC",
-                    "eventMode": "EVENT_MODE_PROCESS_ALL",
-                    "duration": 1.2,
-                    "toGeneratorStartTimeFraction": 0.0,
-                    "flags": "FLAG_IGNORE_FROM_WORLD_FROM_MODEL",
-                    "endMode": "END_MODE_NONE",
-                    "blendCurve": "BLEND_CURVE_SMOOTH"
-                }),
-            },
-            priority,
-        },
+    patches.push(new_class_patch(
+        FNIS_AA_MT_AUTO_GEN_5232,
+        "hkbBlendingTransitionEffect",
+        priority,
+        hkx_value!({
+            "variableBindingSet": "#0000",
+            "userData": 0,
+            "name": "FNIS_BlendTransition2",
+            "selfTransitionMode": "SELF_TRANSITION_MODE_CONTINUE_IF_CYCLIC_BLEND_IF_ACYCLIC",
+            "eventMode": "EVENT_MODE_PROCESS_ALL",
+            "duration": 1.2,
+            "toGeneratorStartTimeFraction": 0.0,
+            "flags": "FLAG_IGNORE_FROM_WORLD_FROM_MODEL",
+            "endMode": "END_MODE_NONE",
+            "blendCurve": "BLEND_CURVE_SMOOTH"
+        }),
     ));
 
     patches

@@ -15,7 +15,7 @@
 //! - A key holds no list while it is filled: no list grows a value at a time, and a key with one value
 //!   costs no list at all until the end.
 //! - [`ListMap::into_groups`] makes each key's list once, at its size, as what applies them wants one
-//!   list a key (`json_patch::apply_seq_by_priority`).
+//!   list a key (`array_patch::apply`).
 //! - Not concurrent, on purpose: see [`super::priority_map`].
 
 use std::hash::{BuildHasher, Hash};
@@ -23,11 +23,18 @@ use std::hash::{BuildHasher, Hash};
 use super::key_index::{KeyIndex, group_by_key, group_refs_by_key};
 
 /// See the module docs.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct ListMap<K, V, S = fast_hash::RandomState> {
     keys: KeyIndex<K, S>,
     /// `(key's position, value)`, in the order they came.
     values: Vec<(u32, V)>,
+}
+
+// Not derived: that would also ask it of `K` and `V`.
+impl<K, V, S: Default> Default for ListMap<K, V, S> {
+    fn default() -> Self {
+        Self { keys: KeyIndex::with_capacity(0), values: Vec::new() }
+    }
 }
 
 impl<K: Hash + Eq, V, S: BuildHasher> ListMap<K, V, S> {

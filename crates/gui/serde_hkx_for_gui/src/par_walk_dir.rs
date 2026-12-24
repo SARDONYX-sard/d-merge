@@ -2,7 +2,7 @@ pub use node_expr::DirEntry;
 use node_expr::{build_dir_tree, error::Error};
 use rayon::prelude::*;
 
-const FILTER: [&str; 3] = ["hkx", "xml", "json"];
+const FILTER: [&str; 2] = ["hkx", "xml"];
 
 /// Loads a directory structure from the specified path, filtering by allowed extensions.
 ///

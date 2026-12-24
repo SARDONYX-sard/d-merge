@@ -87,7 +87,13 @@ impl<'a> Element<'a> {
     /// A copy that doesn't say it is as it was read, also in what it holds.
     #[must_use]
     pub fn without_raw(&self) -> Self {
-        Self { raw: None, children: self.children.iter().map(Self::without_raw).collect(), ..self.clone() }
+        Self {
+            tag: self.tag,
+            attributes: self.attributes.clone(),
+            words: self.words.clone(),
+            children: self.children.iter().map(Self::without_raw).collect(),
+            raw: None,
+        }
     }
 
     /// Writes it as [`Self::write_to`], but what is still as it was read stays as it was: a line changes
@@ -112,7 +118,7 @@ impl<'a> Element<'a> {
         }
         out.push('>');
         if self.children.is_empty() {
-            out.push_str(&self.words.join(" "));
+            push_words(out, &self.words);
         } else {
             out.push('\n');
             for child in &self.children {
@@ -147,12 +153,12 @@ impl<'a> Element<'a> {
         }
         out.push('>');
         if self.children.is_empty() {
-            out.push_str(&self.words.join(" "));
+            push_words(out, &self.words);
         } else {
             out.push('\n');
             if !self.words.is_empty() {
                 push_indent(out, level + 1);
-                out.push_str(&self.words.join(" "));
+                push_words(out, &self.words);
                 out.push('\n');
             }
             for child in &self.children {
@@ -161,6 +167,16 @@ impl<'a> Element<'a> {
             push_indent(out, level);
         }
         let _ = writeln!(out, "</{}>", self.tag);
+    }
+}
+
+/// e.g. `#0001`, `#0002` -> `#0001 #0002`
+pub(crate) fn push_words(out: &mut String, words: &[&str]) {
+    for (index, word) in words.iter().enumerate() {
+        if index > 0 {
+            out.push(' ');
+        }
+        out.push_str(word);
     }
 }
 
@@ -267,7 +283,8 @@ fn tag_end(tag: &str) -> Option<usize> {
 
 /// ` name="a" class="b"` -> `(name, a)`, `(class, b)`
 fn attributes(mut text: &str) -> Option<Vec<(&str, &str)>> {
-    let mut attributes = Vec::new();
+    // Exactly as many as there are: a file has thousands of tags, nearly all with one or two.
+    let mut attributes = Vec::with_capacity(text.matches('"').count() / 2);
     loop {
         text = text.trim_start();
         if text.is_empty() {

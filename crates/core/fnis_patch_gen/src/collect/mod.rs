@@ -19,6 +19,12 @@ static ALL_ENTRIES: LazyLock<Vec<&'static BehaviorEntry>> = LazyLock::new(|| {
         .collect()
 });
 
+/// Reads the lists of the mods in `fnis_entries`, in load order.
+///
+/// - `skyrim_data_dir`: e.g. `D:/Skyrim/Data`, or `D:/MO2/mods/*`
+/// - `fnis_entries`: namespace -> priority, e.g. `XPMSE` -> `3`
+///
+/// Two directories of `mods/*` with the same namespace have the same priority. The later path wins there.
 pub async fn collect_all_fnis_injections(
     skyrim_data_dir: &str,
     fnis_entries: &PriorityMap,
@@ -107,6 +113,9 @@ pub async fn collect_all_fnis_injections(
             }
         }
     }
+
+    // The tasks end in any order. The output must not depend on it.
+    oks.sort_unstable_by(|a, b| a.load_order().cmp(&b.load_order()));
 
     #[cfg(feature = "tracing")]
     tracing::debug!(succeeded = oks.len(), failed = errs.len(), "FNIS injection collection complete");

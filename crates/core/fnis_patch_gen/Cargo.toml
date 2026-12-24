@@ -15,14 +15,10 @@ rust-version.workspace = true
 [dependencies]
 dashmap            = { workspace = true, features = ["rayon", "serde"] }
 fast_hash          = { workspace = true }
-havok_classes      = { workspace = true }
 indexmap           = { workspace = true }
 phf                = { workspace = true, features = ["macros"] }
 rayon              = { workspace = true }
 serde              = { workspace = true }
-serde_hkx          = { workspace = true }
-serde_hkx_features = { workspace = true, features = ["json", "serde_default"] }
-simd-json          = { workspace = true }
 snafu              = { workspace = true }
 sonic-rs           = { workspace = true }
 tokio              = { workspace = true, features = ["sync"] }
@@ -34,10 +30,11 @@ winnow_ext         = { workspace = true }
 hkx_io               = { workspace = true }
 auto_charset         = { workspace = true }
 fnis_list            = { workspace = true }
-json_patch           = { workspace = true, features = ["serde"] }
+array_patch          = { workspace = true }
+hkx_patch            = { workspace = true }
 jwalk_glob           = { workspace = true }
 behavior_merge_types = { workspace = true }
-skyrim_anim_data     = { workspace = true, features = ["alt_map", "serde"] }
+skyrim_anim_data     = { workspace = true }
 skyrim_crc           = { workspace = true }
 skyrim_esp           = { workspace = true }
 stdx                 = { workspace = true }

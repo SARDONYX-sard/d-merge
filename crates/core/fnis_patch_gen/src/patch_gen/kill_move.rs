@@ -5,13 +5,13 @@ use fnis_list::{
     combinator::{Trigger, flags::FNISAnimFlags},
     patterns::pair_and_kill::{ActorRole, AnimObject, FNISPairedAndKillAnimation},
 };
-use json_patch::{Action, JsonPatch, ValueWithPriority, json_path, json_value};
+use hkx_patch::{Literal, hkx_value};
 use rayon::prelude::*;
 
 use crate::{
     collect::owned::OwnedFnisInjection,
     patch_gen::{
-        JsonPatchPairs,
+        Patch, Patches, array_of,
         classes::{
             ClipGenerator, ModifierGenerator, StateInfo, StateMachine, new_anim_object, new_clip_trigger_array,
             new_event_array, new_variable_binding_set,
@@ -51,7 +51,7 @@ pub(super) struct PairedAnimation<'a, 'b> {
 pub(super) fn new_kill_patches<'a>(
     paired_and_kill_animation: FNISPairedAndKillAnimation<'a>,
     owned_data: &'a OwnedFnisInjection,
-) -> (JsonPatchPairs<'a>, JsonPatchPairs<'a>) {
+) -> (Patches<'a>, Patches<'a>) {
     // new C++ Havok class XML name attributes
     let class_indexes: [&'a str; 26] = core::array::from_fn(|_| owned_data.next_class_name_attribute());
 
@@ -87,9 +87,9 @@ pub(super) fn new_kill_patches<'a>(
     ));
     // Push and register the Root `hkbStateMachineStateInfo` for both Player and NPC.
     seq_patches.push(new_seq_push(
-        json_path!["#0788", "hkbStateMachine", "states"],
+        array_of("#0788", "hkbStateMachine", "states"),
         priority,
-        json_value!([class_indexes[0], class_indexes[12]]),
+        hkx_value!([class_indexes[0], class_indexes[12]]),
     ));
 
     // Associate the number of times an assigned index occurs with the name of the AnimObject at that time, and use this association to reference the eventID.
@@ -129,7 +129,7 @@ pub(super) fn new_kill_patches<'a>(
 }
 
 /// What the killer plays: `$RI` to `$RI+11`.
-fn player_patches<'a>(paired: &PairedAnimation<'a, '_>, one_patches: &mut JsonPatchPairs<'a>) {
+fn player_patches<'a>(paired: &PairedAnimation<'a, '_>, one_patches: &mut Patches<'a>) {
     let PairedAnimation {
         animation,
         class_indexes,
@@ -180,7 +180,7 @@ fn player_patches<'a>(paired: &PairedAnimation<'a, '_>, one_patches: &mut JsonPa
     one_patches.push(new_variable_binding_set(
         class_indexes[3],
         priority,
-        json_value!([
+        hkx_value!([
             {
                 "memberPath": "isActive",
                 "variableIndex": 51, // bIsSynced
@@ -217,7 +217,7 @@ fn player_patches<'a>(paired: &PairedAnimation<'a, '_>, one_patches: &mut JsonPa
     one_patches.push(new_variable_binding_set(
         class_indexes[6],
         priority,
-        json_value!([
+        hkx_value!([
             {
                 "memberPath": "isActive",
                 "variableIndex": 58, // 2_FootScuffLeft
@@ -267,7 +267,7 @@ fn player_patches<'a>(paired: &PairedAnimation<'a, '_>, one_patches: &mut JsonPa
         //  616: NPCKillMoveEnd
         // 1070: NPCPairEnd (159: PairEnd)
         triggers.par_extend([156, 616, 1070].par_iter().map(|&id| {
-            json_value!({
+            hkx_value!({
                 "localTime": duration, // $-D$
                 "event": {
                     "id": id,
@@ -279,12 +279,12 @@ fn player_patches<'a>(paired: &PairedAnimation<'a, '_>, one_patches: &mut JsonPa
             })
         }));
 
-        new_clip_trigger_array(class_indexes[11], priority, json_value!(triggers))
+        new_clip_trigger_array(class_indexes[11], priority, hkx_value!(triggers))
     });
 }
 
 /// What the victim plays: `$RI+12` to `$RI+25`.
-fn npc_patches<'a>(paired: &PairedAnimation<'a, '_>, one_patches: &mut JsonPatchPairs<'a>) {
+fn npc_patches<'a>(paired: &PairedAnimation<'a, '_>, one_patches: &mut Patches<'a>) {
     let PairedAnimation {
         animation,
         class_indexes,
@@ -324,8 +324,7 @@ fn npc_patches<'a>(paired: &PairedAnimation<'a, '_>, one_patches: &mut JsonPatch
         class_indexes[14],
         "BSIsActiveModifier",
         priority,
-        json_value!({
-            "__ptr": class_indexes[14],
+        hkx_value!({
             "variableBindingSet": class_indexes[15],
             "userData": 2,
             "name": format!("FNISkm{class_index_0_id}_ActiveModifier"),
@@ -347,7 +346,7 @@ fn npc_patches<'a>(paired: &PairedAnimation<'a, '_>, one_patches: &mut JsonPatch
     one_patches.push(new_variable_binding_set(
         class_indexes[15],
         priority,
-        json_value!([
+        hkx_value!([
             {
                 "memberPath": "bIsActive0",
                 "variableIndex": 213,
@@ -373,7 +372,7 @@ fn npc_patches<'a>(paired: &PairedAnimation<'a, '_>, one_patches: &mut JsonPatch
     one_patches.push(new_variable_binding_set(
         class_indexes[17],
         priority,
-        json_value!([
+        hkx_value!([
             {
                 "memberPath": "bIsActive0",
                 "variableIndex": 51, // bIsSynced
@@ -410,7 +409,7 @@ fn npc_patches<'a>(paired: &PairedAnimation<'a, '_>, one_patches: &mut JsonPatch
     one_patches.push(new_variable_binding_set(
         class_indexes[20],
         priority,
-        json_value!([
+        hkx_value!([
             {
                 "memberPath": "isActive",
                 "variableIndex": 58, // 2_FootScuffLeft
@@ -468,7 +467,7 @@ fn npc_patches<'a>(paired: &PairedAnimation<'a, '_>, one_patches: &mut JsonPatch
         //    167: 2_KillActor
         //   1120: 2_PairEnd
         triggers.par_extend([622, 167, 1120].par_iter().map(|&id| {
-            json_value!({
+            hkx_value!({
                 "localTime": duration,
                 "event": {
                     "id": id,
@@ -480,7 +479,7 @@ fn npc_patches<'a>(paired: &PairedAnimation<'a, '_>, one_patches: &mut JsonPatch
             })
         }));
 
-        new_clip_trigger_array(class_indexes[25], priority, json_value!(triggers))
+        new_clip_trigger_array(class_indexes[25], priority, hkx_value!(triggers))
     });
 }
 
@@ -497,7 +496,7 @@ pub(super) fn make_player_root_state_info_patch<'a>(
     flags: FNISAnimFlags,
     priority: usize,
     state_name: &'a str,
-) -> (Vec<Cow<'a, str>>, ValueWithPriority<'a>) {
+) -> Patch<'a> {
     // NOTE: Why contains `ac`(`FNISAnimFlags::AnimatedCamera`)?
     // Based on the template, it doesn't seem to be enabled when -ac is used,
     // but in the actual `temporary_logs`, it wasn't null when -ac was enabled.
@@ -544,7 +543,7 @@ pub(super) fn make_event_state_info_patch<'a>(
     generator_index: &'a str,
     priority: usize,
     state_name: impl Into<Cow<'a, str>>,
-) -> (Vec<Cow<'a, str>>, ValueWithPriority<'a>) {
+) -> Patch<'a> {
     let enter_notify_events = if flags.contains(FNISAnimFlags::AnimObjects) {
         enter_notify_events_index
     } else if flags.contains(FNISAnimFlags::HeadTracking) {
@@ -582,7 +581,7 @@ pub(super) fn make_npc_root_state_info_patch<'a>(
     flags: FNISAnimFlags,
     priority: usize,
     state_name: &'a str,
-) -> (Vec<Cow<'a, str>>, ValueWithPriority<'a>) {
+) -> Patch<'a> {
     // $-ac1|#2534|#2533$
     let enter_notify_events = match flags.contains(FNISAnimFlags::AnimatedCameraSet) {
         true => FNIS_AA_GLOBAL_AUTO_GEN_2534,
@@ -612,13 +611,12 @@ pub(super) fn new_player_synchronized_clip_generator<'a>(
     event: impl Into<Cow<'a, str>>,
     generator_index: &'a str,
     priority: usize,
-) -> (Vec<Cow<'a, str>>, ValueWithPriority<'a>) {
+) -> Patch<'a> {
     new_class_patch(
         class_index,
         "BSSynchronizedClipGenerator",
         priority,
-        json_value!({
-            "__ptr": class_index,
+        hkx_value!({
             "variableBindingSet": "#0000",
             "userData": 0,
             "name": event.into(), // $Ekm$ or $Epa$
@@ -641,19 +639,16 @@ pub(super) fn new_npc_synchronized_clip_generator<'a>(
     event: impl Into<Cow<'a, str>>,
     generator_index: &'a str,
     priority: usize,
-) -> (Vec<Cow<'a, str>>, ValueWithPriority<'a>) {
+) -> Patch<'a> {
     new_class_patch(
         class_index,
         "BSSynchronizedClipGenerator",
         priority,
-        json_value!({
-            "__ptr": class_index,
+        hkx_value!({
             "variableBindingSet": "#0000",
             "userData": 0,
             "name": event.into(),
             "pClipGenerator": generator_index,
-            // See: https://github.com/SARDONYX-sard/serde-hkx/blob/main/crates/havok_types/src/string_ptr.rs#L181
-            "SyncAnimPrefix": null, // <- XML(&#9216;) null symbol to json
             "bSyncClipIgnoreMarkPlacement": false,
             "fGetToMarkTime": 0.0,
             "fMarkErrorThreshold": 0.1,
@@ -671,11 +666,11 @@ pub(super) fn new_event_property_array<'a>(
     anim_object_indexes: &[&'a str],
     class_index: &'a str,
     priority: usize,
-) -> (Vec<Cow<'a, str>>, ValueWithPriority<'a>) {
+) -> Patch<'a> {
     let mut events = vec![];
 
     if !flags.contains(FNISAnimFlags::HeadTracking) {
-        events.push(json_value!({
+        events.push(hkx_value!({
             "id": 366, // HeadTrackingOff
             "payload": "#0000"
         }));
@@ -686,20 +681,20 @@ pub(super) fn new_event_property_array<'a>(
         // 937: AnimObjLoad
         // 936: AnimObjDraw
         events.extend([937, 936].into_iter().map(|id| {
-            json_value!({
+            hkx_value!({
                 "id": id,
                 "payload": *anim_object_index
             })
         }));
     }
 
-    new_event_array(class_index, priority, json_value!(events))
+    new_event_array(class_index, priority, hkx_value!(events))
 }
 
 #[must_use]
-fn new_values_from_triggers<'a>(event_id: u64, triggers: &[Trigger<'a>]) -> Vec<simd_json::borrowed::Value<'a>> {
-    let mut values: Vec<simd_json::borrowed::Value> = vec![];
-    values.push(json_value!({
+fn new_values_from_triggers<'a>(event_id: i32, triggers: &[Trigger<'a>]) -> Vec<Literal<'a>> {
+    let mut values: Vec<Literal<'_>> = vec![];
+    values.push(hkx_value!({
         "localTime": 0.0,
         "event": {
             "id": event_id,
@@ -711,7 +706,7 @@ fn new_values_from_triggers<'a>(event_id: u64, triggers: &[Trigger<'a>]) -> Vec<
     }));
 
     values.par_extend(triggers.par_iter().map(|Trigger { event, time }| {
-        json_value!({
+        hkx_value!({
             "localTime": *time, // $&TT1$
             "event": {
                 "id": format!("$eventID[{event}]$"), // use Nemesis eventID variable. instead of $&TAE1$
@@ -779,12 +774,12 @@ pub(super) fn new_push_transitions_seq_patch<'a, const N: usize>(
     events: [&str; N],
     root_state_names: [&str; N],
     priority: usize,
-) -> (json_path::JsonPath<'a>, ValueWithPriority<'a>) {
+) -> Patch<'a> {
     let transitions: Vec<_> = events
         .iter()
         .zip(root_state_names.iter().copied())
         .map(|(event_name, root_state_name)| {
-            json_value!({
+            hkx_value!({
                 "triggerInterval": {
                     "enterEventId": -1,
                     "exitEventId": -1,
@@ -811,8 +806,5 @@ pub(super) fn new_push_transitions_seq_patch<'a, const N: usize>(
         })
         .collect();
 
-    (
-        json_path![index, "hkbStateMachineTransitionInfoArray", "transitions"],
-        ValueWithPriority { patch: JsonPatch { action: Action::SeqPush, value: json_value!(transitions) }, priority },
-    )
+    new_seq_push(array_of(index, "hkbStateMachineTransitionInfoArray", "transitions"), priority, transitions.into())
 }

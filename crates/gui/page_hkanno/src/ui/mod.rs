@@ -185,7 +185,7 @@ impl HkannoPage {
     /// The next or previous tab, with the keyboard going along to its editor.
     fn step_tab(&mut self, ui: &egui::Ui, forward: bool) {
         if let Some(next) = crate::neighbor_tab(self.active, self.tabs.len(), forward) {
-            self.active = next;
+            self.show_tab(next);
             self.focus_active_editor(ui);
         }
     }

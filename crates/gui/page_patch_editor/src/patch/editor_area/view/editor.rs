@@ -108,7 +108,7 @@ impl EditorArea {
             }
 
             // One status bar and Problems panel: the active group's.
-            if self.drawing == self.groups.active {
+            if self.drawing == self.groups.layout.active() {
                 toggle_problems = self.pane.status_bar(ui, i18n, keymap, work.user_patch);
                 clicked = problems.panel_ui(ui, i18n, &work.workspace.behaviors, &problem_keys);
             }

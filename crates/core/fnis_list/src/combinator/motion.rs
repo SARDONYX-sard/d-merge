@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use skyrim_anim_data::adsf::normal::Translation;
+use skyrim_anim_data::adsf::Key;
 use winnow::{
     ModalResult, Parser,
     ascii::{Caseless, float, space1},
@@ -12,8 +12,8 @@ use winnow::{
 
 use crate::combinator::comment::skip_ws_and_comments0;
 
-pub(crate) fn parse_md_data<'a>(input: &mut &'a str) -> ModalResult<Translation<'a>> {
-    seq!(Translation {
+pub(crate) fn parse_md_data<'a>(input: &mut &'a str) -> ModalResult<Key<'a>> {
+    seq!(Key {
         _: Caseless("MD"),
         _: space1,
         time: f32_parser
@@ -57,7 +57,7 @@ mod tests {
     #[test]
     fn test_parse_md_data_valid() {
         let parsed = must_parse(parse_md_data, "MD 2.5 0 0 30");
-        const EXPECTED: Translation = Translation { time: Cow::Borrowed("2.5"), text: Cow::Borrowed("0 0 30") };
+        const EXPECTED: Key<'_> = Key { time: Cow::Borrowed("2.5"), text: Cow::Borrowed("0 0 30") };
 
         assert_eq!(parsed, EXPECTED);
     }

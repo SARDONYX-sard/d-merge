@@ -1,51 +1,55 @@
 //! `animationsetdatasinglefile.txt` patch types (shared by Nemesis and FNIS patch generation).
 
-use std::borrow::Cow;
+use skyrim_anim_data::{
+    Str,
+    asdsf::{AnimSet, SetPatch},
+    patch::ListPatch,
+};
 
-use skyrim_anim_data::{asdsf::patch::de::DiffPatchAnimSetData, diff_line::DiffLines};
-#[derive(serde::Serialize, Debug, Default, Clone, PartialEq)]
+/// One file of a mod.
+#[derive(serde::Serialize, Debug, Clone, PartialEq)]
 pub struct AsdsfPatch<'a> {
-    /// e.g. `DefaultMaleData~DefaultMale`
+    /// The folder of the project. e.g. `DefaultMaleData~DefaultMale`
     pub target: &'a str,
     /// e.g. `/some/Nemesis_Engine/mod/slide`
     pub id: &'a str,
+    /// Of the mod in the mod list. The higher wins.
+    pub priority: usize,
     pub patch: PatchKind<'a>,
 }
 
 #[derive(serde::Serialize, Debug, Clone, PartialEq)]
 pub enum PatchKind<'a> {
-    /// Indicates the special `$header$/$header$.txt`override
-    TxtProjectHeader(DiffLines<'a>),
+    /// `$header$/$header$.txt`: changes the list of projects.
+    ProjectNames(ListPatch<Str<'a>>),
 
-    /// Indicates the special `<target>/$header$.txt`override
-    SubTxtHeader(DiffLines<'a>),
+    /// `<target>/$header$.txt`: changes the list of the sets of a project.
+    SetNames(ListPatch<Str<'a>>),
 
-    /// diff patch, priority
-    EditAnimSet(Box<EditAnimSet<'a>>),
-
-    /// add patch
-    AddAnimSet {
-        patch: skyrim_anim_data::asdsf::normal::AnimSetData<'a>,
-        /// mod list priority
-        priority: usize,
-        /// Add: AnimSetData file name (e.g., `_MTSolo.txt`)
-        file_name: Cow<'a, str>,
+    /// A whole set.
+    AddSet {
+        /// e.g. `_MTSolo.txt`
+        file_name: Str<'a>,
+        set: AnimSet<'a>,
+        /// Does it take the place of a set of this name? One without a mod code in its file name is a copy
+        /// of the template's, if that has it.
+        replaces: bool,
+    },
+    EditSet {
+        /// e.g. `_MTSolo.txt`
+        file_name: &'a str,
+        patch: SetPatch<'a>,
     },
 }
 
-#[derive(serde::Serialize, Debug, Default, Clone, PartialEq)]
-pub struct EditAnimSet<'a> {
-    pub patch: DiffPatchAnimSetData<'a>,
-    /// apply ordering
-    pub priority: usize,
-    /// file name of each txt project data
-    /// - e.g. `_MTSolo.txt`
-    pub file_name: &'a str,
-}
-
-impl<'a> Default for PatchKind<'a> {
-    #[inline]
-    fn default() -> Self {
-        Self::EditAnimSet(Box::new(EditAnimSet::default()))
+impl PatchKind<'_> {
+    /// The name of the file, if it is about one set.
+    #[must_use]
+    pub fn file_name(&self) -> Option<&str> {
+        match self {
+            Self::AddSet { file_name, .. } => Some(file_name),
+            Self::EditSet { file_name, .. } => Some(file_name),
+            Self::ProjectNames(_) | Self::SetNames(_) => None,
+        }
     }
 }

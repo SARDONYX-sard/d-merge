@@ -155,6 +155,12 @@ impl OwnedFnisInjection {
         }
     }
 
+    /// What comes later wins. The path and the creature make it unique: two directories can have one
+    /// namespace (so one priority), and one directory can have the lists of two creatures.
+    pub(crate) fn load_order(&self) -> (usize, &Path, &str) {
+        (self.priority, &self.animations_mod_dir, self.behavior_entry.behavior_object)
+    }
+
     /// Returns relative `meshes/.../FNIS_*_List.txt` path.
     /// - Humanoid: `meshes/{base_dir}/animations/{namespace}/FNIS_{namespace}_List.txt`
     /// - Creature: `meshes/{base_dir}/animations/{namespace}/FNIS_{namespace}_{behavior_object}_List.txt`

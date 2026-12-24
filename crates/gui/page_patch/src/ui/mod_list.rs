@@ -604,6 +604,44 @@ mod tests {
     }
 
     #[test]
+    fn only_the_rows_on_screen_have_their_cells() {
+        let mut table = TableTest::new();
+        table.settings.mod_list_mut().clear();
+        for index in 0..300 {
+            table.settings.mod_list_mut().push(mod_item::ModItem {
+                id: format!("mod{index}"),
+                site: URL.into(),
+                ..Default::default()
+            });
+        }
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 500.0));
+        let wheel = egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -1.0e6),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let mut drawn = |events: Vec<egui::Event>| -> Vec<String> {
+            let output = table.frame(egui::RawInput { screen_rect: Some(screen), events, ..Default::default() }, None);
+            let texts = output.shapes.into_iter().filter_map(|shape| match shape.shape {
+                egui::Shape::Text(text) => Some(text.galley.text().to_owned()),
+                _ => None,
+            });
+            texts.filter(|text| text.starts_with("mod")).collect()
+        };
+
+        drawn(Vec::new());
+        let top = drawn(Vec::new());
+        assert!(top.len() < 40 && top[0] == "mod0", "{top:?}");
+
+        // The rows off screen take their places: the end of the list is where it was.
+        drawn(vec![egui::Event::PointerMoved(screen.center()), wheel]);
+        let bottom = (0..200).map(|_| drawn(Vec::new())).last().unwrap();
+        assert!(bottom.len() < 40 && bottom.last().is_some_and(|id| id == "mod299"), "{bottom:?}");
+    }
+
+    #[test]
     fn row_selection_never_changes_checks() {
         use egui::Modifiers;
         for rows in [None, Some(&[2, 3, 0][..])] {

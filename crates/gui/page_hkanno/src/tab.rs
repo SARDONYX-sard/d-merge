@@ -39,7 +39,7 @@ pub(crate) struct HkannoTab {
     pub(crate) restore_cursor: bool,
     pub(crate) preview: Preview,
     /// The editor group it is in: see `crate::ui::groups`.
-    pub(crate) group: u64,
+    pub(crate) group: egui_dock_area::GroupId,
 }
 
 impl HkannoTab {
@@ -209,7 +209,6 @@ const fn to_format(format: OutputFormat) -> Format {
         OutputFormat::Amd64 => Format::Amd64,
         OutputFormat::Win32 => Format::Win32,
         OutputFormat::Xml => Format::Xml,
-        OutputFormat::Json => Format::Json,
     }
 }
 

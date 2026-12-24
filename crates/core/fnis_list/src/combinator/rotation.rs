@@ -6,7 +6,7 @@
 //! - `RD <time: f32> <quat_1: f32> <quat_2: f32> <quat_3: f32> <quat_4: f32>`
 //! - `RD <time: f32> <delta_z_angle: f32>`
 
-use skyrim_anim_data::adsf::normal::Rotation;
+use skyrim_anim_data::adsf::Key;
 use winnow::{
     ModalResult, Parser,
     ascii::{Caseless, float, space1},
@@ -26,18 +26,18 @@ pub struct RotationData<'a> {
 }
 
 impl<'a> RotationData<'a> {
-    pub fn into_rotation(self) -> Rotation<'a> {
+    pub fn into_key(self) -> Key<'a> {
         use std::borrow::Cow;
 
         let Self { time, format } = self;
         let time = Cow::Borrowed(time);
 
         match format {
-            RotationFormat::Quaternion { text } => Rotation { time, text: Cow::Borrowed(text) },
+            RotationFormat::Quaternion { text } => Key { time, text: Cow::Borrowed(text) },
             RotationFormat::DeltaZAngle { delta_z_angle } => {
                 // Heap alloc optimization
                 if delta_z_angle == 0.0 {
-                    return Rotation {
+                    return Key {
                         time,
                         // NOTE: This is a quaternion. For zero rotation, the identity quaternion is (0, 0, 0, 1), so w must be 1.0.
                         text: Cow::Borrowed("0 0 0.000000 1.000000"),
@@ -46,7 +46,7 @@ impl<'a> RotationData<'a> {
 
                 let (x, y, z, w) = quat_from_z(delta_z_angle);
                 let text = Cow::Owned(format!("{x} {y} {z} {w}"));
-                Rotation { time, text }
+                Key { time, text }
             }
         }
     }

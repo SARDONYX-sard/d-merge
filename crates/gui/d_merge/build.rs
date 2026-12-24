@@ -21,7 +21,7 @@ fn main() {
 fn embed_resources() -> Result<(), std::io::Error> {
     const ICO_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../gui_shared/assets/icon.ico");
     let path = std::path::Path::new(ICO_PATH);
-    let mut res = winres::WindowsResource::new();
+    let mut res = winresource::WindowsResource::new();
 
     #[cfg(unix)]
     {

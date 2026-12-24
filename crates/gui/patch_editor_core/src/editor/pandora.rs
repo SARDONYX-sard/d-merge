@@ -15,7 +15,7 @@ use egui::Color32;
 use egui_code_editor::{CompletionItem, CompletionList, Diagnostic, Language, Location, References, Severity};
 use nemesis_diff::{
     open_kept_arrays,
-    schema::{self, FieldSchema},
+    schema::{self, Field},
 };
 use pandora_patch::{
     apply::{apply_ops, has_edit},
@@ -41,8 +41,8 @@ pub fn op_preview(behavior: &Behavior, id: &str) -> Result<Preview, String> {
         return Ok(Preview::of_pandora_ops(&[]));
     };
     let edited = open_kept_arrays(edited);
-    let ops = object_ops(&template.text, &edited).map_err(|problem| problem.to_string())?;
-    let same = parse(&template.text)
+    let ops = object_ops(template.text, &edited).map_err(|problem| problem.to_string())?;
+    let same = parse(template.text)
         .zip(parse(&edited))
         .is_some_and(|(mut object, edited)| apply_ops(&mut object, &ops).is_ok() && has_edit(&object, &edited));
     if same { Ok(Preview::of_pandora_ops(&ops)) } else { Err("the operations don't give this object".to_owned()) }
@@ -153,12 +153,12 @@ impl PandoraXml<'_> {
 ///
 /// e.g. `hkbStateMachine`, `transitions`, `Element0` -> `hkbStateMachineTransitionInfo`
 fn owner_of(class: &str, keys: &[&str]) -> Option<&'static str> {
-    let mut owner = schema::class_names().into_iter().find(|name| *name == class)?;
+    let mut owner = schema::find_class(class)?;
     for key in keys.iter().filter(|key| !is_element(key)) {
-        let field = schema::xml_fields(owner).find(|field| field.name == *key)?;
-        owner = field.class?;
+        let (_, field) = owner.field(key)?;
+        owner = field.class.filter(|_| !field.ignored)?;
     }
-    Some(owner)
+    Some(owner.name)
 }
 
 fn is_element(key: &str) -> bool {
@@ -180,8 +180,8 @@ fn key_hover(class: &str, keys: &[&str], key: &str) -> String {
     field.map_or_else(|| format!("**{key}**"), |(owner, field)| field_doc(owner, field))
 }
 
-fn field_doc(owner: &str, field: &FieldSchema) -> String {
-    let target = field.class.map_or_else(String::new, |target| format!(" → ⟦class|{target}⟧"));
+fn field_doc(owner: &str, field: &Field) -> String {
+    let target = field.class.map_or_else(String::new, |target| format!(" → ⟦class|{}⟧", target.name));
     format!("⟦class|{owner}⟧.**{}**: `{}`{target}", field.name, schema::type_label(field))
 }
 
@@ -267,11 +267,7 @@ impl Language for PandoraXml<'_> {
 ///
 /// e.g. in `<Replace path="#0106/enable">`, the fields of the class of `#0106`; in
 /// `<Append path="#0106/transitions">`, those of the elements of `transitions`.
-pub fn fields_at(
-    behavior: &Behavior,
-    doc: &str,
-    cursor_line: usize,
-) -> Option<(&'static str, Vec<&'static FieldSchema>)> {
+pub fn fields_at(behavior: &Behavior, doc: &str, cursor_line: usize) -> Option<(&'static str, Vec<&'static Field>)> {
     let (line, path) = doc
         .lines()
         .take(cursor_line + 1)

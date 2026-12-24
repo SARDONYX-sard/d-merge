@@ -15,17 +15,21 @@
 //!     </hkobject>
 //!   </hkparam>
 //!   <hkparam name="eventNames" numelements="1">               0      Group  eventNames [1]
-//!     <hkcstring>Jump</hkcstring>                             1      Value  [0] (an element: StringPtr)
+//!     <hkcstring>Jump</hkcstring>                             1      Value  [0] (an element: hkStringPtr)
 //!   </hkparam>
 //! </hkobject>
 //! ```
 //!
 //! A kept line (`numelements="0"></hkparam>` with elements after it) is left to the text.
 
+use hkx::schema::HK2010;
+
 use crate::{
     attribute,
     fields::Token,
-    schema::{FieldSchema, TypeKind, xml_fields},
+    offset_in,
+    rewrite::lines_at,
+    schema::{Class, Field, is_list, nested_class},
 };
 
 /// A row of the details of an object.
@@ -58,20 +62,19 @@ pub enum DetailKind<'a> {
     /// A value on one line, or an element of a list of values.
     Value {
         token: Token<'a>,
-        schema: Option<&'static FieldSchema>,
-        /// An element: of the type of the list's elements (`sub_kind`), not of the list.
+        schema: Option<&'static Field>,
+        /// An element of a list, not the list.
         element: bool,
     },
 }
 
 impl DetailKind<'_> {
-    /// The type of a value, by its schema. `None`: a group, or a field the schema does not know.
+    /// The field whose `kind` and `names` are the type of this value. `None`: a group, a list on one
+    /// line, or a field that is not in the class table.
     #[must_use]
-    pub const fn value_type(&self) -> Option<TypeKind> {
+    pub fn typed_by(&self) -> Option<&'static Field> {
         match *self {
-            Self::Value { schema: Some(schema), element, .. } => {
-                Some(if element { schema.sub_kind } else { schema.kind })
-            }
+            Self::Value { schema: Some(field), element, .. } => (element || !is_list(field)).then_some(field),
             _ => None,
         }
     }
@@ -81,10 +84,10 @@ impl DetailKind<'_> {
 #[derive(Debug, Clone, Copy)]
 enum Open {
     /// An object, of this class if known; `true`: an element of a list, with a row of its own.
-    Object(Option<&'static str>, bool),
+    Object(Option<&'static Class>, bool),
     /// A field over lines, how many elements it had so far, and whether it is a list (else a
     /// struct: its one object has no row of its own).
-    Field(Option<&'static FieldSchema>, usize, bool),
+    Field(Option<&'static Field>, usize, bool),
 }
 
 /// How deep the rows inside `open` are: a field and an object of a list each go one deeper.
@@ -97,10 +100,7 @@ fn depth_in(open: &[Open]) -> usize {
 pub fn object_details(object: &str) -> Vec<DetailRow<'_>> {
     let mut open: Vec<Open> = Vec::new();
     let mut rows = Vec::new();
-    let mut at = 0;
-    for line in object.split_inclusive('\n') {
-        let start = at;
-        at += line.len();
+    for (start, line) in lines_at(object) {
         let trimmed = line.trim();
         let depth = depth_in(&open);
 
@@ -126,14 +126,14 @@ pub fn object_details(object: &str) -> Vec<DetailRow<'_>> {
 /// `<hkobject`: the object itself (no row), or an object of a list.
 fn object_line(open: &mut Vec<Open>, rows: &mut Vec<DetailRow<'_>>, (rest, start, depth): (&str, usize, usize)) {
     let (class, is_element) = match open.last_mut() {
-        None => (attribute(rest, "class").and_then(static_class), false),
+        None => (attribute(rest, "class").and_then(|class| HK2010.find(class)), false),
         Some(Open::Field(schema, count, is_list)) => {
             if *is_list {
                 let kind = DetailKind::Group { count: None };
                 rows.push(DetailRow { depth, label: Label::Element(*count), kind, at: start });
                 *count += 1;
             }
-            (schema.and_then(|schema| schema.class), *is_list)
+            (schema.and_then(nested_class), *is_list)
         }
         Some(Open::Object(..)) => (None, false),
     };
@@ -149,7 +149,7 @@ fn param_line<'a>(open: &mut Vec<Open>, rows: &mut Vec<DetailRow<'a>>, (line, st
         _ => None,
     };
     let name = attribute(line, "name").unwrap_or_default();
-    let schema = class.and_then(|class| xml_fields(class).find(|field| field.name == name));
+    let schema = class.and_then(|class| class.field(name)).map(|(_, field)| field).filter(|field| !field.ignored);
     let label = Label::Field(name);
     let count = attribute(line, "numelements");
 
@@ -174,7 +174,7 @@ fn param_line<'a>(open: &mut Vec<Open>, rows: &mut Vec<DetailRow<'a>>, (line, st
 /// A line of a list's elements: `<hkcstring>a</hkcstring>`, or values apart by spaces.
 fn element_line<'a>(
     rows: &mut Vec<DetailRow<'a>>,
-    (schema, count): (Option<&'static FieldSchema>, &mut usize),
+    (schema, count): (Option<&'static Field>, &mut usize),
     (line, start, depth): (&'a str, usize, usize),
 ) {
     let mut push = |text: &'a str| {
@@ -191,19 +191,10 @@ fn element_line<'a>(
     }
 }
 
-/// `class` as the schema names it, for as long as the schema lives.
-fn static_class(class: &str) -> Option<&'static str> {
-    nemesis_xml::patch::class_schema::find_class_schema(class).map(|schema| schema.name)
-}
-
-/// Where `part` (a slice of `whole`) starts in it.
-fn offset_in(whole: &str, part: &str) -> usize {
-    part.as_ptr() as usize - whole.as_ptr() as usize
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::schema::{Kind, element_label};
 
     const DATA: &str = "<hkobject name=\"#0083\" class=\"hkbBehaviorGraphData\">
 \t<hkparam name=\"variableInfos\" numelements=\"1\">
@@ -222,7 +213,7 @@ mod tests {
 ";
 
     /// `(depth, label, value or "", type)` of each row.
-    fn summary(rows: &[DetailRow<'_>]) -> Vec<(usize, String, &'static str, Option<TypeKind>)> {
+    fn summary(rows: &[DetailRow<'_>]) -> Vec<(usize, String, &'static str, Option<String>)> {
         rows.iter()
             .map(|row| {
                 let label = match row.label {
@@ -233,7 +224,7 @@ mod tests {
                     DetailKind::Value { token, .. } => DATA.get(token.at..token.end()).map_or("?", |_| "v"),
                     DetailKind::Group { .. } => "",
                 };
-                (row.depth, label, value, row.kind.value_type())
+                (row.depth, label, value, row.kind.typed_by().map(element_label))
             })
             .collect()
     }
@@ -247,9 +238,9 @@ mod tests {
                 (0, "variableInfos".to_owned(), "", None),
                 (1, "[0]".to_owned(), "", None),
                 (2, "role".to_owned(), "", None),
-                (3, "role".to_owned(), "v", Some(TypeKind::Enum)),
-                (3, "flags".to_owned(), "v", Some(TypeKind::Flags)),
-                (2, "type".to_owned(), "v", Some(TypeKind::Enum)),
+                (3, "role".to_owned(), "v", Some("Enum(hkInt16)".to_owned())),
+                (3, "flags".to_owned(), "v", Some("Flags(hkInt16)".to_owned())),
+                (2, "type".to_owned(), "v", Some("Enum(hkInt8)".to_owned())),
                 (0, "eventInfos".to_owned(), "", None),
             ]
         );
@@ -261,13 +252,13 @@ mod tests {
     fn elements_of_lists_are_values_of_their_type() {
         let text = "<hkobject name=\"#1\" class=\"hkbBehaviorGraphStringData\">\n\t<hkparam name=\"eventNames\" numelements=\"2\">\n\t\t<hkcstring>Jump</hkcstring>\n\t\t<hkcstring>Land</hkcstring>\n\t</hkparam>\n</hkobject>\n";
         let rows = object_details(text);
-        let values: Vec<(&str, Option<TypeKind>)> = rows
+        let values: Vec<(&str, Option<Kind>)> = rows
             .iter()
             .filter_map(|row| match row.kind {
-                DetailKind::Value { token, .. } => Some((token.text, row.kind.value_type())),
+                DetailKind::Value { token, .. } => Some((token.text, row.kind.typed_by().map(|field| field.kind))),
                 DetailKind::Group { .. } => None,
             })
             .collect();
-        assert_eq!(values, [("Jump", Some(TypeKind::StringPtr)), ("Land", Some(TypeKind::StringPtr))]);
+        assert_eq!(values, [("Jump", Some(Kind::String)), ("Land", Some(Kind::String))]);
     }
 }

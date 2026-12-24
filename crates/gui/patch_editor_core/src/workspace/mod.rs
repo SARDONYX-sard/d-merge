@@ -17,6 +17,7 @@
 //! them as [`ExportFormat::NemesisExt`].
 
 pub mod behavior;
+mod cache;
 pub mod catalog;
 mod deps;
 mod export;
@@ -26,10 +27,11 @@ mod locations;
 mod mod_info;
 pub mod pandora;
 pub mod rename;
+mod shared;
+pub mod template;
 
 use std::{
     borrow::Cow,
-    collections::BTreeMap,
     path::{Path, PathBuf},
     sync::atomic::{AtomicUsize, Ordering},
 };
@@ -38,16 +40,17 @@ pub use ::mod_info::deps::VersionCheck;
 use gui_shared::settings::pages::patch_editor::WorkspaceView;
 use rayon::prelude::*;
 
-use self::{
-    behavior::cache_file,
-    locations::{anim_template_path, file_stem, patch_dirs_of},
-    mod_info::{info_ini, parse_info},
-};
+pub(crate) use self::locations::anim_template_path;
 pub use self::{
     behavior::{ADSF, ASDSF, Behavior, ObjectText, PANDORA_DOC, STRING_DATA, Target},
     catalog::{TemplateEntry, catalog},
     locations::{ModCode, code_of, joined, mod_codes_of_root, mod_root_of, nemesis_folder, patch_dir_of_code},
     mod_info::{DepEntry, ModInfo},
+};
+use self::{
+    cache::{HISTORY_FILE, RESOLUTIONS_FILE, SavedFiles, VIEW_FILE, WORKSPACE_FILE},
+    locations::{file_stem, patch_dirs_of},
+    mod_info::parse_info,
 };
 
 /// Where the works are kept: in the patch page's output directory, so for each profile, not in the mods.
@@ -55,44 +58,6 @@ pub use self::{
 /// e.g. `D:/out` -> `D:/out/.d_merge/caches/patch_editor/nemesis`
 pub fn cache_root_of(output_dir: &str) -> PathBuf {
     joined(Path::new(output_dir), &[".d_merge", "caches", "patch_editor", "nemesis"])
-}
-
-/// See [`WorkspaceFile`].
-const WORKSPACE_FILE: &str = "workspace.json";
-const VIEW_FILE: &str = "view.json";
-/// See [`history`].
-const HISTORY_FILE: &str = "history.json";
-/// See [`Workspace::resolutions`].
-const RESOLUTIONS_FILE: &str = "resolutions.json";
-
-/// What a cache dir holds, as of the last save or load. See [`Workspace::save`].
-#[derive(Debug, Clone, Default)]
-struct SavedFiles {
-    dir: PathBuf,
-    /// File (relative to `dir`) -> a hash of its contents.
-    hashes: BTreeMap<PathBuf, u64>,
-}
-
-/// A hash of what a file holds, to tell whether it changed.
-fn text_hash(text: &str) -> u64 {
-    use std::hash::{Hash as _, Hasher as _};
-    let mut hasher = std::hash::DefaultHasher::new();
-    text.hash(&mut hasher);
-    hasher.finish()
-}
-
-/// Removes a file of the cache dir, and the directory of a behavior this leaves empty.
-fn remove_saved(dir: &Path, path: &Path) -> Result<(), String> {
-    let file = dir.join(path);
-    match std::fs::remove_file(&file) {
-        Ok(()) => {}
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
-        Err(err) => return Err(format!("{}: {err}", file.display())),
-    }
-    if let Some(parent) = file.parent().filter(|parent| *parent != dir) {
-        let _not_empty = std::fs::remove_dir(parent);
-    }
-    Ok(())
 }
 
 /// Removes the `<behavior>/force_ext` files of a work kept when NemesisExt was chosen per behavior.
@@ -103,14 +68,12 @@ fn take_old_force_ext(dir: &Path, entries: &[PathBuf]) -> bool {
         let file = entry.join("force_ext");
         if file.is_file() {
             found = true;
-            let _gone_anyway = remove_saved(dir, file.strip_prefix(dir).unwrap_or(&file));
+            let _gone_anyway = cache::remove(&file, dir);
         }
     }
     found
 }
 
-/// A behavior of a cache dir: `<dir>/<behavior>/template.path` and its objects. `None`: no behavior.
-/// `done`: counts the objects read.
 /// Reads the referenced mods `ref_mods` (patch directories) into `behaviors` again, a behavior on
 /// each thread: they are thousands of small files, often on another drive. Counts in `done` the files
 /// read.
@@ -125,23 +88,46 @@ fn read_refs(behaviors: &mut [Behavior], ref_mods: &[String], done: &AtomicUsize
     });
 }
 
-/// The behavior a work kept in `entry`, counting in `done` its template and its patch files.
+/// The file that a kept work means by its `template.path`.
+///
+/// Templates of behaviors were `.bin` files of another format before they became `.hkx`, and works kept then still
+/// name those. The animation data is a `.bin` as ever.
+///
+/// - `.../behaviors/0_master.bin` -> `.../behaviors/0_master.hkx` (`.xml` if only that is there)
+/// - `.../meshes/animationdatasinglefile.bin` -> the same
+fn kept_template(template: &Path) -> Cow<'_, Path> {
+    let is_anim_data = template
+        .file_stem()
+        .is_some_and(|stem| [ADSF, ASDSF].iter().any(|anim_data| stem.eq_ignore_ascii_case(anim_data)));
+    let is_bin = template.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("bin"));
+    if is_anim_data || !is_bin {
+        return Cow::Borrowed(template);
+    }
+
+    let hkx = template.with_extension("hkx");
+    let xml = template.with_extension("xml");
+    Cow::Owned(if !hkx.is_file() && xml.is_file() { xml } else { hkx })
+}
+
+/// The behavior a work kept in `entry` (`<entry>/template.path` and its objects), counting in `done` its template
+/// and its patch files. `None`: no behavior.
 fn read_cached_behavior(entry: &Path, done: &AtomicUsize) -> Result<Option<Behavior>, String> {
     let Ok(template) = std::fs::read_to_string(entry.join("template.path")) else {
         return Ok(None);
     };
-    let mut behavior = Behavior::open(Path::new(template.trim()))?;
+    let mut behavior = Behavior::open(&kept_template(Path::new(template.trim())))?;
     done.fetch_add(1, Ordering::Relaxed);
     behavior.pandora_file = std::fs::read_to_string(entry.join("pandora_file")).ok();
-    for file in read_dir(entry)?.filter(|p| p.extension().is_some_and(|e| e == "xml")) {
-        done.fetch_add(1, Ordering::Relaxed);
-        let id = file_stem(&file).replace("%2F", "/");
-        let text = read_text(&file)?;
+
+    let files: Vec<_> = read_dir(entry)?.filter(|p| p.extension().is_some_and(|e| e == "xml")).collect();
+    for (file, text) in files.iter().zip(read_texts(&files, done)) {
+        let id = file_stem(file).replace("%2F", "/");
+        let text = text?;
         if id == PANDORA_DOC {
             behavior.pandora_doc_ids = pandora_patch::doc::doc_object_ids(&text);
             behavior.pandora_doc = Some(text);
         } else if behavior.is_anim_data() && text.contains("<!-- MOD_CODE") {
-            // Kept as its patch (see `files_to_save`): split again, as it was read from the mod.
+            // Kept as its patch (see [`cache`]): split again, as it was read from the mod.
             behavior.read_anim_patch(id, &text);
         } else if behavior.template_object(&id).is_some() {
             behavior.edits.insert(id, text);
@@ -310,14 +296,26 @@ pub struct SessionTab {
 /// `workspace.json` in a work's cache: what is not a patch. The patches are files of their own.
 #[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
-struct WorkspaceFile {
+struct WorkspaceFile<'a> {
     /// `None`: a work kept before there was a choice.
     export_format: Option<ExportFormat>,
     /// `None`: a work kept before there was a choice, see [`TemplateScope::of`].
     template_scope: Option<TemplateScope>,
-    ref_mods: Vec<String>,
-    session: Session,
-    owned: std::collections::BTreeSet<String>,
+    ref_mods: Cow<'a, [String]>,
+    session: Cow<'a, Session>,
+    owned: Cow<'a, std::collections::BTreeSet<String>>,
+}
+
+impl<'a> WorkspaceFile<'a> {
+    fn of(workspace: &'a Workspace) -> Self {
+        Self {
+            export_format: Some(workspace.export_format),
+            template_scope: Some(workspace.scope),
+            ref_mods: Cow::Borrowed(&workspace.ref_mods),
+            session: Cow::Borrowed(&workspace.session),
+            owned: Cow::Borrowed(&workspace.owned),
+        }
+    }
 }
 
 impl Workspace {
@@ -389,7 +387,7 @@ impl Workspace {
             return None;
         }
         let file = std::fs::read_to_string(dir.join(WORKSPACE_FILE)).unwrap_or_default();
-        Some(sonic_rs::from_str::<WorkspaceFile>(&file).unwrap_or_default().session)
+        Some(sonic_rs::from_str::<WorkspaceFile<'_>>(&file).unwrap_or_default().session.into_owned())
     }
 
     /// Loads a cached workspace (an empty one if there is none).
@@ -414,13 +412,13 @@ impl Workspace {
         workspace.info = std::fs::read_to_string(dir.join("info.ini")).map(|s| parse_info(&s)).unwrap_or_default();
 
         // Each one reads and indexes a whole template: at the same time, in the order of the directory.
-        let entries: Vec<PathBuf> = read_dir(&dir)?.filter(|p| p.is_dir()).collect();
+        let entries: Vec<PathBuf> = dirs_in(&dir)?.collect();
         let behaviors: Vec<Option<Behavior>> =
             entries.par_iter().map(|entry| read_cached_behavior(entry, done)).collect::<Result<_, String>>()?;
         workspace.behaviors = behaviors.into_iter().flatten().collect();
         // A work without the file, from before it existed, has nothing to restore.
         let file = std::fs::read_to_string(dir.join(WORKSPACE_FILE)).unwrap_or_default();
-        let file: WorkspaceFile = sonic_rs::from_str(&file).unwrap_or_default();
+        let file: WorkspaceFile<'_> = sonic_rs::from_str(&file).unwrap_or_default();
         // Until then, what was read from Pandora was to go back to it.
         let from_pandora = workspace.behaviors.iter().any(|behavior| behavior.pandora_file.is_some());
         let format_of_old_work = if from_pandora { ExportFormat::PandoraV5 } else { ExportFormat::Nemesis };
@@ -429,11 +427,11 @@ impl Workspace {
             workspace.export_format = ExportFormat::NemesisExt;
         }
         workspace.scope = file.template_scope.unwrap_or_else(|| TemplateScope::of(&workspace));
-        workspace.ref_mods = file.ref_mods;
-        workspace.session = file.session;
+        workspace.ref_mods = file.ref_mods.into_owned();
+        workspace.session = file.session.into_owned();
         workspace.view =
             std::fs::read_to_string(dir.join(VIEW_FILE)).ok().and_then(|text| sonic_rs::from_str(&text).ok());
-        workspace.owned = file.owned;
+        workspace.owned = file.owned.into_owned();
         // A work kept before there was a history has none.
         let history = std::fs::read_to_string(dir.join(HISTORY_FILE)).unwrap_or_default();
         workspace.history = sonic_rs::from_str(&history).unwrap_or_default();
@@ -441,9 +439,13 @@ impl Workspace {
         workspace.resolutions = sonic_rs::from_str(&resolutions).unwrap_or_default();
         // Counted too: they are most of what is read, after the patches of the work.
         workspace.reload_refs_counted(done);
-        let hashes =
-            workspace.files_to_save(code)?.iter().map(|(path, text)| (path.clone(), text_hash(text))).collect();
-        workspace.saved = Some(SavedFiles { dir, hashes });
+
+        let mut saved = SavedFiles::new(dir);
+        cache::for_each_file(&workspace, |place, content| {
+            saved.note(place, &content);
+            Ok(())
+        })?;
+        workspace.saved = Some(saved);
         Ok(workspace)
     }
 
@@ -453,64 +455,14 @@ impl Workspace {
     /// # Errors
     /// The view could not be serialized or written.
     pub fn save_view(&mut self) -> Result<(), String> {
-        let (Some(saved), Some(view)) = (&mut self.saved, &self.view) else { return Ok(()) };
-        let text = sonic_rs::to_string_pretty(view).map_err(|e| e.to_string())?;
-        write(&saved.dir.join(VIEW_FILE), &text)?;
-        saved.hashes.insert(PathBuf::from(VIEW_FILE), text_hash(&text));
-        Ok(())
-    }
+        let Some(view) = &self.view else { return Ok(()) };
+        let text = cache::to_json(view)?;
 
-    /// What the cache dir holds: file (relative to it) -> contents. See [`Self::save`].
-    ///
-    /// An edit of the animation data is kept as its patch (of `code`), as the mod has it: its template
-    /// side is not in the template (see [`Behavior::add_anim_file`]), and is read back from it.
-    fn files_to_save(&self, code: &str) -> Result<BTreeMap<PathBuf, Cow<'_, str>>, String> {
-        let mut files = BTreeMap::new();
-        files.insert(PathBuf::from("info.ini"), Cow::Owned(info_ini(&self.info)));
-        let file = WorkspaceFile {
-            export_format: Some(self.export_format),
-            template_scope: Some(self.scope),
-            ref_mods: self.ref_mods.clone(),
-            session: self.session.clone(),
-            owned: self.owned.clone(),
-        };
-        let file = sonic_rs::to_string_pretty(&file).map_err(|e| e.to_string())?;
-        files.insert(PathBuf::from(WORKSPACE_FILE), Cow::Owned(file));
-        if let Some(view) = &self.view {
-            let text = sonic_rs::to_string_pretty(view).map_err(|e| e.to_string())?;
-            files.insert(PathBuf::from(VIEW_FILE), Cow::Owned(text));
-        }
-        if !self.history.revisions.is_empty() {
-            let history = sonic_rs::to_string(&self.history).map_err(|e| e.to_string())?;
-            files.insert(PathBuf::from(HISTORY_FILE), Cow::Owned(history));
-        }
-        if !self.resolutions.is_empty() {
-            let resolutions = sonic_rs::to_string(&self.resolutions).map_err(|e| e.to_string())?;
-            files.insert(PathBuf::from(RESOLUTIONS_FILE), Cow::Owned(resolutions));
-        }
-        for behavior in &self.behaviors {
-            let behavior_dir = PathBuf::from(behavior.cache_name());
-            let template = behavior.template_path.display().to_string();
-            files.insert(behavior_dir.join("template.path"), Cow::Owned(template));
-            for (id, text) in &behavior.edits {
-                let kept = if behavior.is_anim_data() {
-                    behavior.patch(code, id).unwrap_or(Cow::Borrowed(text.as_str()))
-                } else {
-                    Cow::Borrowed(text.as_str())
-                };
-                files.insert(behavior_dir.join(cache_file(id)), kept);
-            }
-            for (id, text) in &behavior.added {
-                files.insert(behavior_dir.join(cache_file(id)), Cow::Borrowed(text.as_str()));
-            }
-            if let Some(name) = &behavior.pandora_file {
-                files.insert(behavior_dir.join("pandora_file"), Cow::Borrowed(name.as_str()));
-            }
-            if let Some(doc) = &behavior.pandora_doc {
-                files.insert(behavior_dir.join(cache_file(PANDORA_DOC)), Cow::Borrowed(doc.as_str()));
-            }
-        }
-        Ok(files)
+        // Not known after a failure, as in `save`.
+        let Some(mut saved) = self.saved.take() else { return Ok(()) };
+        saved.save_view(text)?;
+        self.saved = Some(saved);
+        Ok(())
     }
 
     /// Writes the workspace to its cache dir.
@@ -526,24 +478,14 @@ impl Workspace {
     pub fn save(&mut self, root: &Path, code: &str) -> Result<(), String> {
         let dir = Self::cache_dir(root, code);
         // Not known until this has succeeded: a failure leaves the disk in between.
-        let known = self.saved.take().filter(|saved| saved.dir == dir && dir.is_dir());
-        let files = self.files_to_save(code)?;
-        let hashes: BTreeMap<PathBuf, u64> = files.iter().map(|(path, text)| (path.clone(), text_hash(text))).collect();
-
+        let known = self.saved.take().filter(|saved| saved.root == dir && dir.is_dir());
         if known.is_none() && dir.is_dir() {
             std::fs::remove_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         }
-        let was = known.map(|saved| saved.hashes).unwrap_or_default();
-        for (path, text) in &files {
-            if was.get(path) != hashes.get(path) {
-                write(&dir.join(path), text)?;
-            }
-        }
-        for path in was.keys().filter(|path| !hashes.contains_key(*path)) {
-            remove_saved(&dir, path)?;
-        }
-        drop(files);
-        self.saved = Some(SavedFiles { dir, hashes });
+
+        let mut saved = known.unwrap_or_else(|| SavedFiles::new(dir));
+        saved.save_all(self, code)?;
+        self.saved = Some(saved);
         Ok(())
     }
 
@@ -555,8 +497,11 @@ impl Workspace {
     pub fn anim_set_projects(&self, template_root: &Path) -> Vec<(String, Vec<String>)> {
         // The template lists the sets of a project together, in the file's order.
         let group = |behavior: &Behavior| -> Vec<(String, Vec<String>)> {
-            let projects = behavior.objects.chunk_by(|a, b| a.class == b.class);
-            projects.map(|sets| (sets[0].class.clone(), sets.iter().map(|set| set.name.clone()).collect())).collect()
+            let template: Vec<_> = behavior.template.iter().collect();
+            let projects = template.chunk_by(|a, b| a.class == b.class);
+            projects
+                .map(|sets| (sets[0].class.to_owned(), sets.iter().map(|set| set.name.to_owned()).collect()))
+                .collect()
         };
         match self.behaviors.iter().find(|behavior| behavior.asdsf) {
             Some(asdsf) => group(asdsf),
@@ -592,8 +537,31 @@ impl Workspace {
 }
 
 fn read_dir(dir: &Path) -> Result<impl Iterator<Item = PathBuf> + use<>, String> {
+    Ok(entries_of(dir)?.map(|entry| entry.path()))
+}
+
+/// The directories in `dir`.
+fn dirs_in(dir: &Path) -> Result<impl Iterator<Item = PathBuf> + use<>, String> {
+    Ok(entries_of(dir)?.filter(is_dir).map(|entry| entry.path()))
+}
+
+/// The files in `dir`.
+fn files_in(dir: &Path) -> Result<impl Iterator<Item = PathBuf> + use<>, String> {
+    Ok(entries_of(dir)?.filter(|entry| !is_dir(entry)).map(|entry| entry.path()))
+}
+
+fn entries_of(dir: &Path) -> Result<impl Iterator<Item = std::fs::DirEntry> + use<>, String> {
     let entries = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    Ok(entries.flatten().map(|e| e.path()))
+    Ok(entries.flatten())
+}
+
+/// The listing says it, except for a link: `Path::is_dir` asks the disk for each file, which took half of the time of
+/// importing a mod with thousands of them.
+pub(crate) fn is_dir(entry: &std::fs::DirEntry) -> bool {
+    match entry.file_type() {
+        Ok(kind) if !kind.is_symlink() => kind.is_dir(),
+        _ => entry.path().is_dir(),
+    }
 }
 
 /// UTF-8 (lossy) without `\r`.
@@ -602,7 +570,26 @@ fn read_dir(dir: &Path) -> Result<impl Iterator<Item = PathBuf> + use<>, String>
 /// The file could not be read.
 pub fn read_text(path: &Path) -> Result<String, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok(String::from_utf8_lossy(&bytes).replace("\r\n", "\n"))
+    Ok(with_lf(bytes))
+}
+
+/// [`read_text`] of each of `files`, in their order, counted in `done`.
+///
+/// They are read at the same time: a mod has thousands of small files, and opening one takes longer than reading it.
+/// e.g. the 2,584 of the animation data of Beyond Skyrim one after the other took 0.35 s.
+fn read_texts(files: &[PathBuf], done: &AtomicUsize) -> Vec<Result<String, String>> {
+    let read = |file: &PathBuf| {
+        let text = read_text(file);
+        done.fetch_add(1, Ordering::Relaxed);
+        text
+    };
+    files.par_iter().map(read).collect()
+}
+
+/// The text of a file, with `\n` only. It is copied only if it has another line end, or is not UTF-8.
+fn with_lf(bytes: Vec<u8>) -> String {
+    let text = String::from_utf8(bytes).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned());
+    if text.contains('\r') { text.replace("\r\n", "\n") } else { text }
 }
 
 fn write(path: &Path, text: &str) -> Result<(), String> {
@@ -615,12 +602,12 @@ fn write(path: &Path, text: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
 
-    use super::{import::import_asdsf, locations::code_dirs, *};
+    use super::{import::import_asdsf, locations::code_dirs, mod_info::info_ini, *};
 
     /// A work kept when the format was only `Pandora` is a Pandora v5 one.
     #[test]
     fn an_old_pandora_work_is_pandora_v5() {
-        let file: WorkspaceFile = sonic_rs::from_str(r#"{"export_format":"Pandora"}"#).unwrap();
+        let file: WorkspaceFile<'_> = sonic_rs::from_str(r#"{"export_format":"Pandora"}"#).unwrap();
         assert_eq!(file.export_format, Some(ExportFormat::PandoraV5));
     }
 
@@ -650,18 +637,6 @@ mod tests {
             workspace.export_format = format;
             assert_eq!(TemplateScope::of(&workspace), TemplateScope::Extended, "{format:?}");
         }
-    }
-
-    /// The shipped `.bin` gives the same anim sets as the `.txt` template.
-    #[test]
-    #[ignore = "needs the template files of the repository"]
-    fn asdsf_bin_matches_txt() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../resource");
-        let bin = Behavior::open(&root.join("assets/templates/meshes/animationsetdatasinglefile.bin")).unwrap();
-        let txt = Behavior::open(&root.join("xml/templates/meshes/animationsetdatasinglefile.txt")).unwrap();
-        assert_eq!(bin.objects.len(), txt.objects.len());
-        let differ = bin.objects.iter().zip(&txt.objects).filter(|(a, b)| a.id != b.id || a.text != b.text).count();
-        assert_eq!(differ, 0);
     }
 
     /// An event a referenced mod adds is defined in its names object: kept as `#0083@amco` to go to.
@@ -775,6 +750,14 @@ mod tests {
         assert!(reloaded);
     }
 
+    /// A template of anim sets with one project, `AData~A`.
+    fn write_anim_sets(template_root: &Path, sets: &str) {
+        let path = anim_template_path(template_root, ASDSF);
+        let packed = skyrim_anim_data::packed::Packed { projects: vec![("AData\\A.txt", sets)] };
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, packed.to_bytes().unwrap()).unwrap();
+    }
+
     /// The export replaces the files read: an anim set file that is no edit of the template must
     /// come out as it went in. Real mods have `tkuc$New.txt` and `$header$.txt`.
     #[test]
@@ -786,7 +769,7 @@ mod tests {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(path, text).unwrap();
         };
-        write("templates/meshes/animationsetdatasinglefile.txt", &format!("1\nAData\\A.txt\n1\nx.txt\n{set}"));
+        write_anim_sets(&dir.join("templates"), &format!("1\nx.txt\n{set}"));
         write(&format!("mod/{ASDSF}/AData~A/m$New.txt"), set);
         write(&format!("mod/{ASDSF}/AData~A/$header$.txt"), "1\nNew.txt\n");
         let mut skipped = Vec::new();
@@ -813,10 +796,7 @@ mod tests {
             std::fs::write(path, text).unwrap();
         };
         let set = "V3\n0\n0\n0\n1\n1\n2\n7891816\n";
-        write(
-            &dir.join("templates/meshes/animationsetdatasinglefile.txt"),
-            &format!("1\nAData\\A.txt\n1\nx.txt\n{set}"),
-        );
+        write_anim_sets(&dir.join("templates"), &format!("1\nx.txt\n{set}"));
         let code_dir = root.join("Nemesis_Engine/mod/abcd");
         let (patch, readme, unknown) = (
             code_dir.join(ASDSF).join("AData~A/abcd$New.txt"),
@@ -971,6 +951,44 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// A work kept when templates were `.bin` opens the template of today: its edits stay edits, and are no new
+    /// objects that nothing links to. An old `.bin` that is still there is not read.
+    #[test]
+    fn a_work_of_an_old_template_keeps_its_edits() {
+        let dir = std::env::temp_dir().join(format!("d_merge_old_template_{}", std::process::id()));
+        let meshes = dir.join("templates/meshes");
+        let object =
+            "\t\t<hkobject name=\"#0083\" class=\"hkbStateMachine\" signature=\"0x816c1dcb\">\n\t\t</hkobject>\n";
+        std::fs::create_dir_all(&meshes).unwrap();
+        std::fs::write(
+            meshes.join("x.xml"),
+            format!("<hkpackfile>\n\t<hksection name=\"__data__\">\n{object}\t</hksection>\n</hkpackfile>\n"),
+        )
+        .unwrap();
+        std::fs::write(meshes.join("x.bin"), [0x93, 0x01]).unwrap();
+
+        let entry = dir.join("caches/mine/meshes~x.bin");
+        std::fs::create_dir_all(&entry).unwrap();
+        std::fs::write(entry.join("template.path"), meshes.join("x.bin").to_string_lossy().as_bytes()).unwrap();
+        std::fs::write(entry.join("#0083.xml"), object).unwrap();
+
+        let behavior = read_cached_behavior(&entry, &AtomicUsize::new(0)).unwrap().unwrap();
+        let not_a_template = Behavior::open(&meshes.join("x.bin"));
+        std::fs::remove_dir_all(&dir).unwrap();
+
+        assert!(behavior.edits.contains_key("#0083"), "an edit");
+        assert!(behavior.added.is_empty(), "no new object");
+        assert_eq!(behavior.template_path, meshes.join("x.xml"));
+        assert!(not_a_template.is_err(), "no template without objects");
+    }
+
+    #[test]
+    fn the_animation_data_is_still_a_bin() {
+        let adsf = Path::new("meshes/animationdatasinglefile.bin");
+        assert_eq!(kept_template(adsf), adsf);
+        assert_eq!(kept_template(Path::new("meshes/0_master.bin")), Path::new("meshes/0_master.hkx"));
+    }
+
     /// An animation data patch (a header the mod adds to) comes back from the cache as it was read
     /// from the mod: the edit of a template made of its original side, its patch with the blocks
     /// again; and nothing to save again (no change seen each time it is opened).
@@ -991,10 +1009,34 @@ mod tests {
         let patch = behavior.patch("mine", header).map(std::borrow::Cow::into_owned);
         assert_eq!(edited, Some("A.txt\nNew.txt\n"), "an edit, no marker");
         assert_eq!(patch.as_deref(), Some(blocks), "its preview: the blocks");
-        let unchanged = loaded.saved.as_ref().map(|saved| saved.hashes.clone());
+        let kept = Workspace::cache_dir(&root, "mine").join(behavior.cache_name()).join(behavior::cache_file(header));
+        std::fs::remove_file(&kept).unwrap();
         loaded.save(&root, "mine").unwrap();
-        assert_eq!(loaded.saved.as_ref().map(|saved| saved.hashes.clone()), unchanged, "nothing changed");
+        assert!(!kept.exists(), "nothing changed, so it is not written again");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A save writes what changed and removes what is gone, and leaves the other files alone.
+    #[test]
+    fn a_save_writes_only_what_changed() {
+        let root = std::env::temp_dir().join(format!("d_merge_partial_save_{}", std::process::id()));
+        let mut workspace = Workspace::default();
+        let mut behavior = Behavior::open(&Path::new("meshes").join(format!("{ADSF}.bin"))).unwrap();
+        behavior.added.extend(["#mine$1", "#mine$2", "#mine$3"].map(|id| (id.to_owned(), "<a/>".to_owned())));
+        workspace.behaviors.push(behavior);
+        workspace.save(&root, "mine").unwrap();
+
+        let dir = Workspace::cache_dir(&root, "mine").join(workspace.behaviors[0].cache_name());
+        let read = |id: &str| std::fs::read_to_string(dir.join(behavior::cache_file(id))).ok();
+        std::fs::write(dir.join(behavior::cache_file("#mine$3")), "of another program").unwrap();
+        workspace.behaviors[0].added.insert("#mine$1".to_owned(), "<b/>".to_owned());
+        workspace.behaviors[0].added.remove("#mine$2");
+        workspace.save(&root, "mine").unwrap();
+
+        assert_eq!(read("#mine$1").as_deref(), Some("<b/>"), "changed");
+        assert_eq!(read("#mine$2"), None, "gone");
+        assert_eq!(read("#mine$3").as_deref(), Some("of another program"), "not touched");
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

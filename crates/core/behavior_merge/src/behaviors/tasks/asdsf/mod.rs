@@ -1,279 +1,249 @@
-mod sort;
+//! `animationsetdatasinglefile.txt` patch handling.
+
+pub(crate) mod path_parser;
 
 // The patch types are shared with `fnis_patch_gen`.
-pub(crate) mod path_parser;
-pub(crate) mod types;
-
-use std::{
-    borrow::Cow,
-    path::{Path, PathBuf},
-};
-
-pub(crate) use behavior_merge_types::asdsf::{AsdsfPatch, EditAnimSet, PatchKind};
-use rayon::{iter::Either, prelude::*};
+pub(crate) use behavior_merge_types::asdsf::{AsdsfPatch, PatchKind};
+use fast_hash::{HashMap, RandomState};
+use indexmap::IndexMap;
 use skyrim_anim_data::{
-    asdsf::{
-        alt::{
-            AltAsdsf,
-            ser::{SubHeaderDiffMap, serialize_alt_asdsf},
-        },
-        patch::de::deserializer::parse_anim_set_diff_patch,
-    },
-    diff_line::{DiffLines, deserializer::parse_lines_diff_patch},
+    Result as AnimDataResult, Str,
+    asdsf::{AnimSet, Asdsf, SetPatch},
+    find,
+    patch::{ListPatch, has_changes, parse_names},
 };
 use snafu::ResultExt as _;
-use stdx::path::joined;
-use winnow::Parser;
 
-use self::{
-    path_parser::{ParsedAsdsfPatchPath, ParserType, parse_asdsf_path},
-    sort::dedup_patches_by_priority_parallel,
-    types::OwnedAsdsfPatchMap,
-};
+use self::path_parser::{ParserType, parse_asdsf_path};
+use super::anim_data::{AnimFile, ModIds, OwnedAnimPatch, out_of_range, parse_patches};
 use crate::{
-    Config, PatchMaps,
-    behaviors::tasks::hkx::generate::write_patched_json,
-    errors::{
-        AnimPatchErrKind, AnimPatchErrSubKind, Error, FailedDiffLinesPatchSnafu, FailedIoSnafu,
-        FailedParseAdsfTemplateSnafu, FailedParseAsdsfPatchSnafu, FailedParseEditAsdsfPatchSnafu,
-        FailedSerializeAsdsfSnafu,
-    },
+    Config,
+    config::CollectedPatches,
+    errors::{AnimDataParseSnafu, Error},
 };
 
-const ASDSF_INNER_PATH: &str = "meshes/animationsetdatasinglefile.bin";
+const ASDSF_KEY: &str = "meshes/animationsetdatasinglefile.bin";
 
-/// Patch to `animationsetdatasinglefile.txt`
+/// Applies the patches of `animationsetdatasinglefile.txt`, and writes it.
+///
+/// # Errors
+/// Returns all errors. What has none is applied.
 pub(crate) fn apply_asdsf_patches(
-    owned_anim_data_patches: OwnedAsdsfPatchMap,
-    id_order: &PatchMaps,
+    mut owned_patches: Vec<OwnedAnimPatch>,
     config: &Config,
-    fnis_asdsf_patches: Vec<AsdsfPatch<'_>>,
+    fnis_patches: Vec<AsdsfPatch<'_>>,
 ) -> Vec<Error> {
-    // 1/5 Parse adsf patch
-    let (mut borrowed_patches, mut errors): (Vec<_>, Vec<Error>) =
-        owned_anim_data_patches.0.par_iter().partition_map(|path| match parse_anim_data_patch(path) {
-            Ok(v) => Either::Left(v),
-            Err(e) => Either::Right(e),
-        });
-    if !config.hidden_patches.is_empty() {
-        borrowed_patches.retain(|patch| !is_hidden(patch, config));
-    }
-    borrowed_patches.par_extend(fnis_asdsf_patches);
+    let file = AnimFile { key: ASDSF_KEY, config };
 
-    // 2/5 Sort by priority ids.(to vec 2 loop) => borrowed_map
-    sort_patches_by_priority(&mut borrowed_patches, id_order);
-    let borrowed_patches = dedup_patches_by_priority_parallel(borrowed_patches);
+    let (mut patches, mut errors) = parse_patches(&mut owned_patches, parse_patch);
+    patches.retain(|patch| !file.is_hidden(patch.id, patch.target, patch.patch.file_name()));
+    patches.extend(fnis_patches);
+    patches.sort_by_key(|patch| patch.priority);
 
-    if config.debug.output_patch_json && !borrowed_patches.is_empty() {
-        output_debug_patch_json(&borrowed_patches, config);
-    }
-
-    if config.debug.patch_json_only {
+    if let Some(inspect) = &config.patch_inspector {
+        inspect(CollectedPatches::Asdsf { target: ASDSF_KEY, patches: &patches });
         return errors;
     }
+    file.write_debug_patches(&patches);
 
-    macro_rules! bail {
-        ($expr:expr) => {
-            match $expr {
-                Ok(adsf) => adsf,
-                Err(err) => {
-                    errors.push(err);
-                    return errors;
-                }
-            }
-        };
+    if let Err(error) = merge(patches, file, &mut errors) {
+        errors.push(error);
     }
-
-    // 3/5 read template asdsf.
-    let alt_asdsf_bytes = bail!(read_asdsf_file(config));
-    let mut alt_adsf: AltAsdsf = bail!(
-        rmp_serde::from_slice(&alt_asdsf_bytes)
-            .with_context(|_| { FailedParseAdsfTemplateSnafu { path: config.resource_dir.join(ASDSF_INNER_PATH) } })
-    );
-
-    let mut txt_project_header_patches = DiffLines::DEFAULT;
-
-    let mut sub_txt_header_patch_map = SubHeaderDiffMap::default();
-
-    // 4/5. Apply adsf patch to base adsf(anim_data & motion data).
-    for mut asdsf_patch in borrowed_patches {
-        match asdsf_patch.patch {
-            PatchKind::TxtProjectHeader(ref mut diff) => {
-                txt_project_header_patches.0.par_extend(core::mem::take(&mut diff.0));
-                continue;
-            }
-            PatchKind::SubTxtHeader(ref mut diff) => {
-                use std::collections::hash_map::Entry;
-
-                let lines = core::mem::take(&mut diff.0);
-                match sub_txt_header_patch_map.entry(asdsf_patch.target) {
-                    Entry::Occupied(mut e) => {
-                        e.get_mut().0.par_extend(lines);
-                    }
-                    Entry::Vacant(e) => {
-                        e.insert(DiffLines(lines));
-                    }
-                }
-                continue;
-            }
-            _ => (),
-        }
-
-        if let Some(anim_data) = alt_adsf.txt_projects.0.get_mut(asdsf_patch.target) {
-            match asdsf_patch.patch {
-                PatchKind::AddAnimSet { patch, file_name, .. } => {
-                    anim_data.0.insert(file_name, patch);
-                }
-                PatchKind::EditAnimSet(edit_anim) => {
-                    let file_name = edit_anim.file_name;
-                    if let Some(anim) = anim_data.0.get_mut(file_name) {
-                        bail!(
-                            edit_anim
-                                .patch
-                                .into_apply(anim)
-                                .with_context(|_| { FailedParseEditAsdsfPatchSnafu { path: edit_anim.file_name } })
-                        );
-                    }
-                }
-                PatchKind::TxtProjectHeader(_) | PatchKind::SubTxtHeader(_) => {}
-            };
-        }
-    }
-
-    if config.debug.output_merged_json
-        && let Err(_err) = output_merged_alt_adsf(&alt_adsf, config)
-    {
-        tracing::error!("{_err}");
-    }
-
-    // 5/5 Write adsf.
-    let mut output_path = config.output_dir.join(ASDSF_INNER_PATH);
-    output_path.set_extension("txt");
-    bail!(write_alt_asdsf_file(output_path, alt_adsf, txt_project_header_patches, sub_txt_header_patch_map,));
-
     errors
 }
 
-/// Is the file of this patch hidden? See `HiddenPatches`. The headers only add.
-fn is_hidden(patch: &AsdsfPatch<'_>, config: &Config) -> bool {
-    let name = match &patch.patch {
-        PatchKind::AddAnimSet { file_name, .. } => file_name.as_ref(),
-        PatchKind::EditAnimSet(edit) => edit.file_name,
-        _ => return false,
-    };
-    // An id is a mod code, or the path up to it.
-    let code = patch.id.rsplit(['/', '\\']).next().unwrap_or(patch.id);
-    let rules = config.hidden_patches.rules_of(code, ASDSF_INNER_PATH);
-    rules.is_some_and(|rules| rules.hides_file(patch.target, name))
+/// `patches`: the lowest priority first.
+fn merge(patches: Vec<AsdsfPatch<'_>>, file: AnimFile<'_>, errors: &mut Vec<Error>) -> Result<(), Error> {
+    let template = file.read_template()?;
+    let mut asdsf = Asdsf::from_packed(&file.unpack(&template)?)?;
+
+    let wrong_template = |_: &mut _| AnimDataParseSnafu { path: file.template_path() };
+    let lists = apply(patches, &mut asdsf, errors).with_context(wrong_template)?;
+    if file.config.debug.output_merged_json {
+        asdsf.projects.open_all().with_context(wrong_template)?;
+        file.write_debug_merged(&asdsf);
+    }
+    file.write(&lists.write(&asdsf)?)
 }
 
-fn parse_anim_data_patch<'a>(
-    (path, (asdsf_patch, priority)): (&'a PathBuf, &'a (String, usize)),
-) -> Result<AsdsfPatch<'a>, Error> {
+/// The lists of the file, in the order that the mods want.
+struct Lists<'a> {
+    projects: Vec<Str<'a>>,
+    /// The names of the sets of a project, for those that a mod changes.
+    sets: HashMap<Str<'a>, Vec<Str<'a>>>,
+}
+
+impl Lists<'_> {
+    fn write(&self, asdsf: &Asdsf<'_>) -> Result<String, Error> {
+        Ok(asdsf.write(&self.projects, |project| self.sets.get(project).map(Vec::as_slice))?)
+    }
+}
+
+/// The edits of one thing are first gathered from all mods, as their indexes are those of the template.
+///
+/// # Errors
+/// The template is wrong. The errors of the patches go to `errors`.
+fn apply<'a>(
+    patches: Vec<AsdsfPatch<'a>>,
+    asdsf: &mut Asdsf<'a>,
+    errors: &mut Vec<Error>,
+) -> AnimDataResult<Lists<'a>> {
+    let mods: ModIds<'_> = patches.iter().map(|patch| (patch.priority, patch.id)).collect();
+    let mut lists = Lists { projects: asdsf.project_names(), sets: HashMap::default() };
+    let mut project_names = ListPatch::default();
+    // By the index of the project. The names: before any set is added.
+    let mut set_names = IndexMap::<usize, (Vec<Str<'_>>, ListPatch<_>), RandomState>::default();
+    // And by that of the set.
+    let mut edits = IndexMap::<(usize, usize), SetPatch<'_>, RandomState>::default();
+
+    for AsdsfPatch { target, patch, .. } in &patches {
+        if let PatchKind::SetNames(patch) = patch {
+            let project = asdsf.projects.open(target)?;
+            let sets = || asdsf.projects.opened.get_index(project).map(|(_, sets)| sets.keys().cloned().collect());
+            let (_, names) =
+                set_names.entry(project).or_insert_with(|| (sets().unwrap_or_default(), Default::default()));
+            names.merge(patch.clone());
+        }
+    }
+
+    for AsdsfPatch { target, id, patch, .. } in patches {
+        if let PatchKind::ProjectNames(patch) = patch {
+            project_names.merge(patch);
+            continue;
+        }
+        let project = asdsf.projects.open(target)?;
+        let Some((_, sets)) = asdsf.projects.opened.get_index_mut(project) else { continue };
+        match patch {
+            PatchKind::ProjectNames(_) | PatchKind::SetNames(_) => {}
+            PatchKind::AddSet { file_name, set, replaces } => match find(sets, &file_name) {
+                Some(at) if replaces => {
+                    // It wins over the edits of the mods before it.
+                    edits.shift_remove(&(project, at));
+                    if let Some((_, old)) = sets.get_index_mut(at) {
+                        *old = set;
+                    }
+                }
+                Some(_) => {}
+                None => {
+                    sets.insert(file_name, set);
+                }
+            },
+            PatchKind::EditSet { file_name, patch } => match find(sets, file_name) {
+                Some(at) => edits.entry((project, at)).or_default().merge(patch),
+                None => errors.push(Error::MissingAnimData {
+                    mod_id: id.to_owned(),
+                    target: target.to_owned(),
+                    name: file_name.to_owned(),
+                }),
+            },
+        }
+    }
+
+    errors.extend(out_of_range("$header$", "$header$", project_names.apply(&mut lists.projects), &mods));
+    for (project, (mut names, patch)) in set_names {
+        let Some((target, _)) = asdsf.projects.opened.get_index(project) else { continue };
+        errors.extend(out_of_range(target, "$header$", patch.apply(&mut names), &mods));
+        lists.sets.insert(target.clone(), names);
+    }
+    for ((project, set), patch) in edits {
+        let Some((target, sets)) = asdsf.projects.opened.get_index_mut(project) else { continue };
+        let Some((name, set)) = sets.get_index_mut(set) else { continue };
+        errors.extend(out_of_range(target, name, patch.apply(set), &mods));
+    }
+    Ok(lists)
+}
+
+fn parse_patch(patch: &OwnedAnimPatch) -> Result<AsdsfPatch<'_>, Error> {
+    let OwnedAnimPatch { path, text, priority } = patch;
     let priority = *priority;
+    let parsed = parse_asdsf_path(path)?;
 
-    let ParsedAsdsfPatchPath {
-        target, // e.g. DefaultFemale
-        id,     // e.g. slide
-        parser_type,
-    } = parse_asdsf_path(path)?;
-
-    let patch = match parser_type {
-        ParserType::TxtProjectHeader => {
-            PatchKind::TxtProjectHeader(parse_lines_diff_patch(asdsf_patch, priority).with_context(|_| {
-                FailedDiffLinesPatchSnafu {
-                    kind: AnimPatchErrKind::Asdsf,
-                    sub_kind: AnimPatchErrSubKind::TxtProjectHeader,
-                    path,
-                }
-            })?)
-        }
-        ParserType::SubTxtHeader => {
-            PatchKind::SubTxtHeader(parse_lines_diff_patch(asdsf_patch, priority).with_context(|_| {
-                FailedDiffLinesPatchSnafu {
-                    kind: AnimPatchErrKind::Asdsf,
-                    sub_kind: AnimPatchErrSubKind::SubTxtHeader,
-                    path,
-                }
-            })?)
-        }
+    let patch = match parsed.parser_type {
+        ParserType::TxtProjectHeader => parse_names(text, priority).map(PatchKind::ProjectNames),
+        ParserType::SubTxtHeader => parse_names(text, priority).map(PatchKind::SetNames),
         ParserType::AddAnimSet(file_name) => {
-            let patch = skyrim_anim_data::asdsf::normal::de::anim_set_data
-                .parse(asdsf_patch)
-                .map_err(|err| winnow_ext::ReadableError::from_parse(err))
-                .with_context(|_| FailedParseAsdsfPatchSnafu { path: path.clone() })?;
-            PatchKind::AddAnimSet { patch, priority, file_name: Cow::Borrowed(file_name) }
+            AnimSet::parse(text).map(|set| PatchKind::AddSet { file_name: file_name.into(), set, replaces: true })
+        }
+        ParserType::EditAnimSet(file_name) if !has_changes(text) => {
+            AnimSet::parse(text).map(|set| PatchKind::AddSet { file_name: file_name.into(), set, replaces: false })
         }
         ParserType::EditAnimSet(file_name) => {
-            let patch = parse_anim_set_diff_patch(asdsf_patch, priority)
-                .with_context(|_| FailedParseEditAsdsfPatchSnafu { path: path.clone() })?;
-            PatchKind::EditAnimSet(Box::new(EditAnimSet { patch, priority, file_name }))
+            SetPatch::parse(text, priority).map(|patch| PatchKind::EditSet { file_name, patch })
         }
-    };
-    Ok(AsdsfPatch { target, id, patch })
-}
-
-/// Sorts ADSF patches by mod priority.
-///
-/// Higher-priority patches are processed after lower-priority patches.
-fn sort_patches_by_priority(patches: &mut [AsdsfPatch], id_orders: &PatchMaps) {
-    patches.par_sort_by_key(|patch| {
-        id_orders
-            .nemesis_entries
-            .get(patch.id)
-            .copied()
-            .or_else(|| id_orders.fnis_entries.get(patch.id).copied())
-            .unwrap_or(usize::MAX)
-    });
-}
-
-/// Read `animationsetdatasinglefile.txt` from the resource directory
-fn read_asdsf_file(config: &Config) -> Result<Vec<u8>, Error> {
-    let adsf_read_path = config.resource_dir.join(ASDSF_INNER_PATH);
-    let adsf_string = std::fs::read(&adsf_read_path).with_context(|_| FailedIoSnafu { path: adsf_read_path })?;
-    Ok(adsf_string)
-}
-
-/// Write a `animationsetdatasinglefile.txt` file
-fn write_alt_asdsf_file(
-    path: impl AsRef<Path>,
-    alt_asdsf: AltAsdsf,
-    patches: DiffLines,
-    sub_txt_header_patch_map: SubHeaderDiffMap,
-) -> Result<(), Error> {
-    let path = path.as_ref();
-
-    let serialized = serialize_alt_asdsf(alt_asdsf, patches, sub_txt_header_patch_map).with_context(|_| {
-        FailedSerializeAsdsfSnafu {
-            kind: AnimPatchErrKind::Asdsf,
-            sub_kind: AnimPatchErrSubKind::TxtProjectHeader,
-            path,
-        }
-    })?;
-
-    if let Some(parent_dir) = path.parent() {
-        let _ = std::fs::create_dir_all(parent_dir);
     }
-    std::fs::write(path, serialized).with_context(|_| FailedIoSnafu { path: path.to_path_buf() })?;
-
-    #[cfg(feature = "tracing")]
-    tracing::info!("Generated: {}", path.display());
-    Ok(())
+    .context(AnimDataParseSnafu { path })?;
+    Ok(AsdsfPatch { target: parsed.target, id: parsed.id, priority, patch })
 }
 
-/// Outputs debug JSON files for each patch in the provided slice.
-fn output_debug_patch_json(patches: &[AsdsfPatch], config: &Config) {
-    let mut dest_path = joined(&config.output_dir, &[".d_merge", ".debug", "patches", ASDSF_INNER_PATH]);
-    dest_path.set_extension("patch.json");
-    if let Err(_err) = write_patched_json(&dest_path, patches) {
-        #[cfg(feature = "tracing")]
-        tracing::error!("{_err}");
-    };
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-/// Debug merged json.
-fn output_merged_alt_adsf(alt_adsf: &AltAsdsf, config: &Config) -> Result<(), Error> {
-    let mut dest_path = joined(&config.output_dir, &[".d_merge", ".debug", ASDSF_INNER_PATH]);
-    dest_path.set_extension("json");
-    write_patched_json(&dest_path, alt_adsf)
+    const TEMPLATE: &str = "1\nD\\P.txt\n2\nA.txt\nB.txt\nV3\n0\n0\n1\nattackStart\n0\n1\nA1\n0\nV3\n0\n0\n0\n0\n";
+    const SET_A: &str = "V3\n0\n0\n1\nattackStart\n0\n1\nA1\n";
+
+    fn merged(files: &[(usize, &str, &str)]) -> (String, Vec<Error>) {
+        let mut owned: Vec<_> = files
+            .iter()
+            .map(|(priority, path, text)| OwnedAnimPatch {
+                path: format!("Nemesis_Engine/mod/m{priority}/animationsetdatasinglefile/{path}.txt").into(),
+                text: (*text).to_owned(),
+                priority: *priority,
+            })
+            .collect();
+        let (patches, mut errors) = parse_patches(&mut owned, parse_patch);
+        let mut asdsf = Asdsf::parse(TEMPLATE).unwrap_or_else(|e| panic!("{e}"));
+        let lists = apply(patches, &mut asdsf, &mut errors).unwrap_or_else(|e| panic!("{e}"));
+        let text = lists.write(&asdsf).unwrap_or_else(|e| panic!("{e}"));
+        (text.replace("\r\n", "\n"), errors)
+    }
+
+    fn add(new: &str) -> String {
+        format!("<!-- MOD_CODE ~m~ OPEN -->\n{new}\n<!-- CLOSE -->\n")
+    }
+
+    #[test]
+    fn no_patch_changes_nothing() {
+        let (text, errors) = merged(&[]);
+        assert_eq!(text, TEMPLATE);
+        assert!(errors.is_empty(), "{errors:?}");
+    }
+
+    #[test]
+    fn additions_of_two_mods_are_in_the_order_of_their_priorities() {
+        let info = |path: &str| format!("{SET_A}0\n{}", add(&format!("{path}\n1\n7891816")));
+        let attack = format!("{SET_A}{}0\n", add("attackStartDW\n0\n1\nDW"));
+        let files = [(1, "D~P/A", info("11")), (2, "D~P/A", attack), (0, "D~P/A", info("10"))];
+        let (text, errors) = merged(&files.each_ref().map(|(priority, path, text)| (*priority, *path, text.as_str())));
+        assert!(errors.is_empty(), "{errors:?}");
+        let set = "2\nattackStart\n0\n1\nA1\nattackStartDW\n0\n1\nDW\n2\n10\n1\n7891816\n11\n1\n7891816\n";
+        assert!(text.contains(set), "{text}");
+    }
+
+    /// The list has its place, as `tkuc` wants it. A set that no list has is at the end.
+    #[test]
+    fn new_sets() {
+        let empty = "V3\n0\n0\n0\n0\n";
+        let header = format!("2\nA.txt\n{}B.txt\n", add("New.txt"));
+        let files =
+            [(0, "D~P/m$New", empty), (0, "D~P/$header$", &header), (0, "D~P/Plain", empty), (0, "D~P/A", empty)];
+        let (text, errors) = merged(&files);
+        assert!(errors.is_empty(), "{errors:?}");
+        assert!(text.starts_with("1\nD\\P.txt\n4\nA.txt\nNew.txt\nB.txt\nPlain.txt\nV3\n0\n0\n1\n"), "{text}");
+    }
+
+    /// As `Horsepower` has it.
+    #[test]
+    fn the_case_of_a_file_name_does_not_matter() {
+        let (text, errors) = merged(&[(0, "d~p/a", &format!("{SET_A}{}0\n", add("A2")))]);
+        assert!(errors.is_empty(), "{errors:?}");
+        assert!(text.contains("attackStart\n0\n2\nA1\nA2\n0\n"), "{text}");
+    }
+
+    #[test]
+    fn an_edit_of_no_set_is_told() {
+        let (text, errors) = merged(&[(0, "D~P/C", &format!("{SET_A}{}0\n", add("A2")))]);
+        assert_eq!(text, TEMPLATE);
+        assert!(matches!(errors.as_slice(), [Error::MissingAnimData { name, .. }] if name == "C.txt"), "{errors:?}");
+    }
 }

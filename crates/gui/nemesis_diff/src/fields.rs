@@ -19,8 +19,9 @@
 //! Byte offsets are of the text given, so that an edit replaces just what it changes.
 
 use crate::{
-    attribute,
-    schema::{FieldSchema, holds_pointers, xml_fields},
+    attribute, offset_in,
+    rewrite::lines_at,
+    schema::{Field, holds_pointers, xml_fields},
 };
 
 /// A piece of the text: where it starts, and what it is.
@@ -43,7 +44,7 @@ impl Token<'_> {
 pub struct ObjectField<'a> {
     pub name: &'a str,
     /// `None`: a field the schema does not know.
-    pub schema: Option<&'static FieldSchema>,
+    pub schema: Option<&'static Field>,
     /// 0-based, of its `<hkparam` line.
     pub line: usize,
     /// The byte offset of that line.
@@ -91,10 +92,7 @@ pub fn object_fields(object: &str) -> Vec<ObjectField<'_>> {
     let mut open: Option<Open<'_>> = None;
     let mut fields = Vec::new();
 
-    let mut at = 0;
-    for (line_index, line) in object.split_inclusive('\n').enumerate() {
-        let start = at;
-        at += line.len();
+    for (line_index, (start, line)) in lines_at(object).enumerate() {
         let trimmed = line.trim();
 
         if open.as_ref().is_some_and(|field| field.ends_before(trimmed)) {
@@ -187,7 +185,7 @@ fn param_line<'a>(line: &'a str, start: usize, (class, line_index): (Option<&str
 /// A field whose value is on the lines after its `<hkparam`.
 struct Open<'a> {
     name: &'a str,
-    schema: Option<&'static FieldSchema>,
+    schema: Option<&'static Field>,
     /// Its `<hkparam` line, and where it starts.
     line: (usize, usize),
     count: Option<Token<'a>>,
@@ -249,11 +247,6 @@ impl<'a> Open<'a> {
         };
         ObjectField { name, schema, line, at, value }
     }
-}
-
-/// Where `part` (a slice of `whole`) starts in it.
-fn offset_in(whole: &str, part: &str) -> usize {
-    part.as_ptr() as usize - whole.as_ptr() as usize
 }
 
 /// `text` with `token` replaced by `with`.

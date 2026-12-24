@@ -2,16 +2,7 @@
 //! panel.
 //!
 //! The parsers' errors carry a [`ReadableError`], whose place is taken as it is (no rendered report is
-//! read back). Each parser has an error type of its own; `From` makes one [`ParserError`] of any:
-//!
-//! | Parser                                   | Its error                                   |
-//! | ---------------------------------------- | ------------------------------------------- |
-//! | a behavior's patch (`nemesis_xml`)       | `nemesis_xml::error::Error`                 |
-//! | clip data's anim / motion / header diffs | `skyrim_anim_data::adsf::patch::de::error::Error` |
-//! | a new clip / motion                      | [`ReadableError`]                           |
-//! | the project lists (`diff_line`)          | `skyrim_anim_data::diff_line::error::Error` |
-//! | an anim set's diff                       | `skyrim_anim_data::asdsf::patch::de::error::Error` |
-//! | a whole new anim set                     | `winnow`'s `ParseError`                     |
+//! read back): those of a behavior's patch in a [`hkx::ReadError`], those of animation data as it is.
 //!
 //! ```text
 //! 3 |   <hkparam name="typoField">null</hkparam>
@@ -21,11 +12,6 @@
 
 use core::fmt;
 
-use skyrim_anim_data::{
-    adsf::patch::de::error::Error as AdsfError, asdsf::patch::de::error::Error as AsdsfError,
-    diff_line::error::Error as LinesError,
-};
-use winnow::error::{ContextError, ParseError};
 use winnow_ext::ReadableError;
 
 /// See the module docs.
@@ -74,46 +60,10 @@ impl From<ReadableError> for ParserError {
     }
 }
 
-impl From<ParseError<&str, ContextError>> for ParserError {
+impl From<hkx::ReadError> for ParserError {
     #[inline]
-    fn from(error: ParseError<&str, ContextError>) -> Self {
-        Self::of_readable(&ReadableError::from_parse(error))
-    }
-}
-
-impl From<nemesis_xml::error::Error> for ParserError {
-    fn from(error: nemesis_xml::error::Error) -> Self {
-        match error {
-            nemesis_xml::error::Error::ReadableError { source } => Self::of_readable(&source),
-            other => Self::without_place(other.to_string()),
-        }
-    }
-}
-
-impl From<AdsfError> for ParserError {
-    fn from(error: AdsfError) -> Self {
-        match error {
-            AdsfError::Readable { source } => Self::of_readable(&source),
-            other => Self::without_place(other.to_string()),
-        }
-    }
-}
-
-impl From<AsdsfError> for ParserError {
-    fn from(error: AsdsfError) -> Self {
-        match error {
-            AsdsfError::ReadableError { source } => Self::of_readable(&source),
-            other => Self::without_place(other.to_string()),
-        }
-    }
-}
-
-impl From<LinesError> for ParserError {
-    fn from(error: LinesError) -> Self {
-        match error {
-            LinesError::Readable { source } => Self::of_readable(&source),
-            other => Self::without_place(other.to_string()),
-        }
+    fn from(error: hkx::ReadError) -> Self {
+        Self::of_readable(&error.source)
     }
 }
 
@@ -125,7 +75,7 @@ mod tests {
     #[test]
     fn a_behavior_patch_error_has_its_place() {
         let patch = "<hkobject name=\"#0001\" class=\"hkbModifierList\" signature=\"0xa4180ca1\">\n  <hkparam name=\"typoField\">null</hkparam>\n</hkobject>\n";
-        let error = ParserError::from(nemesis_xml::patch::parse_nemesis_patch(patch, None).unwrap_err());
+        let error = ParserError::from(nemesis_diff::validate(patch).unwrap_err());
         assert_eq!(error.at.map(|(line, _)| line), Some(1), "{error}");
         assert!(error.message.contains("typoField"), "{error}");
     }

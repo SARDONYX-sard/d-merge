@@ -38,119 +38,62 @@ pub enum Error {
     #[snafu(display("{}", source))]
     FailedToGenerateBehaviors { source: BehaviorGenerationError },
 
-    /// [Apply patch Error] No such template `{template_name}`.
+    /// [Apply patch Error] No such template `{template_name}`, and no mod has this hkx file.
     NotFoundTemplate { template_name: String },
 
-    /// Json patch error
+    /// A patch does not fit to the template.
     #[snafu(display("[Apply patch Error to template file(`{template_name}`)]\n{source}\n"))]
-    PatchError { template_name: String, source: json_patch::JsonPatchError },
+    PatchError { template_name: String, source: hkx_patch::PatchError },
 
     /// Nemesis XML parsing error
     #[snafu(display("[Nemesis XML Patch Parsing Error `{}`]:\n{source}\n", path.display()))]
     NemesisXmlErr {
         /// input path
         path: PathBuf,
-        source: nemesis_xml::error::Error,
+        source: hkx::ReadError,
     },
 
-    /// Failed to parse adsf template
-    #[snafu(display("[animationdatasinglefile template Parse Error]{}:\n{source}", path.display()))]
-    FailedParseAdsfTemplate { source: rmp_serde::decode::Error, path: PathBuf },
+    /// A patch or the template of `animationdatasinglefile.txt` or `animationsetdatasinglefile.txt` is not valid.
+    #[snafu(display("[Animation data Parse Error] {}:\n{source}", path.display()))]
+    AnimDataParse { source: ReadableError, path: PathBuf },
 
-    /// Failed to diff line patch error
-    #[snafu(display("[{} -> {} patch Parse Error]{}:\n{source}", kind.as_str(), sub_kind.as_str(), path.display()))]
-    FailedSerializeAdsf {
-        source: skyrim_anim_data::adsf::alt::ser::SerializeError,
-        kind: AnimPatchErrKind,
-        sub_kind: AnimPatchErrSubKind,
-        path: PathBuf,
-    },
+    /// The template of the animation data is not one of this version.
+    #[snafu(display("[Animation data template Error] {}: {source}", path.display()))]
+    AnimDataPacked { source: skyrim_anim_data::packed::PackedError, path: PathBuf },
 
-    /// Failed to diff line patch error
-    #[snafu(display("[{} -> {} patch Parse Error]{}:\n{source}", kind.as_str(), sub_kind.as_str(), path.display()))]
-    FailedSerializeAsdsf {
-        source: skyrim_anim_data::asdsf::alt::ser::SerializeError,
-        kind: AnimPatchErrKind,
-        sub_kind: AnimPatchErrSubKind,
-        path: PathBuf,
-    },
+    /// A patch changes something that the template does not have.
+    #[snafu(display("[Animation data Error] {mod_id}:\nthere is no `{name}` in `{target}` to change"))]
+    MissingAnimData { mod_id: String, target: String, name: String },
 
-    /// Failed to diff line patch error
-    #[snafu(display("[{} -> {} patch Parse Error]{}:\n{source}", kind.as_str(), sub_kind.as_str(), path.display()))]
-    FailedDiffLinesPatch {
-        source: skyrim_anim_data::diff_line::error::Error,
-        kind: AnimPatchErrKind,
-        sub_kind: AnimPatchErrSubKind,
-        path: PathBuf,
-    },
+    /// A patch does not fit to the template.
+    #[snafu(display("[Animation data Error] {mod_id}:\n`{name}` in `{target}`: {source}"))]
+    AnimPatchOutOfRange { mod_id: String, target: String, name: String, source: array_patch::OutOfRange },
 
-    /// Failed to parse adsf patch
-    #[snafu(display("[animationdatasinglefile anim_data_header(Replace/Remove) patch Parse Error]{}:\n{source}", path.display()))]
-    FailedParseAdsfAnimDataHeaderPatch { source: skyrim_anim_data::adsf::patch::de::error::Error, path: PathBuf },
+    #[snafu(transparent)]
+    AdsfWrite { source: skyrim_anim_data::adsf::WriteError },
 
-    /// Failed to parse adsf patch
-    #[snafu(display("[animationdatasinglefile edit anim(Replace/Remove) patch Parse Error]{}:\n{source}", path.display()))]
-    FailedParseEditAdsfClipAnimPatch { source: skyrim_anim_data::adsf::patch::de::error::Error, path: PathBuf },
+    #[snafu(transparent)]
+    AsdsfWrite { source: skyrim_anim_data::asdsf::WriteError },
 
-    /// Failed to parse adsf patch
-    #[snafu(display("[animationdatasinglefile edit motion(Replace/Remove) patch Parse Error]{}:\n{source}", path.display()))]
-    FailedParseEditAdsfClipMotionPatch { source: skyrim_anim_data::adsf::patch::de::error::Error, path: PathBuf },
+    /// Event or variable names do not fit to their infos.
+    #[snafu(display("[Event / variable names Error] {}:\n{source}", path.display()))]
+    NamesError { path: PathBuf, source: NamesError },
 
-    /// Failed to find an animation block identified by its target and clip name.
-    #[snafu(display("[animationdatasinglefile animation not found] target: {target}, name_clip: {name_clip}"))]
-    MissingAdsfAnimClip { target: String, name_clip: String },
+    /// A patched template cannot be written.
+    #[snafu(display("[hkx Write Error] {}:\n{source}", path.display()))]
+    HkxWriteError { path: PathBuf, source: hkx::WriteError },
 
-    /// Failed to find a motion block identified by its target and index.
-    #[snafu(display("[animationdatasinglefile motion not found] target: {target}, index: {index}"))]
-    MissingAdsfMotion { target: String, index: String },
+    /// A template cannot be read.
+    #[snafu(display("[hkx template Read Error] {}:\n{source}", path.display()))]
+    TemplateError { path: PathBuf, source: hkx::bytes::read::ReadError },
 
-    /// Failed to parse asdsf patch
-    #[snafu(display("[animationsetdatasinglefile add patch Parse Error]{}:\n{source}", path.display()))]
-    FailedParseAsdsfPatch { source: ReadableError, path: PathBuf },
+    /// An XML template cannot be read.
+    #[snafu(display("[hkx template Read Error(XML)] {}:\n{source}", path.display()))]
+    TemplateXmlError { path: PathBuf, source: hkx::xml::read::ReadError },
 
-    /// Failed to parse adsf patch
-    #[snafu(display("[animationsetdatasinglefile edit(Replace/Remove) patch Parse Error]{}:\n{source}", path.display()))]
-    FailedParseEditAsdsfPatch { source: skyrim_anim_data::asdsf::patch::de::error::Error, path: PathBuf },
-
-    /// Failed to parse adsf patch
-    #[snafu(display("[animationdatasinglefile add patch Parse Error]{}:\n{source}", path.display()))]
-    FailedParseAdsfPatch { source: ReadableError, path: PathBuf },
-
-    /// hkbBehaviorGraphData/hkbBehaviorGraphStringData missing or length check error.
-    #[snafu(display("{}:\n {source}", path.display()))]
-    DedupEventVariableError { path: PathBuf, source: serde_hkx_features::id_maker::DedupError },
-
-    /// serde_hkx serialize error.
-    #[snafu(display("[serde_hkx Ser Error] {}:\n {source}", path.display()))]
-    HkxSerError { path: PathBuf, source: serde_hkx::errors::ser::Error },
-
-    /// serde_hkx Deserialize error.
-    #[snafu(display("[serde_hkx De Error] {}:\n {source}", path.display()))]
-    HkxDeError { path: PathBuf, source: serde_hkx::errors::de::Error },
-
-    /// Deserialize template error
-    #[snafu(display("[hkx template Parsing Error]{}:\n{source}", path.display()))]
-    TemplateError {
-        /// input path
-        path: PathBuf,
-        source: rmp_serde::decode::Error,
-    },
-
-    /// Deserialize template error
-    #[snafu(display("[hkx template Parsing Error(XML)]{}:\n{source}", path.display()))]
-    TemplateXmlError {
-        /// input path
-        path: PathBuf,
-        source: simd_json::Error,
-    },
-
-    /// (De)Serialize json error
-    #[snafu(display( "[JSON -> ClassMap Error] {}:\n{source}\n\n{}", path.display(), JSON_TO_CLASSMAP_HELP))]
-    JsonToClassMapError {
-        /// input path
-        path: PathBuf,
-        source: simd_json::Error,
-    },
+    /// The objects of a template cannot be numbered.
+    #[snafu(display("[hkx template Id Error] {}:\n{source}", path.display()))]
+    TemplateIdError { path: PathBuf, source: hkxcmd_ids::IdError },
 
     /// (De)Serialize json error
     #[snafu(display("[Json serde error] {}:\n {source}", path.display()))]
@@ -163,10 +106,6 @@ pub enum Error {
     /// Path must be utf-8.
     #[snafu(display("Expected utf-8 path. but got {}", path.display()))]
     NonUtf8Path { path: PathBuf },
-
-    /// Unsupported Template path
-    #[snafu(display("Expected `.bin`, `.xml` extension template file. but got {}", path.display()))]
-    UnsupportedTemplatePath { path: PathBuf },
 
     /// Failed to parse path as nemesis path
     #[snafu(display("Failed to parse path as nemesis path:\n{source}"))]
@@ -194,64 +133,14 @@ pub enum Error {
     JoinError { source: tokio::task::JoinError },
 }
 
-const JSON_TO_CLASSMAP_HELP: &str = "\
-To users:
-Failed to convert the patched JSON into the internal HKX representation.
+/// Why the event or variable names of a behavior are wrong.
+#[derive(Debug, Clone, PartialEq, Eq, snafu::Snafu)]
+pub enum NamesError {
+    #[snafu(display("there is no `{class}` with the id `{id}`"))]
+    Missing { id: String, class: &'static str },
 
-Technical details:
-Multiple HKX classes were assigned to the same pointer ID.
-A single pointer is expected to reference only one class.
-
-Example:
-- Add: #tkuc$148/hkbClipGenerator
-- Add: #tkuc$148/hkbStateMachineStateInfo
-
-Common cause:
-This often indicates that patches for different versions of the same mod
-were applied simultaneously. For example, different TkDodge versions may
-reuse the same pointer IDs while defining different HKX classes.
-
-Please verify that only patches matching your installed mod version is present.
-";
-
-#[derive(Debug, Clone)]
-pub enum AnimPatchErrKind {
-    Adsf,
-    Asdsf,
-}
-
-impl AnimPatchErrKind {
-    const fn as_str(&self) -> &'static str {
-        match self {
-            Self::Adsf => "animationdatasinglefile",
-            Self::Asdsf => "animationsetdatasinglefile",
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-pub enum AnimPatchErrSubKind {
-    /// kind: adsf
-    ProjectNamesHeader,
-    /// kind: adsf
-    AnimDataHeader,
-
-    /// kind: asdsf
-    TxtProjectHeader,
-
-    /// kind: asdsf
-    SubTxtHeader,
-}
-
-impl AnimPatchErrSubKind {
-    const fn as_str(&self) -> &'static str {
-        match self {
-            Self::ProjectNamesHeader => "project names header",
-            Self::SubTxtHeader => "sub txt names header",
-            Self::AnimDataHeader => "anim header",
-            Self::TxtProjectHeader => "txt project header",
-        }
-    }
+    #[snafu(display("the lengths of these arrays must be the same: {differences}\n  in {id} hkbBehaviorGraphData"))]
+    Lengths { id: String, differences: String },
 }
 
 #[derive(Debug, Clone)]

@@ -1,15 +1,13 @@
-use std::borrow::Cow;
-
 use fnis_list::{
     combinator::Trigger,
     patterns::pair_and_kill::{ActorRole, AnimObject, FNISPairedAndKillAnimation},
 };
-use json_patch::{ValueWithPriority, json_path, json_value};
+use hkx_patch::hkx_value;
 
 use crate::{
     collect::owned::OwnedFnisInjection,
     patch_gen::{
-        JsonPatchPairs,
+        Patch, Patches, array_of,
         classes::{
             ClipGenerator, StateInfo, StateMachine, new_anim_object, new_clip_trigger_array, new_variable_binding_set,
         },
@@ -26,7 +24,7 @@ use crate::{
 pub(super) fn new_pair_patches<'a>(
     paired_and_kill_animation: FNISPairedAndKillAnimation<'a>,
     owned_data: &'a OwnedFnisInjection,
-) -> (JsonPatchPairs<'a>, JsonPatchPairs<'a>) {
+) -> (Patches<'a>, Patches<'a>) {
     let class_indexes: [&'a str; 22] = std::array::from_fn(|_| owned_data.next_class_name_attribute());
 
     let player_event = paired_and_kill_animation.anim_event;
@@ -65,9 +63,9 @@ pub(super) fn new_pair_patches<'a>(
 
     // Push and register the Root `hkbStateMachineStateInfo`(`MT_PairedAnimationsBehavior`) for both Player and NPC.
     seq_patches.push(new_seq_push(
-        json_path!["#0724", "hkbStateMachine", "states"],
+        array_of("#0724", "hkbStateMachine", "states"),
         priority,
-        json_value!([class_indexes[0], class_indexes[11]]),
+        hkx_value!([class_indexes[0], class_indexes[11]]),
     ));
 
     // Associate the number of times an assigned index occurs with the name of the AnimObject at that time, and use this association to reference the eventID.
@@ -107,7 +105,7 @@ pub(super) fn new_pair_patches<'a>(
 }
 
 /// What the first actor plays: `$RI` to `$RI+10`.
-fn player_patches<'a>(paired: &PairedAnimation<'a, '_>, one_patches: &mut JsonPatchPairs<'a>) {
+fn player_patches<'a>(paired: &PairedAnimation<'a, '_>, one_patches: &mut Patches<'a>) {
     let PairedAnimation {
         animation,
         class_indexes,
@@ -147,7 +145,7 @@ fn player_patches<'a>(paired: &PairedAnimation<'a, '_>, one_patches: &mut JsonPa
     one_patches.push(new_variable_binding_set(
         class_indexes[2],
         priority,
-        json_value!([
+        hkx_value!([
             {
                 "memberPath": "isActive",
                 "variableIndex": 51, // bIsSynced
@@ -184,7 +182,7 @@ fn player_patches<'a>(paired: &PairedAnimation<'a, '_>, one_patches: &mut JsonPa
     one_patches.push(new_variable_binding_set(
         class_indexes[5],
         priority,
-        json_value!([
+        hkx_value!([
             {
                 "memberPath": "isActive",
                 "variableIndex": 58, // 2_FootScuffLeft
@@ -240,7 +238,7 @@ fn player_patches<'a>(paired: &PairedAnimation<'a, '_>, one_patches: &mut JsonPa
 }
 
 /// What the other actor plays: `$RI+11` to `$RI+21`.
-fn npc_patches<'a>(paired: &PairedAnimation<'a, '_>, one_patches: &mut JsonPatchPairs<'a>) {
+fn npc_patches<'a>(paired: &PairedAnimation<'a, '_>, one_patches: &mut Patches<'a>) {
     let PairedAnimation {
         animation,
         class_indexes,
@@ -281,7 +279,7 @@ fn npc_patches<'a>(paired: &PairedAnimation<'a, '_>, one_patches: &mut JsonPatch
     one_patches.push(new_variable_binding_set(
         class_indexes[13],
         priority,
-        json_value!([
+        hkx_value!([
             {
                 "memberPath": "isActive",
                 "variableIndex": 51, // bIsSynced
@@ -318,7 +316,7 @@ fn npc_patches<'a>(paired: &PairedAnimation<'a, '_>, one_patches: &mut JsonPatch
     one_patches.push(new_variable_binding_set(
         class_indexes[16],
         priority,
-        json_value!([
+        hkx_value!([
             {
                 "memberPath": "isActive",
                 "variableIndex": 58, // 2_FootScuffLeft
@@ -382,11 +380,11 @@ fn new_clip_trigger_array_patch<'a>(
     triggers: &[Trigger],
     duration: f32,
     priority: usize,
-) -> (Vec<Cow<'a, str>>, ValueWithPriority<'a>) {
+) -> Patch<'a> {
     let mut trigger_values = Vec::with_capacity(fixed_event_ids.len() + triggers.len());
 
     trigger_values.extend(triggers.iter().map(|Trigger { event, time }| {
-        json_value!({
+        hkx_value!({
             "localTime": *time,
             "event": {
                 "id": format!("$eventID[{event}]$"),
@@ -399,7 +397,7 @@ fn new_clip_trigger_array_patch<'a>(
     }));
 
     trigger_values.extend(fixed_event_ids.iter().map(|&id| {
-        json_value!({
+        hkx_value!({
             "localTime": duration,
             "event": {
                 "id": id,
@@ -411,5 +409,5 @@ fn new_clip_trigger_array_patch<'a>(
         })
     }));
 
-    new_clip_trigger_array(class_index, priority, json_value!(trigger_values))
+    new_clip_trigger_array(class_index, priority, hkx_value!(trigger_values))
 }

@@ -26,6 +26,9 @@
 
 use std::collections::BTreeMap;
 
+use fast_hash::HashMap;
+use nemesis_diff::normalize;
+
 use super::{Behavior, Workspace};
 
 /// The branch of a history kept before branches, and of a new one.
@@ -40,10 +43,10 @@ pub fn now() -> u64 {
 }
 
 /// `(behavior's meshes_path, object id)`, e.g. `("meshes/actors/character/behaviors/0_master.bin", "#0106")`.
-pub type ObjectKey = (String, String);
+pub type ObjectKey<'a> = (&'a str, &'a str);
 
 /// What happened to an object in a revision, as git's status letters.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum ChangeKind {
     /// `A`: not in the revision before.
     Added,
@@ -64,7 +67,7 @@ impl ChangeKind {
 }
 
 /// One object of a revision.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct ObjectChange {
     /// e.g. `meshes/actors/character/behaviors/0_master.bin`
     pub behavior: String,
@@ -75,8 +78,20 @@ pub struct ObjectChange {
     pub text: Option<String>,
 }
 
+impl ObjectChange {
+    /// Without its text.
+    fn of((behavior, id): ObjectKey<'_>, kind: ChangeKind) -> Self {
+        Self { behavior: behavior.to_owned(), id: id.to_owned(), kind, text: None }
+    }
+
+    #[inline]
+    pub fn key(&self) -> ObjectKey<'_> {
+        (&self.behavior, &self.id)
+    }
+}
+
 /// One revision. See the module docs.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct Revision {
     /// 1, 2, ...
     pub number: u32,
@@ -91,7 +106,7 @@ pub struct Revision {
 }
 
 /// See the module docs.
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct History {
     /// Every revision of every branch, by number.
@@ -114,11 +129,11 @@ pub enum Origin {
 }
 
 /// The changed objects of the work now, by key: what a revision compares to.
-fn current(workspace: &Workspace) -> BTreeMap<ObjectKey, &str> {
-    let mut found = BTreeMap::new();
+fn current(workspace: &Workspace) -> HashMap<ObjectKey<'_>, &str> {
+    let mut found = HashMap::default();
     for behavior in &workspace.behaviors {
         for (id, text) in behavior.edits.iter().chain(&behavior.added) {
-            found.insert((behavior.meshes_path.clone(), id.clone()), text.as_str());
+            found.insert((behavior.meshes_path.as_str(), id.as_str()), text.as_str());
         }
     }
     found
@@ -174,17 +189,17 @@ impl History {
     }
 
     /// What the work was at the last revision of its branch. Empty without one.
-    fn head(&self) -> BTreeMap<ObjectKey, &str> {
+    fn head(&self) -> HashMap<ObjectKey<'_>, &str> {
         self.state_at(self.head_number())
     }
 
     /// What the work was at revision `number`: it and its parents replayed. `0`: before the first, the
     /// template as it is.
-    pub fn state_at(&self, number: u32) -> BTreeMap<ObjectKey, &str> {
-        let mut state = BTreeMap::new();
+    fn state_at(&self, number: u32) -> HashMap<ObjectKey<'_>, &str> {
+        let mut state = HashMap::default();
         let log = self.log_from(number);
         for change in log.iter().rev().flat_map(|revision| &revision.changes) {
-            let key = (change.behavior.clone(), change.id.clone());
+            let key = change.key();
             match &change.text {
                 Some(text) => state.insert(key, text.as_str()),
                 None => state.remove(&key),
@@ -193,28 +208,29 @@ impl History {
         state
     }
 
+    /// The text of object `key` at revision `number`: what [`Self::state_at`] has for it. `None`: not changed until
+    /// then, or gone.
+    pub fn text_at(&self, number: u32, key: ObjectKey<'_>) -> Option<&str> {
+        let mut newest_first = self.log_from(number).into_iter().flat_map(|revision| &revision.changes);
+        newest_first.find(|change| change.key() == key)?.text.as_deref()
+    }
+
     /// What the work changes since the last revision, by behavior and id. The `text`s are not kept:
     /// they are the work's.
     pub fn pending(&self, workspace: &Workspace) -> Vec<ObjectChange> {
         let (head, now) = (self.head(), current(workspace));
         let mut changes = Vec::new();
         for (key, text) in &now {
-            let kind = match head.get(key) {
-                None => ChangeKind::Added,
-                Some(before) if before != text => ChangeKind::Modified,
-                Some(_) => continue,
-            };
-            changes.push(ObjectChange { behavior: key.0.clone(), id: key.1.clone(), kind, text: None });
+            match head.get(key) {
+                None => changes.push(ObjectChange::of(*key, ChangeKind::Added)),
+                Some(before) if before != text => changes.push(ObjectChange::of(*key, ChangeKind::Modified)),
+                Some(_) => {}
+            }
         }
-        for key in head.keys().filter(|key| !now.contains_key(*key)) {
-            changes.push(ObjectChange {
-                behavior: key.0.clone(),
-                id: key.1.clone(),
-                kind: ChangeKind::Removed,
-                text: None,
-            });
-        }
-        changes.sort_by(|a, b| (&a.behavior, &a.id).cmp(&(&b.behavior, &b.id)));
+        let removed = head.keys().filter(|key| !now.contains_key(*key));
+        changes.extend(removed.map(|key| ObjectChange::of(*key, ChangeKind::Removed)));
+
+        changes.sort_by(|a, b| a.key().cmp(&b.key()));
         changes
     }
 
@@ -226,8 +242,7 @@ impl History {
             return None;
         }
         for change in &mut changes {
-            let key = (change.behavior.clone(), change.id.clone());
-            change.text = now.get(&key).map(|text| (*text).to_owned());
+            change.text = now.get(&change.key()).map(|text| (*text).to_owned());
         }
         let parent = self.head_number();
         let number = self.revisions.iter().map(|revision| revision.number).max().unwrap_or(0) + 1;
@@ -239,11 +254,11 @@ impl History {
     }
 
     /// The revisions of the branch that changed `key`, newest first: GitLens' "File History".
-    pub fn of_object<'a>(&'a self, key: &'a ObjectKey) -> Vec<(&'a Revision, &'a ObjectChange)> {
+    pub fn of_object(&self, key: ObjectKey<'_>) -> Vec<(&Revision, &ObjectChange)> {
         let log = self.log();
         log.into_iter()
             .filter_map(|revision| {
-                let change = revision.changes.iter().find(|change| change.behavior == key.0 && change.id == key.1)?;
+                let change = revision.changes.iter().find(|change| change.key() == key)?;
                 Some((revision, change))
             })
             .collect()
@@ -269,17 +284,17 @@ impl History {
     /// the template's, if it has the object). See the module docs.
     ///
     /// e.g. template `a`, `b`; #1 makes `b` `B`; the work adds `c` -> `Template`, `Revision(1)`, `Working`
-    pub fn blame(&self, key: &ObjectKey, template: Option<&str>, now: &str) -> Vec<Origin> {
-        let mut text = template.unwrap_or_default().to_owned();
+    ///
+    /// The lines are those of the [`normalize`]d `now`: one pointer per line, in whatever way a text writes them.
+    pub fn blame(&self, key: ObjectKey<'_>, template: Option<&str>, now: &str) -> Vec<Origin> {
+        let mut text = normalize(template.unwrap_or_default());
         let mut origins = vec![Origin::Template; text.lines().count()];
-        let mut versions: Vec<(Origin, String)> = self
-            .of_object(key)
-            .into_iter()
-            .rev()
-            .map(|(revision, change)| (Origin::Revision(revision.number), change.text.clone().unwrap_or_default()))
-            .collect();
-        versions.push((Origin::Working, now.to_owned()));
-        for (origin, next) in versions {
+
+        let committed = self.of_object(key).into_iter().rev();
+        let committed = committed
+            .map(|(revision, change)| (Origin::Revision(revision.number), change.text.as_deref().unwrap_or_default()));
+        for (origin, next) in committed.chain([(Origin::Working, now)]) {
+            let next = normalize(next);
             origins = carry_origins(&text, &next, &origins, origin);
             text = next;
         }
@@ -303,11 +318,11 @@ fn carry_origins(old: &str, new: &str, old_origins: &[Origin], origin: Origin) -
 }
 
 /// Sets object `id` of `behavior` to `text`: an edit of the template, a new object, or (`None`) gone.
-fn set_object(behavior: &mut Behavior, id: &str, text: Option<String>) {
+fn set_object(behavior: &mut Behavior, id: &str, text: Option<&str>) {
     match text {
-        Some(text) if behavior.template_object(id).is_some() => behavior.set_text(id, &text),
+        Some(text) if behavior.template_object(id).is_some() => behavior.set_text(id, text),
         Some(text) => {
-            behavior.added.insert(id.to_owned(), text);
+            behavior.added.insert(id.to_owned(), text.to_owned());
         }
         None => {
             behavior.edits.remove(id);
@@ -343,31 +358,26 @@ impl Workspace {
     /// Puts object `id` of the behavior at `behavior` as it was at revision `number`: as git's
     /// `restore --source <rev> <file>`. The work's history stays: it is a change to commit.
     pub fn restore_object(&mut self, behavior: usize, id: &str, number: u32) {
-        let Some(of) = self.behaviors.get(behavior) else { return };
-        let key = (of.meshes_path.clone(), id.to_owned());
-        let text = self.history.state_at(number).get(&key).map(|text| (*text).to_owned());
-        set_object(&mut self.behaviors[behavior], id, text);
+        let Some(of) = self.behaviors.get_mut(behavior) else { return };
+        let text = self.history.text_at(number, (&of.meshes_path, id));
+        set_object(of, id, text);
     }
 
     /// Puts the whole work as it was at revision `number`: as git's `restore --source <rev> .`. Its
     /// history stays, and what differs is a change to commit. Returns the objects of behaviors the
     /// work no longer has, which can not be put back.
     pub fn restore_revision(&mut self, number: u32) -> usize {
-        let then: BTreeMap<ObjectKey, String> =
-            self.history.state_at(number).into_iter().map(|(key, text)| (key, text.to_owned())).collect();
-        let mut missing = 0;
+        let then = self.history.state_at(number);
         for of in &mut self.behaviors {
-            let now: Vec<String> = of.edits.keys().chain(of.added.keys()).cloned().collect();
-            for id in now {
-                let key = (of.meshes_path.clone(), id);
-                if !then.contains_key(&key) {
-                    set_object(of, &key.1, None);
-                }
-            }
+            let Behavior { meshes_path, edits, added, .. } = of;
+            edits.retain(|id, _| then.contains_key(&(meshes_path.as_str(), id.as_str())));
+            added.retain(|id, _| then.contains_key(&(meshes_path.as_str(), id.as_str())));
         }
+
+        let mut missing = 0;
         for ((behavior, id), text) in then {
             match self.behaviors.iter_mut().find(|of| of.meshes_path == behavior) {
-                Some(of) => set_object(of, &id, Some(text)),
+                Some(of) => set_object(of, id, Some(text)),
                 None => missing += 1,
             }
         }
@@ -433,8 +443,9 @@ mod tests {
         let revision = &history.revisions[1];
         assert_eq!((revision.message.as_str(), revision.changes.len()), ("second", 3));
         assert_eq!(history.revisions[0].message, "first");
-        let head = history.head();
-        assert_eq!(head.values().copied().collect::<Vec<_>>(), ["2", "1"], "a and c, b gone");
+        let mut head: Vec<_> = history.head().into_iter().map(|((_, id), text)| (id, text)).collect();
+        head.sort_unstable();
+        assert_eq!(head, [("a", "2"), ("c", "1")], "b is gone");
     }
 
     #[test]
@@ -446,9 +457,9 @@ mod tests {
         history.commit(&second, "second", 11);
         second.history = history;
 
-        let key = (second.behaviors[0].meshes_path.clone(), "a".to_owned());
+        let key = (second.behaviors[0].meshes_path.as_str(), "a");
         let numbers: Vec<u32> =
-            second.history.of_object(&key).into_iter().map(|(revision, _)| revision.number).collect();
+            second.history.of_object(key).into_iter().map(|(revision, _)| revision.number).collect();
         assert_eq!(numbers, [2, 1], "newest first");
 
         second.restore_object(0, "a", 1);
@@ -505,10 +516,10 @@ mod tests {
     #[test]
     fn blame_tells_the_revision_of_each_line() {
         let mut workspace = work(&[("a", "x\nB\n")]);
-        let key = (workspace.behaviors[0].meshes_path.clone(), "a".to_owned());
+        let key = (workspace.behaviors[0].meshes_path.as_str(), "a");
         let mut history = std::mem::take(&mut workspace.history);
         history.commit(&workspace, "b", 10);
-        let origins = history.blame(&key, Some("x\nb\n"), "x\nB\nc\n");
+        let origins = history.blame(key, Some("x\nb\n"), "x\nB\nc\n");
         assert_eq!(origins, [Origin::Template, Origin::Revision(1), Origin::Working]);
     }
 

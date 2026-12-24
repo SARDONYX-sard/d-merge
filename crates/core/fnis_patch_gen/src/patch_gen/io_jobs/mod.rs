@@ -3,12 +3,14 @@
 pub(super) mod config;
 pub(super) mod fnis_aa;
 pub(super) mod hkx;
+mod unique;
 
 use std::sync::Arc;
 
 use rayon::prelude::*;
 
 pub(super) use self::hkx::{AnimKind, ConversionJob};
+use self::unique::keep_last_writers;
 use crate::{
     config::OutPutTarget,
     errors::Error,
@@ -71,6 +73,8 @@ fn run_conversion_jobs(
     tracing::debug!("jobs to run: {:#?}", jobs);
 
     let (hkx_jobs, namespace_config_jobs, slot_config_jobs) = partition_jobs(jobs);
+    let namespace_config_jobs = keep_last_writers(namespace_config_jobs, |job| &job.output_path);
+    let slot_config_jobs = keep_last_writers(slot_config_jobs, |job| &job.output_path);
 
     let mut hkx_errors = vec![];
     let mut namespace_config_errors = vec![];
@@ -94,7 +98,7 @@ fn run_conversion_jobs(
     errors
 }
 
-/// Partitions jobs into three buckets in a single parallel pass.
+/// Partitions jobs into three buckets in a single parallel pass. The order in each bucket stays.
 fn partition_jobs(
     jobs: Vec<AnimIoJob>,
 ) -> (Vec<ConversionJob>, Vec<FnisAANamespaceConfigJob>, Vec<FnisAASlotConfigJob>) {

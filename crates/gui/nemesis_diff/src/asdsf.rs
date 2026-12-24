@@ -18,18 +18,20 @@
 //! ```
 //! An attack is `trigger`, `0|1`, `clip count`, clip names.
 
+use std::{borrow::Cow, rc::Rc};
+
 /// One anim set.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AnimSet {
+pub struct AnimSet<'a> {
     /// Patch folder, e.g. `DefaultMaleData~DefaultMale`
-    pub project: String,
+    pub project: Rc<str>,
     /// e.g. `_MTSolo.txt`
-    pub file: String,
+    pub file: &'a str,
     /// From `V3` to its last anim info, each line ending with `\n`.
-    pub text: String,
+    pub text: Cow<'a, str>,
 }
 
-impl AnimSet {
+impl AnimSet<'_> {
     /// `project/file`, e.g. `DefaultMaleData~DefaultMale/_MTSolo.txt` (its patch path).
     pub fn id(&self) -> String {
         format!("{}/{}", self.project, self.file)
@@ -40,15 +42,9 @@ impl AnimSet {
 ///
 /// # Errors
 /// The text does not have the layout above (the line number is in the message).
-pub fn anim_sets(asdsf: &str) -> Result<Vec<AnimSet>, String> {
-    let mut lines = Lines { lines: asdsf.lines().collect(), at: 0 };
-
-    let project_count = lines.number()?;
-    let mut projects = Vec::with_capacity(project_count);
-    for _ in 0..project_count {
-        // `DefaultMaleData\DefaultMale.txt` -> `DefaultMaleData~DefaultMale`
-        projects.push(lines.next()?.trim_end_matches(".txt").replace(['\\', '/'], "~"));
-    }
+pub fn anim_sets(asdsf: &str) -> Result<Vec<AnimSet<'_>>, String> {
+    let mut lines = Lines::new(asdsf);
+    let projects = lines.counted()?;
 
     let mut sets = Vec::new();
     for project in projects {
@@ -58,32 +54,37 @@ pub fn anim_sets(asdsf: &str) -> Result<Vec<AnimSet>, String> {
             Some("V3") => continue,
             Some(_) => {}
         }
-        let file_count = lines.number()?;
-        let files: Vec<String> = (0..file_count).map(|_| lines.next().map(str::to_string)).collect::<Result<_, _>>()?;
+        let files = lines.counted()?;
 
+        // `DefaultMaleData\DefaultMale.txt` -> `DefaultMaleData~DefaultMale`
+        let project: Rc<str> = project.trim_end_matches(".txt").replace(['\\', '/'], "~").into();
         for file in files {
-            let start = lines.at;
+            let (start, line) = (lines.start, lines.line);
             if lines.next()? != "V3" {
-                return Err(format!("{project}/{file}: line {}: expected `V3`", start + 1));
+                return Err(format!("{project}/{file}: line {}: expected `V3`", line + 1));
             }
-            let triggers = lines.number()?;
-            lines.skip(triggers)?;
-            let conditions = lines.number()?;
-            lines.skip(conditions * 3)?;
-            for _ in 0..lines.number()? {
-                lines.skip(2)?; // trigger, 0|1
-                let clips = lines.number()?;
-                lines.skip(clips)?;
-            }
+            lines.skip_to_anim_infos()?;
             let anim_infos = lines.number()?;
-            lines.skip(anim_infos * 3)?;
+            lines.skip(anim_infos.saturating_mul(3))?;
 
-            let mut text = lines.lines[start..lines.at].join("\n");
-            text.push('\n');
-            sets.push(AnimSet { project: project.clone(), file, text });
+            let text = with_line_ends(&asdsf[start..lines.start]);
+            sets.push(AnimSet { project: Rc::clone(&project), file, text });
         }
     }
     Ok(sets)
+}
+
+/// `text` with every line ending with `\n`: borrowed if they do.
+fn with_line_ends(text: &str) -> Cow<'_, str> {
+    if text.ends_with('\n') && !text.contains('\r') {
+        return Cow::Borrowed(text);
+    }
+    let mut out = String::with_capacity(text.len() + 1);
+    for line in text.lines() {
+        out.push_str(line);
+        out.push('\n');
+    }
+    Cow::Owned(out)
 }
 
 /// `set` (an [`AnimSet::text`]) with more animations at the end of its anim infos, which come last in
@@ -99,25 +100,15 @@ pub fn anim_sets(asdsf: &str) -> Result<Vec<AnimSet>, String> {
 /// # Errors
 /// The set does not have the layout in the module docs.
 pub fn add_anim_infos(set: &str, infos: &[[String; 3]]) -> Result<String, String> {
-    let mut lines = Lines { lines: set.lines().collect(), at: 0 };
+    let mut lines = Lines::new(set);
     lines.skip(1)?; // `V3`
-    let triggers = lines.number()?;
-    lines.skip(triggers)?;
-    let conditions = lines.number()?;
-    lines.skip(conditions * 3)?;
-    for _ in 0..lines.number()? {
-        lines.skip(2)?; // trigger, 0|1
-        let clips = lines.number()?;
-        lines.skip(clips)?;
-    }
+    lines.skip_to_anim_infos()?;
     lines.number()?; // the count: not trusted, as earlier pushes did not change it either
-    let old: Vec<&[&str]> = lines.lines[lines.at..].chunks(3).collect();
-    let is_there = |info: &[String; 3]| old.iter().any(|existing| existing.iter().eq(info.iter()));
-    let new: Vec<&[String; 3]> = infos.iter().filter(|info| !is_there(info)).collect();
+    let old: Vec<&str> = set[lines.start..].lines().collect();
+    let is_there = |info: &[String; 3]| old.chunks(3).any(|existing| existing.iter().eq(info));
 
-    let mut out = lines.lines.join("\n");
-    out.push('\n');
-    for line in new.into_iter().flatten() {
+    let mut out = with_line_ends(set).into_owned();
+    for line in infos.iter().filter(|info| !is_there(info)).flatten() {
         out.push_str(line);
         out.push('\n');
     }
@@ -126,24 +117,53 @@ pub fn add_anim_infos(set: &str, infos: &[[String; 3]]) -> Result<String, String
 
 /// Line cursor with errors that tell the line number.
 struct Lines<'a> {
-    lines: Vec<&'a str>,
-    at: usize,
+    text: &'a str,
+    /// The byte the next line starts at.
+    start: usize,
+    /// The 0-based number of the next line.
+    line: usize,
 }
 
 impl<'a> Lines<'a> {
+    const fn new(text: &'a str) -> Self {
+        Self { text, start: 0, line: 0 }
+    }
+
     fn peek(&self) -> Option<&'a str> {
-        self.lines.get(self.at).copied()
+        self.text[self.start..].lines().next()
     }
 
     fn next(&mut self) -> Result<&'a str, String> {
-        let line = self.peek().ok_or_else(|| format!("line {}: unexpected end", self.at + 1))?;
-        self.at += 1;
-        Ok(line)
+        let end = || format!("line {}: unexpected end", self.line + 1);
+        let whole = self.text[self.start..].split_inclusive('\n').next().ok_or_else(end)?;
+        self.start += whole.len();
+        self.line += 1;
+        Ok(whole.lines().next().unwrap_or_default())
+    }
+
+    /// The lines after a line that tells how many they are. e.g. `2`, `a.txt`, `b.txt` -> `a.txt`, `b.txt`
+    fn counted(&mut self) -> Result<Vec<&'a str>, String> {
+        let count = self.number()?;
+        (0..count).map(|_| self.next()).collect()
+    }
+
+    /// From after the `V3` of a set to the count of its anim infos.
+    fn skip_to_anim_infos(&mut self) -> Result<(), String> {
+        let triggers = self.number()?;
+        self.skip(triggers)?;
+        let conditions = self.number()?;
+        self.skip(conditions.saturating_mul(3))?;
+        for _ in 0..self.number()? {
+            self.skip(2)?; // trigger, 0|1
+            let clips = self.number()?;
+            self.skip(clips)?;
+        }
+        Ok(())
     }
 
     fn number(&mut self) -> Result<usize, String> {
         let line = self.next()?;
-        line.trim().parse().map_err(|_| format!("line {}: expected a number, got `{line}`", self.at))
+        line.trim().parse().map_err(|_| format!("line {}: expected a number, got `{line}`", self.line))
     }
 
     fn skip(&mut self, n: usize) -> Result<(), String> {
@@ -153,6 +173,7 @@ impl<'a> Lines<'a> {
         Ok(())
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;

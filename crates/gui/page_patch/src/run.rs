@@ -20,13 +20,15 @@ use mod_info::ModType;
 use rayon::{iter::Either, prelude::*};
 use skyrim_data_dir::Runtime;
 
+use crate::conflicts::Collector;
+
 /// One merge at a time; see the module docs.
 #[derive(Debug, Default)]
 pub(crate) struct PatchRun {
     /// When the current merge started. `None` when none is running.
     started: Option<std::time::Instant>,
     progress: Arc<PatchProgress>,
-    /// It only writes what each mod changes: its end is no "patched" for the user.
+    /// It only looks at what each mod changes: its end is no "patched" for the user.
     is_scan: bool,
     /// A check nobody asked for, in the background: it says nothing.
     is_quiet: bool,
@@ -59,35 +61,35 @@ impl PatchRun {
                 output_patch_json: enable_debug_output,
                 output_merged_json: enable_debug_output,
                 output_merged_xml: enable_debug_output,
-                patch_json_only: false,
             },
+            None,
         );
     }
 
-    /// Runs the merge only up to writing what each mod changes, for the conflict check.
-    /// The old files go first: a mod that is off now must not be read from them.
-    pub(crate) fn start_patch_json(
+    /// Runs the merge only up to knowing what each mod changes, which it shows to `collector`, for the
+    /// conflict check.
+    pub(crate) fn start_check(
         &mut self,
         ctx: &egui::Context,
         settings: &PatchSettings,
         runtime: &tokio::runtime::Runtime,
         quiet: bool,
+        collector: Arc<Collector>,
     ) {
         self.started = Some(std::time::Instant::now());
         self.is_scan = true;
         self.is_quiet = quiet;
         self.progress.clear();
-        let _no_old_files = std::fs::remove_dir_all(crate::conflicts::debug_patches_dir(settings.current_output_dir()));
         self.spawn(
             ctx,
             settings,
             runtime,
             behavior_merge::DebugOptions {
-                output_patch_json: true,
+                output_patch_json: false,
                 output_merged_json: false,
                 output_merged_xml: false,
-                patch_json_only: true,
             },
+            Some(Box::new(move |patches| collector.inspect(patches))),
         );
     }
 
@@ -102,6 +104,7 @@ impl PatchRun {
         settings: &PatchSettings,
         runtime: &tokio::runtime::Runtime,
         debug: behavior_merge::DebugOptions,
+        patch_inspector: behavior_merge::PatchInspectorFn,
     ) {
         let (skyrim_data_dir, is_vfs, mod_list) = match settings.behavior.mode {
             DataMode::Vfs => (&settings.vfs.skyrim_data_dir, true, &settings.vfs.mod_list),
@@ -121,24 +124,23 @@ impl PatchRun {
         };
         let progress = Arc::clone(&self.progress);
         let ctx = ctx.clone();
-        let debug_only = debug.patch_json_only;
         let config = behavior_merge::Config {
             resource_dir: template_dir.to_string().into(),
             output_dir: settings.current_output_dir().to_owned().into(),
             output_target,
             status_report: Some(Box::new(move |status| progress.apply(status, &ctx))),
             parser_mode: to_nemesis_parser_mode(*parser_mode),
-            hack_options: Some(behavior_merge::HackOptions::enable_all()),
             debug,
             skyrim_data_dir_glob: Some(skyrim_data_dir.clone()),
             generate_fnis_esp: *generate_fnis_esp,
             skeleton_arm_fix: *skeleton_arm_fix,
             // A conflict check sees them, to tell what is hidden.
-            hidden_patches: if settings.behavior.apply_user_patch && !debug_only {
+            hidden_patches: if settings.behavior.apply_user_patch && patch_inspector.is_none() {
                 crate::hidden::load(settings.current_output_dir())
             } else {
                 behavior_merge::HiddenPatches::default()
             },
+            patch_inspector,
         };
 
         runtime.spawn(behavior_merge::behavior_gen(patches, config));
@@ -204,7 +206,6 @@ impl EguiDisplay for Arc<gui_shared::patch::PatchProgress> {
             behavior_merge::Status::GeneratingFnisPatches { .. } => phase::GENERATING_FNIS_PATCHES,
             behavior_merge::Status::ReadingPatches { .. } => phase::READING_PATCHES,
             behavior_merge::Status::ParsingPatches { .. } => phase::PARSING_PATCHES,
-            behavior_merge::Status::ApplyingPatches { .. } => phase::APPLYING_PATCHES,
             behavior_merge::Status::GeneratingHkxFiles { .. } => phase::GENERATING_HKX_FILES,
             behavior_merge::Status::Done => phase::DONE,
             behavior_merge::Status::Error(_) => phase::ERROR,
@@ -220,7 +221,6 @@ impl EguiDisplay for Arc<gui_shared::patch::PatchProgress> {
             }
             behavior_merge::Status::GeneratingFnisPatches { index, total }
             | behavior_merge::Status::ParsingPatches { index, total }
-            | behavior_merge::Status::ApplyingPatches { index, total }
             | behavior_merge::Status::GeneratingHkxFiles { index, total } => {
                 self.index.store(index, Ordering::Relaxed);
                 self.total.store(total, Ordering::Relaxed);
@@ -246,7 +246,6 @@ impl EguiDisplay for Arc<gui_shared::patch::PatchProgress> {
             phase::GENERATING_FNIS_PATCHES => egui::Color32::from_rgb(120, 170, 255),
             phase::READING_PATCHES => NotificationColor::RIGHT_BLUE,
             phase::PARSING_PATCHES => egui::Color32::from_rgb(140, 200, 255),
-            phase::APPLYING_PATCHES => egui::Color32::from_rgb(255, 170, 120),
             phase::GENERATING_HKX_FILES => egui::Color32::from_rgb(200, 140, 255),
             phase::DONE => egui::Color32::GREEN,
             phase::ERROR => egui::Color32::RED,

@@ -1,8 +1,7 @@
 //! What a patch file of the two animation data templates is, told by its path, and its parser check.
 //!
 //! The path decides how d-merge reads the file, so the rules must stay the same as
-//! `behavior_merge`'s `tasks/adsf/path_parser.rs` and `tasks/asdsf/path_parser.rs`, and the parsers as
-//! `parse_anim_data_patch` next to them. An id here is the path below the template's folder:
+//! `behavior_merge`'s `tasks/adsf` and `tasks/asdsf`. An id here is the path below the template's folder:
 //!
 //! `animationdatasinglefile/`
 //! | Id                               | Kind                 | Contents                              |
@@ -24,18 +23,11 @@
 
 use gui_shared::settings::pages::patch::behavior::ParserMode;
 use skyrim_anim_data::{
-    adsf::patch::de::{
-        add::{parse_clip_anim_block_patch, parse_clip_motion_block_patch},
-        anim_header::deserializer::parse_anim_header_diff_patch,
-        others::{
-            clip_anim::deserializer::parse_clip_anim_diff_patch,
-            clip_motion::deserializer::parse_clip_motion_diff_patch,
-        },
-    },
-    asdsf::{normal::de::anim_set_data, patch::de::deserializer::parse_anim_set_diff_patch},
-    diff_line::deserializer::parse_lines_diff_patch,
+    Counts,
+    adsf::{Clip, ClipPatch, Header, HeaderPatch, Motion, MotionPatch},
+    asdsf::{AnimSet, SetPatch},
+    patch::{has_changes, parse_names},
 };
-use winnow::Parser as _;
 
 use crate::editor::parser_error::ParserError;
 
@@ -78,15 +70,10 @@ impl AdsfFile {
     pub(super) fn is_whole_clip(self, patch: &str) -> bool {
         match self {
             Self::AddAnim => true,
-            Self::IndexedAnim => !is_edit(patch),
+            Self::IndexedAnim => !has_changes(patch),
             Self::ProjectNamesHeader | Self::AnimHeader | Self::AddMotion | Self::IndexedMotion => false,
         }
     }
-}
-
-/// An `Indexed*` file is an edit if it has `MOD_CODE`, else it is whole.
-fn is_edit(patch: &str) -> bool {
-    patch.contains("<!-- MOD_CODE")
 }
 
 /// A file of `animationsetdatasinglefile`, see the module docs.
@@ -121,24 +108,21 @@ impl AsdsfFile {
 /// # Errors
 /// What the parser rejects in the patch.
 pub fn validate_adsf(id: &str, patch: &str, mode: ParserMode) -> Result<(), ParserError> {
-    let strict = matches!(mode, ParserMode::Strict);
+    let counts = match mode {
+        ParserMode::Strict => Counts::Exact,
+        ParserMode::Lenient => Counts::Ignored,
+    };
+    let is_edit = has_changes(patch);
     match AdsfFile::of(id) {
-        AdsfFile::ProjectNamesHeader => checked(parse_lines_diff_patch(patch, 0)),
-        AdsfFile::AnimHeader => checked(parse_anim_header_diff_patch(patch)),
-        AdsfFile::IndexedAnim if is_edit(patch) => checked(parse_clip_anim_diff_patch(patch, 0)),
-        AdsfFile::AddAnim | AdsfFile::IndexedAnim if strict => checked(parse_clip_anim_block_patch::<true>(patch)),
-        AdsfFile::AddAnim | AdsfFile::IndexedAnim => checked(parse_clip_anim_block_patch::<false>(patch)),
-        AdsfFile::IndexedMotion if is_edit(patch) => checked(parse_clip_motion_diff_patch(patch, 0)),
-        AdsfFile::AddMotion | AdsfFile::IndexedMotion if strict => {
-            checked(parse_clip_motion_block_patch::<true>(patch))
-        }
-        AdsfFile::AddMotion | AdsfFile::IndexedMotion => checked(parse_clip_motion_block_patch::<false>(patch)),
+        AdsfFile::ProjectNamesHeader => parse_names(patch, 0).map(drop),
+        AdsfFile::AnimHeader if is_edit => HeaderPatch::parse(patch, 0).map(drop),
+        AdsfFile::AnimHeader => Header::parse(patch).map(drop),
+        AdsfFile::IndexedAnim if is_edit => ClipPatch::parse(patch, 0).map(drop),
+        AdsfFile::AddAnim | AdsfFile::IndexedAnim => Clip::parse(patch, counts).map(drop),
+        AdsfFile::IndexedMotion if is_edit => MotionPatch::parse(patch, 0).map(drop),
+        AdsfFile::AddMotion | AdsfFile::IndexedMotion => Motion::parse(patch, counts).map(drop),
     }
-}
-
-/// A parser's result, its value dropped and its error as a [`ParserError`].
-fn checked<T, E: Into<ParserError>>(parsed: Result<T, E>) -> Result<(), ParserError> {
-    parsed.map(|_| ()).map_err(Into::into)
+    .map_err(ParserError::from)
 }
 
 /// d-merge's parser check of one `animationsetdatasinglefile` patch. These parsers have no modes.
@@ -147,10 +131,11 @@ fn checked<T, E: Into<ParserError>>(parsed: Result<T, E>) -> Result<(), ParserEr
 /// What the parser rejects in the patch.
 pub fn validate_asdsf(id: &str, patch: &str) -> Result<(), ParserError> {
     match AsdsfFile::of(id) {
-        AsdsfFile::ProjectsHeader | AsdsfFile::SetsHeader => checked(parse_lines_diff_patch(patch, 0)),
-        AsdsfFile::AddSet => checked(anim_set_data.parse(patch)),
-        AsdsfFile::EditSet => checked(parse_anim_set_diff_patch(patch, 0)),
+        AsdsfFile::ProjectsHeader | AsdsfFile::SetsHeader => parse_names(patch, 0).map(drop),
+        AsdsfFile::EditSet if has_changes(patch) => SetPatch::parse(patch, 0).map(drop),
+        AsdsfFile::AddSet | AsdsfFile::EditSet => AnimSet::parse(patch).map(drop),
     }
+    .map_err(ParserError::from)
 }
 
 #[cfg(test)]

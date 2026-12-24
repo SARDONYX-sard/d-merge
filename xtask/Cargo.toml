@@ -1,7 +1,7 @@
 [package]
 name        = "xtask"
 version     = "0.0.0"
-description = "Repository tasks: release, tags and code/asset generation (`cargo x help`)"
+description = "Repository tasks: release, tags and code/asset generation (`cargo xtask help`)"
 publish     = false
 
 authors.workspace      = true
@@ -10,24 +10,21 @@ license                = "MIT OR Apache-2.0"
 repository.workspace   = true
 rust-version.workspace = true
 
-# NOTE: `cargo x release` must stay fast, so the heavy crates are only built for `cargo x gen ..`
-#       (the `gen` feature; `cargo x gen` turns it on by itself).
+# NOTE: `cargo xtask release` must stay fast, so the heavy crates are only built for `cargo xtask gen ..`
+#       (the `gen` feature; `cargo xtask gen` turns it on by itself).
 [dependencies]
 serde_json = { workspace = true, features = ["preserve_order"] } # license-tree: `cargo metadata` (no derive: stays light)
 
 # gen
-class_generator    = { workspace = true, optional = true }
-havok_classes      = { workspace = true, optional = true }
 rayon              = { workspace = true, optional = true }
-rmp-serde          = { workspace = true, optional = true }
 serde              = { workspace = true, optional = true }
-serde_hkx          = { workspace = true, optional = true }
-serde_hkx_features = { workspace = true, optional = true, features = ["json", "serde_default"] }
 
 # workspace members (gen)
-behavior_merge       = { workspace = true, optional = true }
 behavior_merge_types = { workspace = true, optional = true }
-skyrim_anim_data     = { workspace = true, optional = true, features = ["alt_map", "serde"] }
+game_templates       = { workspace = true, optional = true }
+hkx_io               = { workspace = true, optional = true }
+hkxcmd_ids           = { workspace = true, optional = true }
+skyrim_data_dir      = { workspace = true, optional = true }
 
 [[bin]]
 name = "xtask"
@@ -40,16 +37,13 @@ required-features = ["gen"]
 
 [features]
 gen = [
-  "dep:class_generator",
-  "dep:havok_classes",
-  "dep:behavior_merge",
   "dep:behavior_merge_types",
+  "dep:game_templates",
+  "dep:hkx_io",
+  "dep:hkxcmd_ids",
   "dep:rayon",
-  "dep:rmp-serde",
   "dep:serde",
-  "dep:serde_hkx",
-  "dep:serde_hkx_features",
-  "dep:skyrim_anim_data",
+  "dep:skyrim_data_dir",
 ]
 
 [lints]

@@ -5,7 +5,6 @@ use crate::*;
 // =======================
 const CYAN: &str = "\x1b[36m";
 const MAGENTA: &str = "\x1b[35m";
-const YELLOW: &str = "\x1b[33m";
 const BLUE: &str = "\x1b[34m";
 const GREEN_BOLD: &str = "\x1b[32;1m";
 const RED_BOLD: &str = "\x1b[31;1m";
@@ -24,10 +23,6 @@ pub(crate) fn new_color_status_reporter() -> Box<dyn Fn(Status) + Send + Sync> {
             }
             Status::GeneratingFnisPatches { .. } | Status::ParsingPatches { .. } => {
                 print!("{CLEAR_LINE}{MAGENTA}{status}{RESET}");
-                stdout().flush().ok();
-            }
-            Status::ApplyingPatches { .. } => {
-                print!("{CLEAR_LINE}{YELLOW}{status}{RESET}");
                 stdout().flush().ok();
             }
             Status::GeneratingHkxFiles { .. } => {
@@ -54,19 +49,14 @@ pub(crate) fn fastest_config() -> Config {
         resource_dir: "../../../resource/assets/templates".into(),
         output_dir: "../../../dummy/behavior_gen/output".into(),
         status_report: None,
-        hack_options: Some(HackOptions::enable_all()),
-        debug: DebugOptions {
-            output_patch_json: false,
-            output_merged_json: false,
-            output_merged_xml: false,
-            patch_json_only: false,
-        },
+        debug: DebugOptions { output_patch_json: false, output_merged_json: false, output_merged_xml: false },
         parser_mode: ParserMode::Strict,
         output_target: OutPutTarget::SkyrimSe,
         skyrim_data_dir_glob: Some("../../../dummy/fnis_test_mods/*".into()),
         generate_fnis_esp: true,
         skeleton_arm_fix: true,
         hidden_patches: Default::default(),
+        patch_inspector: None,
     }
 }
 
@@ -78,12 +68,12 @@ pub(crate) fn slow_debug_config() -> Config {
         status_report: Some(new_color_status_reporter()), // +2s
         // status_report: None,
         parser_mode: ParserMode::Strict,
-        hack_options: Some(HackOptions::enable_all()),
         debug: DebugOptions::enable_all(),
         output_target: OutPutTarget::SkyrimSe,
         skyrim_data_dir_glob: Some("../../../dummy/fnis_test_mods/*".into()),
         generate_fnis_esp: true,
         skeleton_arm_fix: true,
         hidden_patches: Default::default(),
+        patch_inspector: None,
     }
 }

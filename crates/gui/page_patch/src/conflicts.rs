@@ -1,24 +1,21 @@
 //! Which mods change the same thing, like MO2's `+` and `-`.
 //!
-//! The merge knows: it writes its patches as JSON when asked (`DebugOptions::output_patch_json`),
-//! and `patch_json_only` stops it there. This reads those files and keeps what several mods disagree
-//! on, so changing the load order later only needs [`Conflicts::marks`], no new reading.
+//! The merge knows: it shows its patches to a [`Collector`] when asked (`Config::patch_inspector`), and
+//! ends there. No file is written or read for it. The collector keeps what several mods disagree on, so
+//! changing the load order later only needs [`Conflicts::marks`], no new check.
 //!
-//! ```text
-//! <output>/.d_merge/.debug/patches/meshes/actors/character/behaviors/0_master.patch.json
-//! ```
-//! A behavior's file is a `behavior_merge_types::patches::PatchJson`, read with that type:
-//! - `one`, a single value: the highest priority wins, the others are in `overridden`.
+//! Of a behavior (`HkxPatchMaps`):
+//! - `one`, a single value: the highest priority wins, the others are its losers.
 //! - `seq`, arrays: where two mods write different things to the same element, see [`read_array`].
-//!   `seq_push` and adding conflict with nothing: a merge keeps them all.
+//!   Pushing and inserting conflict with nothing: a merge keeps them all.
 //!
-//! `animationdatasinglefile` and `animationsetdatasinglefile` are lists of every mod's patches
-//! (see [`read_anim_data`]), where each field that is not `null` is a change.
+//! Of `animationdatasinglefile` and `animationsetdatasinglefile`, each field a patch changes (see
+//! [`read_anim_data`]).
 //!
 //! When the user patch was written, only its own files are read again ([`Conflicts::read_user_patch`]):
 //! its values at the conflicts found change, the other mods' do not.
 //!
-//! An operation can be hidden, see [`HiddenPatches`]. The check does not leave it out of the files,
+//! An operation can be hidden, see [`HiddenPatches`]. The check does not leave it out,
 //! so hiding and showing it needs no new scan: the flags just stop counting it.
 //!
 //! # Resolved in the user patch
@@ -35,20 +32,26 @@ use std::{
     collections::BTreeMap,
     hash::{DefaultHasher, Hash, Hasher},
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicU32, Ordering},
+    },
 };
 
-use behavior_merge::HiddenPatches;
-use behavior_merge_types::patches::ReadPatchJson;
+use array_patch::{ArrayEdit, Ranked};
+use behavior_merge::{CollectedPatches, HiddenPatches};
+use behavior_merge_types::{
+    adsf, asdsf,
+    patches::{HkxPatchMaps, edit_text},
+};
 use fast_hash::HashMap;
 use gui_shared::{
     patch::{BulkKind, BulkResolution, ResolveRequest, ResolveSide, USER_PATCH_ID},
     settings::pages::patch::mod_item::ModItem,
 };
-use json_patch::{Action, Op, ValueWithPriority};
+use hkx_patch::{Edit, Place, element_text, parse_nemesis};
 use parking_lot::Mutex;
-use simd_json::prelude::{ValueAsArray as _, Writable as _};
-use sonic_rs::{JsonContainerTrait as _, JsonValueTrait as _};
+use skyrim_anim_data::patch::Written;
 
 /// How much of a value is kept to show. The whole value is in the mod's file.
 const PREVIEW_CHARS: usize = 400;
@@ -163,36 +166,7 @@ pub(crate) struct Conflicts {
     pub(crate) useful: Vec<u32>,
 }
 
-/// The directory the merge writes the JSON to.
-pub(crate) fn debug_patches_dir(output: &str) -> PathBuf {
-    stdx::path::joined(Path::new(output), &[".d_merge", ".debug", "patches"])
-}
-
 impl Conflicts {
-    /// Reads every `*.patch.json` under `dir`, written by a run with `mods` enabled. A file that
-    /// cannot be read is logged and left out: the rest are still right.
-    pub(crate) fn read(dir: &Path, mods: Vec<ScannedMod>) -> Self {
-        let mut points = Vec::new();
-        let names = Owners::new(&mods);
-        let mut folders = vec![dir.to_path_buf()];
-        while let Some(folder) = folders.pop() {
-            let Ok(entries) = std::fs::read_dir(&folder) else { continue };
-            for path in entries.flatten().map(|entry| entry.path()) {
-                if path.is_dir() {
-                    folders.push(path);
-                } else if let Some(target) = target_of_file(dir, &path) {
-                    match std::fs::read_to_string(&path) {
-                        Ok(json) => read_file(&target, &json, &names, &mut points),
-                        Err(err) => tracing::error!("{}: {err}", path.display()),
-                    }
-                }
-            }
-        }
-        points.sort_unstable_by(|a, b| (&a.target, &a.path).cmp(&(&b.target, &b.path)));
-        let useful = names.useful.into_inner();
-        Self { mods, points, useful }
-    }
-
     /// The flags of the mods, by `ModItem::id`, for the load order now: `priority_of` gives a mod's
     /// priority, `None` if it is off now.
     ///
@@ -357,28 +331,27 @@ impl Conflicts {
         let mut arrays: HashMap<usize, BTreeMap<usize, String>> = HashMap::default();
         for (target, file) in user_patch_files(Path::new(&dir)) {
             let Ok(text) = std::fs::read_to_string(&file) else { continue };
-            let hacks = Some(behavior_merge::HackOptions::enable_all().into());
-            let Ok((patches, _)) = nemesis_xml::patch::parse_nemesis_patch(&text, hacks) else { continue };
+            let Ok(patch) = parse_nemesis(&text) else { continue };
 
-            for (path, patch) in patches {
-                let path = path.join("/");
-                if let Some(elements) = element_texts(&patch) {
+            for (place, edit) in patch.edits {
+                let path = place.to_string();
+                if let Edit::Array(edit) = &edit {
+                    let Some(elements) = element_texts(&place, edit) else { continue };
                     let of_array = self.points.iter().enumerate().filter(|(_, point)| *point.target == *target);
                     for (at, range) in of_array.filter_map(|(at, point)| Some((at, array_range(&point.path, &path)?))) {
                         let written = elements.iter().filter(|(index, _)| range.contains(index));
                         arrays.entry(at).or_default().extend(written.cloned());
                     }
-                } else if matches!(patch.action, Action::Pure { .. })
-                    && let Some(point) =
-                        self.points.iter_mut().find(|point| *point.target == *target && *point.path == *path)
+                } else if let Some(point) =
+                    self.points.iter_mut().find(|point| *point.target == *target && *point.path == *path)
                 {
-                    point.values.push(value_of_text(owner, &patch.value.encode()));
+                    point.values.push(value_of_text(owner, &edit_text(&place, &edit)));
                 }
             }
         }
 
         for (at, elements) in arrays {
-            let joined = elements.values().map(|text| text.trim_matches('"')).collect::<Vec<_>>().join("\n");
+            let joined = elements.values().map(String::as_str).collect::<Vec<_>>().join("\n");
             self.points[at].values.push(value_of_text(owner, &joined));
         }
     }
@@ -429,19 +402,57 @@ fn array_range(point_path: &str, array_path: &str) -> Option<std::ops::Range<usi
     Some(start.parse().ok()?..end.parse().ok()?)
 }
 
-/// `<dir>/meshes/a/b.patch.json` -> `meshes/a/b.bin`
-fn target_of_file(dir: &Path, path: &Path) -> Option<Box<str>> {
-    let relative = path.strip_prefix(dir).ok()?.to_str()?.replace('\\', "/");
-    Some(format!("{}.bin", relative.strip_suffix(".patch.json")?).into())
+/// Finds what conflicts in the patches the merge shows it: see the module docs.
+///
+/// The merge calls [`Self::inspect`] from its threads, a target each, so the targets are looked at in
+/// parallel. They only meet to add what they found.
+#[derive(Debug)]
+pub(crate) struct Collector {
+    owners: Owners,
+    points: Mutex<Vec<Point>>,
 }
 
-/// Finds a mod by what the JSON names it with.
+impl Collector {
+    /// `mods`: what the merge runs with.
+    pub(crate) fn new(mods: &[ScannedMod]) -> Self {
+        Self { owners: Owners::new(mods), points: Mutex::default() }
+    }
+
+    pub(crate) fn inspect(&self, patches: CollectedPatches<'_>) {
+        let mut found = Vec::new();
+        match patches {
+            CollectedPatches::Behavior { target, patches } => read_behavior(target, patches, &self.owners, &mut found),
+            CollectedPatches::Adsf { target, patches } => {
+                let changes = patches.iter().map(|patch| (patch.target, patch.id, adsf_change(&patch.patch)));
+                read_anim_data(target, changes, &self.owners, &mut found);
+            }
+            CollectedPatches::Asdsf { target, patches } => {
+                let changes = patches.iter().map(|patch| (patch.target, patch.id, asdsf_change(&patch.patch)));
+                read_anim_data(target, changes, &self.owners, &mut found);
+            }
+        }
+        if !found.is_empty() {
+            self.points.lock().append(&mut found);
+        }
+    }
+
+    /// What was found, once the merge has ended. `mods`: those given to [`Self::new`].
+    fn finish(&self, mods: Vec<ScannedMod>) -> Conflicts {
+        let mut points = std::mem::take(&mut *self.points.lock());
+        points.sort_unstable_by(|a, b| (&a.target, &a.path).cmp(&(&b.target, &b.path)));
+        let useful = self.owners.useful.iter().map(|count| count.load(Ordering::Relaxed)).collect();
+        Conflicts { mods, points, useful }
+    }
+}
+
+/// Finds a mod by what a patch names it with.
+#[derive(Debug)]
 struct Owners {
     by_priority: HashMap<usize, u32>,
     /// By its directory in one form.
     by_dir: HashMap<String, u32>,
-    /// See [`Conflicts::useful`]. A cell, as a file is read with this borrowed.
-    useful: std::cell::RefCell<Vec<u32>>,
+    /// See [`Conflicts::useful`].
+    useful: Vec<AtomicU32>,
 }
 
 impl Owners {
@@ -454,37 +465,25 @@ impl Owners {
                 by_dir.insert(dir_key(dir), at as u32);
             }
         }
-        Self { by_priority, by_dir, useful: std::cell::RefCell::new(vec![0; mods.len()]) }
+        Self { by_priority, by_dir, useful: mods.iter().map(|_| AtomicU32::new(0)).collect() }
     }
 
     /// One more operation of this mod conflicts with nothing.
     fn note_useful(&self, owner: u32) {
-        if let Some(count) = self.useful.borrow_mut().get_mut(owner as usize) {
-            *count += 1;
+        if let Some(count) = self.useful.get(owner as usize) {
+            count.fetch_add(1, Ordering::Relaxed);
         }
     }
 
     /// The owner of an operation, by its priority in the run.
-    fn of_entry(&self, entry: &ValueWithPriority<'_>) -> Option<u32> {
-        self.by_priority.get(&entry.priority).copied()
+    fn of_priority(&self, priority: usize) -> Option<u32> {
+        self.by_priority.get(&priority).copied()
     }
 }
 
 /// The same directory, however it was written. e.g. `D:\a/B` -> `d:/a/b`
 fn dir_key(dir: &str) -> String {
     dir.replace('\\', "/").trim_end_matches('/').to_lowercase()
-}
-
-fn read_file(target: &str, json: &str, owners: &Owners, points: &mut Vec<Point>) {
-    // Animation data is a list of every mod's patches; a behavior, a `PatchJson`.
-    let result = if json.trim_start().starts_with('[') {
-        sonic_rs::from_str(json).map(|value| read_anim_data(target, &value, owners, points))
-    } else {
-        sonic_rs::from_str(json).map(|file| read_behavior(target, file, owners, points))
-    };
-    if let Err(err) = result {
-        tracing::error!("{target}: {err}");
-    }
 }
 
 /// A value in one form, for comparing: flags in any order are the same flags.
@@ -500,39 +499,33 @@ fn value_hash(text: &str) -> u64 {
     hasher.finish()
 }
 
-/// What `owner` puts somewhere, `text` being the value as JSON.
+/// What `owner` puts somewhere, `text` being the value: of a behavior as in XML, of animation data as JSON.
 fn value_of_text(owner: u32, text: &str) -> Value {
     let preview: String = text.trim_matches('"').chars().take(PREVIEW_CHARS).collect();
     Value { owner, hash: value_hash(text), preview: preview.into() }
 }
 
-/// The owner and value of an operation of a behavior.
-fn entry_value(entry: &ValueWithPriority<'_>, owners: &Owners) -> Option<Value> {
-    let owner = owners.of_entry(entry)?;
-    Some(value_of_text(owner, &entry.patch.value.encode()))
-}
-
 /// See the module docs. Only what disagrees is kept.
-fn read_behavior(target: &str, file: ReadPatchJson<'_>, owners: &Owners, points: &mut Vec<Point>) {
-    let mut one = file.one;
-    one.insert_losers(file.overridden);
-
-    for slot in one.into_entries() {
+fn read_behavior(target: &str, patches: &HkxPatchMaps<'_>, owners: &Owners, points: &mut Vec<Point>) {
+    for slot in patches.one.entries() {
         // Nothing lost to it: no conflict.
         if slot.losers.is_empty() {
-            if let Some(owner) = owners.of_entry(&slot.winner) {
+            if let Some(owner) = owners.of_priority(slot.winner.priority) {
                 owners.note_useful(owner);
             }
             continue;
         }
 
-        let values: Vec<Value> =
-            std::iter::once(&slot.winner).chain(&slot.losers).filter_map(|entry| entry_value(entry, owners)).collect();
-        push_if_different(target, &slot.key.join("/"), values, owners, points);
+        let value = |edit: &Ranked<Edit<'_>>| {
+            let owner = owners.of_priority(edit.priority)?;
+            Some(value_of_text(owner, &edit_text(slot.key, &edit.value)))
+        };
+        let values: Vec<Value> = std::iter::once(slot.winner).chain(slot.losers).filter_map(value).collect();
+        push_if_different(target, &slot.key.to_string(), values, owners, points);
     }
 
-    for (path, entries) in file.seq.into_groups() {
-        read_array(target, &path.join("/"), &entries, owners, points);
+    for (place, edits) in patches.seq.groups() {
+        read_array(target, place, &edits, owners, points);
     }
 }
 
@@ -542,31 +535,18 @@ const REMOVED_ELEMENT: &str = "(removed)";
 /// What one mod writes to one element of an array, by the index in the template.
 type ElementWrites = BTreeMap<usize, Vec<(u32, String)>>;
 
-/// Adds what `entry` writes, if it replaces or removes a range. See [`read_array`].
-fn add_element_writes(entry: &ValueWithPriority<'_>, owners: &Owners, writes: &mut ElementWrites) -> Option<()> {
-    let elements = element_texts(&entry.patch)?;
-    let owner = owners.of_entry(entry)?;
-    for (index, text) in elements {
-        writes.entry(index).or_default().push((owner, text));
-    }
-    Some(())
-}
-
-/// What `patch` writes to each element of an array, by its index in the template, if it replaces
-/// or removes a range. A replace with fewer values than its range removes the rest.
+/// What an edit writes to each element of an array, by its index in the template. `None`: it only adds.
 ///
 /// e.g. `[1:3]` replaced by `[x]` -> `(1, "x")`, `(2, "(removed)")`
-fn element_texts(patch: &json_patch::JsonPatch<'_>) -> Option<Vec<(usize, String)>> {
-    let Action::Seq { op: op @ (Op::Replace | Op::Remove), range } = &patch.action else { return None };
-    let values = if *op == Op::Replace { patch.value.as_array() } else { None };
-    let texts = range.clone().map(|index| {
-        let value = values.and_then(|values| values.get(index - range.start));
-        (index, value.map_or_else(|| REMOVED_ELEMENT.to_owned(), |value| value.encode()))
-    });
-    Some(texts.collect())
+fn element_texts(place: &Place<'_>, edit: &ArrayEdit<hkx_patch::Value<'_>>) -> Option<Vec<(usize, String)>> {
+    let field = place.innermost_field()?;
+    let text = |value: Option<&hkx_patch::Value<'_>>| {
+        value.map_or_else(|| REMOVED_ELEMENT.to_owned(), |value| element_text(field, value))
+    };
+    Some(edit.written()?.map(|(index, value)| (index, text(value))).collect())
 }
 
-/// The conflicts in one array, as `json_patch`'s `apply_ops_parallel` applies it.
+/// The conflicts in one array, as [`array_patch::apply`] applies it.
 ///
 /// Replaces and removes write to the elements of the template in priority order, by their original
 /// index: a remove only marks its elements, so nothing shifts. So two mods disagree per **element**,
@@ -574,40 +554,55 @@ fn element_texts(patch: &json_patch::JsonPatch<'_>) -> Option<Vec<(usize, String
 /// original index, and is kept from all mods: it conflicts with nothing.
 ///
 /// e.g. `0..2` -> `[a, b]` and `1..3` -> `[b, c]` agree on element 1 and have no conflict;
-/// `1..3` -> `[x, c]` disagrees on element 1 only: `<path>/[1:2]`.
-fn read_array(target: &str, path: &str, entries: &[ValueWithPriority<'_>], owners: &Owners, points: &mut Vec<Point>) {
+/// `1..3` -> `[x, c]` disagrees on element 1 only: `<place>/[1:2]`.
+fn read_array(
+    target: &str,
+    place: &Place<'_>,
+    edits: &[&Ranked<ArrayEdit<hkx_patch::Value<'_>>>],
+    owners: &Owners,
+    points: &mut Vec<Point>,
+) {
     let mut writes = ElementWrites::new();
-    for entry in entries {
+    for edit in edits {
+        let Some(owner) = owners.of_priority(edit.priority) else { continue };
         // What adds is kept from all mods.
-        if add_element_writes(entry, owners, &mut writes).is_none()
-            && let Some(owner) = owners.of_entry(entry)
-        {
+        let Some(elements) = element_texts(place, &edit.value) else {
             owners.note_useful(owner);
+            continue;
+        };
+        for (index, text) in elements {
+            writes.entry(index).or_default().push((owner, text));
         }
     }
 
+    push_elements(target, &place.to_string(), &writes, owners, points);
+}
+
+/// The elements of the array at `path` that mods disagree on.
+fn push_elements(target: &str, path: &str, writes: &ElementWrites, owners: &Owners, points: &mut Vec<Point>) {
     let agreed = writes.values().filter(|element| !element_differs(element));
     agreed.flatten().for_each(|(owner, _)| owners.note_useful(*owner));
 
-    let mut group: Option<ElementGroup<'_>> = None;
+    let mut groups: Vec<ElementGroup<'_>> = Vec::new();
     for (&index, element) in writes.iter().filter(|(_, element)| element_differs(element)) {
         let owners_here = element_owners(element);
-        match &mut group {
+        match groups.last_mut() {
             Some(open) if open.end == index && open.owners == owners_here => {
                 open.end = index + 1;
                 open.elements.push(element);
             }
             _ => {
-                if let Some(done) = group.take() {
-                    done.push_to(target, path, owners, points);
-                }
-                group =
-                    Some(ElementGroup { start: index, end: index + 1, owners: owners_here, elements: vec![element] });
+                groups.push(ElementGroup {
+                    start: index,
+                    end: index + 1,
+                    owners: owners_here,
+                    elements: vec![element],
+                });
             }
         }
     }
-    if let Some(done) = group {
-        done.push_to(target, path, owners, points);
+    for group in groups {
+        group.push_to(target, path, owners, points);
     }
 }
 
@@ -639,12 +634,7 @@ impl ElementGroup<'_> {
             .iter()
             .map(|&owner| {
                 let texts = self.elements.iter().flat_map(|element| element.iter()).filter(|(at, _)| *at == owner);
-                let joined = texts.map(|(_, text)| text.trim_matches('"')).collect::<Vec<_>>().join("\n");
-                Value {
-                    owner,
-                    hash: value_hash(&joined),
-                    preview: joined.chars().take(PREVIEW_CHARS).collect::<String>().into(),
-                }
+                value_of_text(owner, &texts.map(|(_, text)| text.as_str()).collect::<Vec<_>>().join("\n"))
             })
             .collect();
         push_if_different(target, &format!("{path}/[{}:{}]", self.start, self.end), values, owners, points);
@@ -668,74 +658,91 @@ fn push_if_different(target: &str, path: &str, mut values: Vec<Value>, owners: &
     }
 }
 
-/// The names `animationdatasinglefile.patch.json` / `animationsetdatasinglefile.patch.json` are written
-/// with: serde's, of `behavior_merge_types::adsf::AdsfPatch` and `asdsf::AsdsfPatch`. Those types are
-/// written only, not read back, so their names are here. A rename there is to be made here too: the
-/// tests read real patches of those types, and fail until it is.
-mod anim_json {
-    /// The fields of `AdsfPatch` / `AsdsfPatch`: the project, the mod (its directory), the patch.
-    pub(super) const TARGET: &str = "target";
-    pub(super) const MOD_DIR: &str = "id";
-    pub(super) const PATCH: &str = "patch";
-
-    /// The variants of `PatchKind` whose patch is a whole file: compared as one value.
-    pub(super) const WHOLE_FILES: [&str; 3] = ["SpecifiedAnim", "SpecifiedMotion", "AddAnimSet"];
-    /// The variants of `PatchKind` whose patch is fields of a file: compared field by field.
-    pub(super) const EDITED_FIELDS: [&str; 3] = ["EditAnim", "EditMotion", "EditAnimSet"];
-    /// The field of a variant naming its file. A variant without one is a header: a list merged.
-    pub(super) const FILE_NAMES: [&str; 4] = ["name_clip", "clip_id", "index", "file_name"];
-    /// The field of a variant holding its patch.
-    pub(super) const VARIANT_PATCH: &str = "patch";
-
-    /// A field patched as one value: `json_patch::ValueWithPriority` (`{ "patch": { .., "value": .. } }`).
-    pub(super) const ONE_PATCH: &str = "patch";
-    pub(super) const ONE_PATCH_VALUE: &str = "value";
-    /// The pushes of an array of a field patch (`NonNestedArrayDiff::seq`): they conflict with nothing.
-    pub(super) const PUSHES: &str = "seq";
+/// What a patch does to a file of animation data.
+enum AnimChange<'a> {
+    /// Puts the whole file there: compared as one value.
+    File { name: &'a str, json: String },
+    /// Changes places of the file: compared one by one.
+    Places { name: &'a str, written: Vec<(String, Written)> },
+    /// Adds a file, or lines to a header: the merge keeps them all.
+    Kept,
 }
 
-/// `animationdatasinglefile.patch.json`, `animationsetdatasinglefile.patch.json`: a list. See
-/// [`anim_json`] for the names.
+fn adsf_change<'a>(patch: &'a adsf::PatchKind<'_>) -> AnimChange<'a> {
+    use adsf::PatchKind;
+    match patch {
+        PatchKind::PutClip { name_clip: name, clip } => AnimChange::File { name, json: as_json(clip) },
+        PatchKind::PutMotion { clip_id: name, motion } => AnimChange::File { name, json: as_json(motion) },
+        PatchKind::EditClip { name_clip: name, patch } => AnimChange::Places { name, written: patch.written() },
+        PatchKind::EditMotion { clip_id: name, patch } => AnimChange::Places { name, written: patch.written() },
+        PatchKind::ProjectNames(_)
+        | PatchKind::AddHeader(_)
+        | PatchKind::EditHeader(_)
+        | PatchKind::AddClip(_)
+        | PatchKind::AddMotion(_) => AnimChange::Kept,
+    }
+}
+
+fn asdsf_change<'a>(patch: &'a asdsf::PatchKind<'_>) -> AnimChange<'a> {
+    use asdsf::PatchKind;
+    match patch {
+        PatchKind::AddSet { file_name, set, replaces: true } => {
+            AnimChange::File { name: file_name, json: as_json(set) }
+        }
+        PatchKind::EditSet { file_name, patch } => AnimChange::Places { name: file_name, written: patch.written() },
+        PatchKind::AddSet { replaces: false, .. } | PatchKind::ProjectNames(_) | PatchKind::SetNames(_) => {
+            AnimChange::Kept
+        }
+    }
+}
+
+fn as_json(file: &impl serde::Serialize) -> String {
+    sonic_rs::to_string(file).unwrap_or_else(|err| {
+        tracing::error!("a patch of animation data is left out of the check: {err}");
+        "null".to_owned()
+    })
+}
+
+/// `changes`: the project (e.g. `DefaultMale~1`), the mod (its directory) and what it does.
 ///
-/// ```json
-/// [ { "target": "DefaultMale~1", "id": "D:\\mods\\a\\Nemesis_Engine\\mod\\a",
-///     "patch": { "EditAnim": { "name_clip": "Dodge~644", "priority": 39,
-///       "patch": { "name": null, "play_back_speed": "1.1", "trigger_names_patches": { "one": {}, "seq": [] } } } } } ]
+/// e.g. mod `a` sets `play_back_speed` to `1.1`: the place is `DefaultMale~1/Dodge~644/play_back_speed`
+///
+/// ```text
+/// "DefaultMale~1", "D:/mods/a/Nemesis_Engine/mod/a", "Dodge~644", [("play_back_speed", Value("1.1"))]
 /// ```
-/// Each field that is not `null` is a change at `<target>/<name>/<field>`. What adds is left out:
-/// `AddAnim`, `AddMotion` and the pushes, as the merge keeps them all; headers are lists merged by the
-/// merge.
-fn read_anim_data(target: &str, json: &sonic_rs::Value, owners: &Owners, points: &mut Vec<Point>) {
+fn read_anim_data<'a>(
+    target: &str,
+    changes: impl Iterator<Item = (&'a str, &'a str, AnimChange<'a>)>,
+    owners: &Owners,
+    points: &mut Vec<Point>,
+) {
     let mut places: BTreeMap<String, Vec<Value>> = BTreeMap::new();
-    for entry in json.as_array().into_iter().flat_map(|list| list.iter()) {
-        let (Some(project), Some(mod_dir), Some(patch)) = (
-            entry.get(anim_json::TARGET).and_then(|v| v.as_str()),
-            entry.get(anim_json::MOD_DIR).and_then(|v| v.as_str()),
-            entry.get(anim_json::PATCH).and_then(|v| v.as_object()),
-        ) else {
-            continue;
-        };
+    let mut arrays: BTreeMap<String, ElementWrites> = BTreeMap::new();
+    for (project, mod_dir, change) in changes {
         let Some(&owner) = owners.by_dir.get(&dir_key(mod_dir)) else { continue };
-
-        for (kind, body) in patch.iter() {
-            let name = anim_json::FILE_NAMES.iter().find_map(|key| body.get(key).and_then(|v| v.as_str()));
-            let Some(name) = name else {
-                owners.note_useful(owner); // a header: a list merged by the merge
+        let (name, written) = match change {
+            AnimChange::File { name, json } => {
+                places.entry(format!("{project}/{name}")).or_default().push(value_of_text(owner, &json));
                 continue;
-            };
-
-            let mut place = format!("{project}/{name}");
-            let fields = body.get(anim_json::VARIANT_PATCH);
-            if anim_json::WHOLE_FILES.contains(&kind) {
-                if let Some(value) = fields {
-                    places.entry(place).or_default().push(sonic_value(owner, value));
+            }
+            AnimChange::Places { name, written } => (name, written),
+            AnimChange::Kept => {
+                owners.note_useful(owner);
+                continue;
+            }
+        };
+        for (place, written) in written {
+            let path = format!("{project}/{name}/{place}");
+            match written {
+                Written::Value(text) => places.entry(path).or_default().push(value_of_text(owner, &text)),
+                Written::Entries(entries) => {
+                    let writes = arrays.entry(path).or_default();
+                    for (index, text) in entries {
+                        let text = text.unwrap_or_else(|| REMOVED_ELEMENT.to_owned());
+                        writes.entry(index).or_default().push((owner, text));
+                    }
                 }
-            } else if anim_json::EDITED_FIELDS.contains(&kind) {
-                if let Some(fields) = fields {
-                    flatten(&mut place, fields, owner, &mut places);
-                }
-            } else {
-                owners.note_useful(owner); // what adds
+                Written::Added => owners.note_useful(owner),
             }
         }
     }
@@ -743,49 +750,16 @@ fn read_anim_data(target: &str, json: &sonic_rs::Value, owners: &Owners, points:
     for (path, values) in places {
         push_if_different(target, &path, values, owners, points);
     }
-}
-
-/// What `owner` puts somewhere, from the JSON of animation data.
-fn sonic_value(owner: u32, value: &sonic_rs::Value) -> Value {
-    value_of_text(owner, &sonic_rs::to_string(value).unwrap_or_default())
-}
-
-/// The leaves of a patch, each at `<place>/<field>/..`. See [`read_anim_data`].
-///
-/// `place` is one buffer for the whole walk: a patch has many fields, and few of them are leaves.
-fn flatten(place: &mut String, value: &sonic_rs::Value, owner: u32, places: &mut BTreeMap<String, Vec<Value>>) {
-    if value.is_null() {
-        return;
+    for (path, writes) in arrays {
+        push_elements(target, &path, &writes, owners, points);
     }
-
-    // A field patched as one value: one change.
-    if let Some(inner) = value.get(anim_json::ONE_PATCH).and_then(|patch| patch.get(anim_json::ONE_PATCH_VALUE)) {
-        places.entry(place.clone()).or_default().push(sonic_value(owner, inner));
-        return;
-    }
-
-    if let Some(object) = value.as_object() {
-        for (key, field) in object.iter().filter(|(key, _)| *key != anim_json::PUSHES) {
-            let at = place.len();
-            place.push('/');
-            place.push_str(key);
-            flatten(place, field, owner, places);
-            place.truncate(at);
-        }
-        return;
-    }
-
-    places.entry(place.clone()).or_default().push(sonic_value(owner, value));
 }
 
 /// The scan's state in the page. See the module docs.
 #[derive(Debug, Default)]
 pub(crate) struct ConflictScan {
-    /// Waiting for the merge to write the files: where they go, and with which mods.
-    waiting: Option<(PathBuf, Vec<ScannedMod>)>,
-    /// Filled by the worker that reads the files.
-    read_result: Arc<Mutex<Option<Conflicts>>>,
-    is_reading: bool,
+    /// The merge is showing its patches: to what, and with which mods.
+    waiting: Option<(Arc<Collector>, Vec<ScannedMod>)>,
     /// When the check that is running started.
     started: Option<std::time::Instant>,
     /// The last result.
@@ -797,7 +771,7 @@ pub(crate) struct ConflictScan {
     marks_for: u64,
     /// Priorities of the mods that are on now.
     priorities: HashMap<String, usize>,
-    /// A mod is on now that was not when the files were written.
+    /// A mod is on now that was not when the check ran.
     stale: bool,
     /// The mod whose window is open, and what it shows.
     pub(crate) inspected: Option<String>,
@@ -882,7 +856,7 @@ impl ConflictScan {
     }
 
     pub(crate) const fn is_scanning(&self) -> bool {
-        self.waiting.is_some() || self.is_reading
+        self.waiting.is_some()
     }
 
     pub(crate) const fn is_stale(&self) -> bool {
@@ -895,32 +869,25 @@ impl ConflictScan {
         self.current.is_some() && !self.stale
     }
 
-    /// The merge is told to write the files: after it ends, [`Self::on_merge_ended`] reads them.
-    pub(crate) fn wait_for(&mut self, dir: PathBuf, mods: Vec<ScannedMod>) {
-        self.waiting = Some((dir, mods));
+    /// A merge is about to start for the check, with `mods`: it is to show its patches to the collector
+    /// returned. After it ends, [`Self::on_merge_ended`] takes in what that found.
+    pub(crate) fn wait_for(&mut self, mods: Vec<ScannedMod>) -> Arc<Collector> {
+        let collector = Arc::new(Collector::new(&mods));
+        self.waiting = Some((Arc::clone(&collector), mods));
         self.started = Some(std::time::Instant::now());
+        collector
     }
 
-    /// Reads the files on a worker thread, if this merge was for them. Errors of the merge do not
-    /// matter: a mod that cannot be parsed just has nothing in them.
-    pub(crate) fn on_merge_ended(&mut self) {
-        let Some((dir, mods)) = self.waiting.take() else { return };
-        self.is_reading = true;
-        let result = Arc::clone(&self.read_result);
-        std::thread::spawn(move || {
-            let found = Conflicts::read(&dir, mods);
-            *result.lock() = Some(found);
-        });
-    }
-
-    /// Takes in what the worker read. Returns how many conflicts it found and how long the check took,
-    /// when it is done.
-    pub(crate) fn poll(&mut self) -> Option<(usize, std::time::Duration)> {
-        let found = self.read_result.try_lock().and_then(|mut result| result.take())?;
+    /// Takes in what was found, if this merge was for the check. Errors of the merge do not matter: of a
+    /// mod that cannot be parsed, nothing was shown.
+    ///
+    /// Returns how many conflicts there are and how long the check took.
+    pub(crate) fn on_merge_ended(&mut self) -> Option<(usize, std::time::Duration)> {
+        let (collector, mods) = self.waiting.take()?;
+        let found = collector.finish(mods);
         let count = found.points.len();
         self.current = Some(Arc::new(found));
         self.revision += 1;
-        self.is_reading = false;
         self.marks_for = 0; // computed again
         Some((count, self.started.take().map_or_else(Default::default, |started| started.elapsed())))
     }
@@ -1090,14 +1057,8 @@ impl ConflictScan {
 
 #[cfg(test)]
 mod tests {
-    use behavior_merge_types::{
-        adsf::{AdsfPatch, EditAnim, PatchKind},
-        patches::{OnePatchMap, PatchJson, SeqPatchMap},
-    };
-    use json_patch::{JsonPatch, json_path};
-    use skyrim_anim_data::adsf::{
-        normal::ClipAnimDataBlock, patch::de::others::clip_anim::deserializer::parse_clip_anim_diff_patch,
-    };
+    use behavior_merge_types::adsf::{AdsfPatch, PatchKind};
+    use skyrim_anim_data::adsf::{Clip, ClipPatch};
 
     use super::*;
 
@@ -1117,7 +1078,7 @@ mod tests {
     /// As MO2's colors: the later mod replaces the other where they put other values.
     #[test]
     fn a_picked_mod_overrides_the_earlier_and_is_overridden_by_the_later() {
-        let found = read(&behavior("false", "true"), "meshes/m.bin");
+        let found = read(&behavior(false, true), "meshes/m.bin");
         let in_order = |id: &str| match id {
             "low" => Some(1),
             "high" => Some(2),
@@ -1138,14 +1099,11 @@ mod tests {
     /// The user patch written: only its files are read again, and its value is at the conflict.
     #[test]
     fn the_user_patch_alone_is_read_again() {
-        const PATH: [&str; 3] = ["#0100", "hkbModifierList", "enable"];
-        let json = {
-            let mut one = OnePatchMap::default();
-            one.insert(json_path![PATH[0], PATH[1], PATH[2]], op("true", 4, REPLACE));
-            one.insert(json_path![PATH[0], PATH[1], PATH[2]], op("false", 3, REPLACE));
-            file(&one, &SeqPatchMap::default())
-        };
-        let mut found = read(&json, "meshes/m.bin");
+        let enable = || Place::field("#0100", "hkbModifierList", "enable").unwrap();
+        let mut patches = HkxPatchMaps::default();
+        patches.insert(enable(), bool_edit(true), 4);
+        patches.insert(enable(), bool_edit(false), 3);
+        let mut found = read(&patches, "meshes/m.bin");
 
         let dir = std::env::temp_dir().join(format!("d_merge_read_user_patch_{}", std::process::id()));
         let patch = "<hkobject name=\"#0100\" class=\"hkbModifierList\" signature=\"0xa4180ca1\">\n<!-- MOD_CODE ~upatch~ OPEN -->\n\t<hkparam name=\"enable\">false</hkparam>\n<!-- ORIGINAL -->\n\t<hkparam name=\"enable\">true</hkparam>\n<!-- CLOSE -->\n</hkobject>\n";
@@ -1180,21 +1138,14 @@ mod tests {
             priority: 5,
             dir: Some("D:/out/user_patch".to_owned()),
         });
-        let json = {
-            let mut one = OnePatchMap::default();
-            one.insert(json_path!["#1", "C", "a"], op("true", 4, REPLACE));
-            one.insert(json_path!["#1", "C", "a"], op("false", 3, REPLACE));
-            one.insert(json_path!["#1", "C", "a"], op("false", 5, REPLACE));
-            one.insert(json_path!["#1", "C", "b"], op("1", 4, REPLACE));
-            one.insert(json_path!["#1", "C", "b"], op("2", 3, REPLACE));
-            file(&one, &SeqPatchMap::default())
-        };
+        let mut patches = behavior(true, false);
+        patches.insert(modifier_list("enable"), bool_edit(false), 5);
+        patches.insert(modifier_list("userData"), user_data(1), 4);
+        patches.insert(modifier_list("userData"), user_data(2), 3);
         let found = {
-            let mut points = Vec::new();
-            let owners = Owners::new(&mods);
-            read_file("meshes/m.bin", &json, &owners, &mut points);
-            let useful = owners.useful.into_inner();
-            Conflicts { mods, points, useful }
+            let collector = Collector::new(&mods);
+            collector.inspect(CollectedPatches::Behavior { target: "meshes/m.bin", patches: &patches });
+            collector.finish(mods)
         };
         let in_order = |id: &str| match id {
             "low" => Some(3),
@@ -1233,7 +1184,7 @@ mod tests {
             mods,
             points: vec![
                 point("#1821/hkbStateMachineStateInfo/enterNotifyEvents", vec![value(1, 2), value(0, 1)]),
-                point("#1/C/a", vec![value(0, 1), value(1, 2)]),
+                point("#1/hkbModifierList/enable", vec![value(0, 1), value(1, 2)]),
                 point("#1830/hkbStateMachineStateInfo/exitNotifyEvents", vec![value(0, 1), value(1, 2), value(2, 3)]),
             ],
             ..Conflicts::default()
@@ -1280,7 +1231,7 @@ mod tests {
             dead.sort();
             dead
         };
-        let found = read(&behavior("false", "true"), "meshes/m.bin");
+        let found = read(&behavior(false, true), "meshes/m.bin");
         assert_eq!(dead(&found), ["low"]);
 
         // The load order changes who does nothing.
@@ -1288,29 +1239,22 @@ mod tests {
         let marks = found.marks(swapped, None);
         assert_eq!(found.dead_mods(&marks, swapped, None).into_iter().collect::<Vec<_>>(), ["high"]);
 
-        let lost = || {
-            let mut one = OnePatchMap::default();
-            one.insert(json_path!["#1", "C", "a"], op("false", 4, REPLACE));
-            one.insert(json_path!["#1", "C", "a"], op("true", 3, REPLACE));
-            one
-        };
-
         // It also changes a field nobody else does: it is of use.
-        let mut more = lost();
-        more.insert(json_path!["#1", "C", "b"], op("7", 3, REPLACE));
-        assert!(dead(&read(&file(&more, &SeqPatchMap::default()), "meshes/m.bin")).is_empty());
+        let mut more = behavior(false, true);
+        more.insert(modifier_list("userData"), user_data(7), 3);
+        assert!(dead(&read(&more, "meshes/m.bin")).is_empty());
 
         // It pushes to an array: a merge keeps that.
-        let mut pushes = SeqPatchMap::default();
-        pushes.insert(json_path!["#1", "C", "items"], op("[]", 3, Action::SeqPush));
-        assert!(dead(&read(&file(&lost(), &pushes), "meshes/m.bin")).is_empty());
+        let mut pushes = behavior(false, true);
+        pushes.merge(seq([(3, ArrayEdit::Push { values: pointers(&["#a"]) })]));
+        assert!(dead(&read(&pushes, "meshes/m.bin")).is_empty());
     }
 
     /// Hiding the winner's operation: the conflict is gone from the flags, and the mod that lost keeps
     /// the place, with no new scan. Only that mod's only there.
     #[test]
     fn a_hidden_operation_is_no_conflict() {
-        let found = read(&behavior("false", "true"), "meshes/m.bin");
+        let found = read(&behavior(false, true), "meshes/m.bin");
         let priority = |id: &str| match id {
             "low" => Some(1),
             "high" => Some(2),
@@ -1322,17 +1266,17 @@ mod tests {
         assert_eq!(before["high"], Mark { wins: 1, loses: 0, resolved: 0 });
         assert_eq!(before["low"], Mark { wins: 0, loses: 1, resolved: 0 });
 
-        hidden.toggle("high", "meshes/m.bin", "#1/C/a");
+        hidden.toggle("high", "meshes/m.bin", "#1/hkbModifierList/enable");
         assert!(found.marks(priority, Some(&hidden)).is_empty());
         assert!(found.marks(priority, None).contains_key("high"), "`apply_user_patch` is off");
 
-        hidden.toggle("high", "meshes/m.bin", "#1/C/a");
+        hidden.toggle("high", "meshes/m.bin", "#1/hkbModifierList/enable");
         assert_eq!(found.marks(priority, Some(&hidden))["high"], Mark { wins: 1, loses: 0, resolved: 0 });
     }
 
     #[test]
     fn the_winner_and_the_flags_follow_what_is_hidden() {
-        let found = Arc::new(read(&behavior("false", "true"), "meshes/m.bin"));
+        let found = Arc::new(read(&behavior(false, true), "meshes/m.bin"));
         let item = |id: &str, priority| ModItem { id: id.into(), enabled: true, priority, ..Default::default() };
         let list = [item("low", 1), item("high", 2)];
         let mut scan = ConflictScan::with_hidden(HiddenPatches::default());
@@ -1357,55 +1301,55 @@ mod tests {
         assert_eq!(scan.mark_of("high"), Mark { wins: 1, loses: 0, resolved: 0 });
     }
 
-    fn read(json: &str, target: &str) -> Conflicts {
-        let mods = mods();
-        let mut points = Vec::new();
-        let owners = Owners::new(&mods);
-        read_file(target, json, &owners, &mut points);
-        let useful = owners.useful.into_inner();
-        Conflicts { mods, points, useful }
+    fn read(patches: &HkxPatchMaps<'_>, target: &str) -> Conflicts {
+        inspect(CollectedPatches::Behavior { target, patches })
     }
 
-    /// An operation of the mod of `priority`, its value written as JSON.
-    fn op(value: &str, priority: usize, action: Action) -> ValueWithPriority<'static> {
-        let mut bytes = value.as_bytes().to_vec();
-        let value = simd_json::BorrowedValue::from(simd_json::to_owned_value(&mut bytes).unwrap());
-        ValueWithPriority { patch: JsonPatch { action, value }, priority }
+    fn inspect(patches: CollectedPatches<'_>) -> Conflicts {
+        let collector = Collector::new(&mods());
+        collector.inspect(patches);
+        collector.finish(mods())
     }
 
-    const REPLACE: Action = Action::Pure { op: Op::Replace };
-
-    /// A behavior's file, written as the merge writes it: see `PatchJson`.
-    fn file<'a>(one: &OnePatchMap<'a>, seq: &SeqPatchMap<'a>) -> String {
-        sonic_rs::to_string(&PatchJson { one, seq, overridden: one.overridden() }).unwrap()
+    /// A field of the object `#1`, a `hkbModifierList`.
+    fn modifier_list(field: &str) -> Place<'static> {
+        Place::field("#1", "hkbModifierList", field).unwrap()
     }
 
-    /// Two mods replace `#1/C/a`: `winner` (priority 4) and `loser` (3).
-    fn behavior(winner: &str, loser: &str) -> String {
-        let mut one = OnePatchMap::default();
-        one.insert(json_path!["#1", "C", "a"], op(winner, 4, REPLACE));
-        one.insert(json_path!["#1", "C", "a"], op(loser, 3, REPLACE));
-        file(&one, &SeqPatchMap::default())
+    const fn bool_edit(value: bool) -> Edit<'static> {
+        Edit::Value(hkx_patch::Value::Bool(value))
+    }
+
+    const fn user_data(value: u64) -> Edit<'static> {
+        Edit::Value(hkx_patch::Value::Ulong(value))
+    }
+
+    /// Two mods replace `#1/hkbModifierList/enable`: `winner` (priority 4) and `loser` (3).
+    fn behavior(winner: bool, loser: bool) -> HkxPatchMaps<'static> {
+        let mut patches = HkxPatchMaps::default();
+        patches.insert(modifier_list("enable"), bool_edit(winner), 4);
+        patches.insert(modifier_list("enable"), bool_edit(loser), 3);
+        patches
     }
 
     #[test]
     fn overridden_values_are_conflicts() {
-        let found = read(&behavior("true", "false"), "meshes/x.bin");
+        let found = read(&behavior(true, false), "meshes/x.bin");
         assert_eq!(found.points.len(), 1);
-        assert_eq!(&*found.points[0].path, "#1/C/a");
+        assert_eq!(&*found.points[0].path, "#1/hkbModifierList/enable");
         assert_eq!(found.points[0].values.len(), 2);
         assert_eq!(&*found.points[0].values[0].preview, "false");
     }
 
     #[test]
     fn the_same_value_is_no_conflict() {
-        assert!(read(&behavior("1", "1"), "x").points.is_empty());
-        assert!(read(&behavior(r#""A|B""#, r#""B|A""#), "x").points.is_empty(), "flags in another order");
+        assert!(read(&behavior(true, true), "x").points.is_empty());
+        assert_eq!(value_hash("A|B"), value_hash("B|A"), "flags in another order");
     }
 
     #[test]
     fn marks_follow_the_load_order() {
-        let found = read(&behavior("true", "false"), "x");
+        let found = read(&behavior(true, false), "x");
         let order = |low: usize, high: usize| {
             move |id: &str| match id {
                 "low" => Some(low),
@@ -1434,14 +1378,22 @@ mod tests {
         assert_eq!(Mark::default().glyph(), "");
     }
 
-    /// Mods writing to ranges of `#1/C/items`: `(priority, range, op, the values as JSON)`.
-    fn seq(ranges: &[(usize, std::ops::Range<usize>, Op, &str)]) -> String {
-        let mut seq = SeqPatchMap::default();
-        for (priority, range, kind, values) in ranges {
-            let action = Action::Seq { op: *kind, range: range.clone() };
-            seq.insert(json_path!["#1", "C", "items"], op(values, *priority, action));
+    /// Mods editing `#1/hkbStateMachine/states`: `(priority, edit)`.
+    fn seq<const N: usize>(edits: [(usize, ArrayEdit<hkx_patch::Value<'static>>); N]) -> HkxPatchMaps<'static> {
+        let mut patches = HkxPatchMaps::default();
+        for (priority, edit) in edits {
+            let states = Place::field("#1", "hkbStateMachine", "states").unwrap();
+            patches.insert(states, Edit::Array(edit), priority);
         }
-        file(&OnePatchMap::default(), &seq)
+        patches
+    }
+
+    fn pointers(names: &[&'static str]) -> Vec<hkx_patch::Value<'static>> {
+        names.iter().map(|name| hkx_patch::Value::Named((*name).into())).collect()
+    }
+
+    fn replace(range: std::ops::Range<usize>, names: &[&'static str]) -> ArrayEdit<hkx_patch::Value<'static>> {
+        ArrayEdit::Replace { range, values: pointers(names) }
     }
 
     fn paths(found: &Conflicts) -> Vec<&str> {
@@ -1451,102 +1403,117 @@ mod tests {
     #[test]
     fn arrays_conflict_per_element() {
         // Overlapping on element 1, and writing different things there.
-        let found = read(&seq(&[(3, 0..2, Op::Replace, r#"["a","b"]"#), (4, 1..3, Op::Replace, r#"["x","c"]"#)]), "x");
-        assert_eq!(paths(&found), ["#1/C/items/[1:2]"]);
-        assert_eq!(&*found.points[0].values[0].preview, "b");
-        assert_eq!(&*found.points[0].values[1].preview, "x");
+        let found = read(&seq([(3, replace(0..2, &["#a", "#b"])), (4, replace(1..3, &["#x", "#c"]))]), "x");
+        assert_eq!(paths(&found), ["#1/hkbStateMachine/states/[1:2]"]);
+        assert_eq!(&*found.points[0].values[0].preview, "#b");
+        assert_eq!(&*found.points[0].values[1].preview, "#x");
 
         // Overlapping, and writing the same there: the rest of the ranges do not matter.
-        let same = read(&seq(&[(3, 0..2, Op::Replace, r#"["a","b"]"#), (4, 1..3, Op::Replace, r#"["b","c"]"#)]), "x");
+        let same = read(&seq([(3, replace(0..2, &["#a", "#b"])), (4, replace(1..3, &["#b", "#c"]))]), "x");
         assert!(same.points.is_empty());
 
         // Next to each other: no shared element.
-        let apart = read(&seq(&[(3, 0..2, Op::Replace, r#"["a","b"]"#), (4, 2..3, Op::Replace, r#"["c"]"#)]), "x");
+        let apart = read(&seq([(3, replace(0..2, &["#a", "#b"])), (4, replace(2..3, &["#c"]))]), "x");
         assert!(apart.points.is_empty());
     }
 
     #[test]
     fn elements_side_by_side_are_one_conflict() {
-        let found = read(&seq(&[(3, 0..2, Op::Replace, r#"["a","b"]"#), (4, 0..2, Op::Replace, r#"["x","y"]"#)]), "x");
-        assert_eq!(paths(&found), ["#1/C/items/[0:2]"]);
-        assert_eq!(&*found.points[0].values[0].preview, "a\nb");
+        let found = read(&seq([(3, replace(0..2, &["#a", "#b"])), (4, replace(0..2, &["#x", "#y"]))]), "x");
+        assert_eq!(paths(&found), ["#1/hkbStateMachine/states/[0:2]"]);
+        assert_eq!(&*found.points[0].values[0].preview, "#a\n#b");
     }
 
     #[test]
     fn removing_is_a_write_of_its_own() {
-        let found = read(&seq(&[(3, 1..2, Op::Remove, "[]"), (4, 1..2, Op::Replace, r#"["x"]"#)]), "x");
-        assert_eq!(paths(&found), ["#1/C/items/[1:2]"]);
+        let remove = |range| ArrayEdit::Remove { range };
+        let found = read(&seq([(3, remove(1..2)), (4, replace(1..2, &["#x"]))]), "x");
+        assert_eq!(paths(&found), ["#1/hkbStateMachine/states/[1:2]"]);
         assert_eq!(&*found.points[0].values[0].preview, REMOVED_ELEMENT);
 
         // A replace with too few values removes the rest, as the merge does.
-        let short = read(&seq(&[(3, 0..2, Op::Replace, r#"["a"]"#), (4, 1..2, Op::Replace, r#"["x"]"#)]), "x");
-        assert_eq!(paths(&short), ["#1/C/items/[1:2]"]);
+        let short = read(&seq([(3, replace(0..2, &["#a"])), (4, replace(1..2, &["#x"]))]), "x");
+        assert_eq!(paths(&short), ["#1/hkbStateMachine/states/[1:2]"]);
 
         // Both remove it: they agree.
-        assert!(read(&seq(&[(3, 1..2, Op::Remove, "[]"), (4, 0..2, Op::Remove, "[]")]), "x").points.is_empty());
+        assert!(read(&seq([(3, remove(1..2)), (4, remove(0..2))]), "x").points.is_empty());
     }
 
     #[test]
     fn adding_does_not_conflict() {
-        assert!(read(&seq(&[(3, 0..2, Op::Add, r#"["a"]"#), (4, 0..2, Op::Add, r#"["b"]"#)]), "x").points.is_empty());
+        let insert = |name| ArrayEdit::Insert { at: 0, values: pointers(&[name]) };
+        assert!(read(&seq([(3, insert("#a")), (4, insert("#b"))]), "x").points.is_empty());
+        let push = |name| ArrayEdit::Push { values: pointers(&[name]) };
+        assert!(read(&seq([(3, push("#a")), (4, push("#b"))]), "x").points.is_empty());
     }
 
-    #[test]
-    fn pushes_do_not_conflict() {
-        let mut seq = SeqPatchMap::default();
-        seq.insert(json_path!["#1", "C", "items"], op("[1]", 3, Action::SeqPush));
-        seq.insert(json_path!["#1", "C", "items"], op("[2]", 4, Action::SeqPush));
-        assert!(read(&file(&OnePatchMap::default(), &seq), "x").points.is_empty());
+    fn read_adsf(patches: &[AdsfPatch<'_>]) -> Conflicts {
+        inspect(CollectedPatches::Adsf { target: "meshes/animationdatasinglefile.bin", patches })
     }
 
-    /// `animationdatasinglefile.patch.json` of `patches`, as the merge writes it: real `AdsfPatch`es,
-    /// so that a rename there fails here until `anim_json` follows.
-    fn anim_file(patches: &[AdsfPatch<'_>]) -> String {
-        sonic_rs::to_string(patches).unwrap()
+    /// The diff of a mod that sets the play back speed of clip `Dodge~644` to `speed`.
+    fn speed_diff(speed: &str) -> String {
+        format!("Dodge\n644\n<!-- MOD_CODE ~m~ OPEN -->\n{speed}\n<!-- ORIGINAL -->\n1\n<!-- CLOSE -->\n0\n0\n0\n")
     }
 
-    /// Mod `mod_name` sets the play back speed of clip `Dodge~644` of `D~1` to `speed`.
-    fn edit_speed(mod_name: &str, speed: &str) -> String {
-        let text =
-            format!("Dodge\n644\n<!-- MOD_CODE ~m~ OPEN -->\n{speed}\n<!-- ORIGINAL -->\n1\n<!-- CLOSE -->\n0\n0\n0\n");
-        let patch = parse_clip_anim_diff_patch(&text, 1).unwrap_or_else(|e| panic!("{e}"));
-        let mod_dir = format!("D:\\mods\\{mod_name}");
-        let edit = EditAnim { patch, priority: 1, name_clip: "Dodge~644" };
-        anim_file(&[AdsfPatch { target: "D~1", id: &mod_dir, patch: PatchKind::EditAnim(edit) }])
+    /// The mod at `mod_dir` makes the change `diff`, a [`speed_diff`], to `D~1`.
+    fn edit_clip<'a>(mod_dir: &'a str, diff: &'a str) -> AdsfPatch<'a> {
+        let patch = ClipPatch::parse(diff, 1).unwrap_or_else(|e| panic!("{e}"));
+        let patch = PatchKind::EditClip { name_clip: "Dodge~644", patch };
+        AdsfPatch { target: "D~1", id: mod_dir, priority: 1, patch }
     }
 
-    /// The patches of two anim data files, as one list.
-    fn both(a: &str, b: &str) -> String {
-        format!(
-            "[{},{}]",
-            a.trim_start_matches('[').trim_end_matches(']'),
-            b.trim_start_matches('[').trim_end_matches(']')
-        )
-    }
+    const LOW: &str = r"D:\mods\low";
+    const HIGH: &str = r"D:\mods\high";
 
     #[test]
     fn anim_data_fields_are_compared_by_their_place() {
-        let found =
-            read(&both(&edit_speed("low", "1.1"), &edit_speed("high", "2")), "meshes/animationdatasinglefile.bin");
+        let (one, two) = (speed_diff("1.1"), speed_diff("2"));
+
+        let found = read_adsf(&[edit_clip(LOW, &one), edit_clip(HIGH, &two)]);
         assert_eq!(found.points.len(), 1);
         assert_eq!(&*found.points[0].path, "D~1/Dodge~644/play_back_speed");
 
-        assert!(read(&both(&edit_speed("low", "1"), &edit_speed("high", "1")), "x").points.is_empty());
-        assert!(read(&both(&edit_speed("low", "1"), &edit_speed("low", "2")), "x").points.is_empty(), "one mod");
+        assert!(read_adsf(&[edit_clip(LOW, &one), edit_clip(HIGH, &one)]).points.is_empty());
+        assert!(read_adsf(&[edit_clip(LOW, &one), edit_clip(LOW, &two)]).points.is_empty(), "one mod");
+    }
+
+    /// The triggers of a clip, which the mods count from the template's.
+    #[test]
+    fn anim_data_lists_are_compared_by_element() {
+        let diff = |new: &str| {
+            format!(
+                "Dodge\n644\n1\n0\n0\n2\na\n<!-- MOD_CODE ~m~ OPEN -->\n{new}\n<!-- ORIGINAL -->\nb\n<!-- CLOSE -->\n"
+            )
+        };
+        let (one, two, more) = (diff("c"), diff("d"), diff("c\ne"));
+        let found = read_adsf(&[edit_clip(LOW, &one), edit_clip(HIGH, &two)]);
+        assert_eq!(paths(&found), ["D~1/Dodge~644/trigger_names/[1:2]"]);
+        assert!(read_adsf(&[edit_clip(LOW, &one), edit_clip(HIGH, &more)]).points.is_empty(), "`e` is new");
+    }
+
+    /// The fields are always written in one order: else the same file would not be the same text.
+    #[test]
+    fn the_same_file_from_two_mods_is_no_conflict() {
+        let clip = |id, speed: &'static str| {
+            let clip = Clip { play_back_speed: speed.into(), ..Default::default() };
+            let patch = PatchKind::PutClip { name_clip: "Dodge~644", clip };
+            AdsfPatch { target: "D~1", id, priority: 1, patch }
+        };
+        assert!(read_adsf(&[clip(LOW, "1"), clip(HIGH, "1")]).points.is_empty());
+
+        let found = read_adsf(&[clip(LOW, "1"), clip(HIGH, "2")]);
+        assert_eq!(paths(&found), ["D~1/Dodge~644"]);
     }
 
     #[test]
     fn added_clips_do_not_conflict() {
-        let add = |mod_name: &str| {
-            let mod_dir = format!("D:/mods/{mod_name}");
-            let patch = PatchKind::AddAnim(ClipAnimDataBlock::default());
-            anim_file(&[AdsfPatch { target: "D~1", id: &mod_dir, patch }])
-        };
-        assert!(read(&both(&add("low"), &add("high")), "x").points.is_empty());
+        let add = |id| AdsfPatch { target: "D~1", id, priority: 1, patch: PatchKind::AddClip(Clip::default()) };
+        assert!(read_adsf(&[add(LOW), add(HIGH)]).points.is_empty());
     }
 
-    /// On real mods (`PATCH_MODS`: a folder of mods; `PATCH_OUT`: a scratch directory): the merge writes
-    /// the files and stops, then they are read. Prints what it found, and how long each step took.
+    /// On real mods (`PATCH_MODS`: a folder of mods; `PATCH_OUT`: a scratch directory, for the error
+    /// log). Prints what it found, and how long each step took.
     #[test]
     #[ignore = "needs real mods and the template files of the repository"]
     fn finds_the_conflicts_of_real_mods() {
@@ -1565,34 +1532,38 @@ mod tests {
         }
         let nemesis_entries = scanned.iter().map(|item| (item.id.clone(), item.priority)).collect();
         let patches = behavior_merge::PatchMaps { nemesis_entries, fnis_entries: Default::default() };
+        let collector = Arc::new(Collector::new(&scanned));
         let config = behavior_merge::Config {
             resource_dir: concat!(env!("CARGO_MANIFEST_DIR"), "/../../../resource/assets/templates").into(),
-            output_dir: output.clone().into(),
+            output_dir: output.into(),
             output_target: behavior_merge::OutPutTarget::SkyrimSe,
             status_report: None,
             parser_mode: behavior_merge::ParserMode::Lenient,
-            hack_options: Some(behavior_merge::HackOptions::enable_all()),
             debug: behavior_merge::DebugOptions {
-                output_patch_json: true,
+                output_patch_json: false,
                 output_merged_json: false,
                 output_merged_xml: false,
-                patch_json_only: true,
             },
             skyrim_data_dir_glob: None,
             generate_fnis_esp: false,
             skeleton_arm_fix: false,
             hidden_patches: Default::default(),
+            patch_inspector: {
+                let collector = Arc::clone(&collector);
+                Some(Box::new(move |patches| collector.inspect(patches)))
+            },
         };
-        let dir = debug_patches_dir(&output);
-        let _no_old_files = std::fs::remove_dir_all(&dir);
         let start = Instant::now();
         let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
         let result = runtime.block_on(behavior_merge::behavior_gen(patches, config));
-        println!("{} mods, merge up to the files: {:?}, ok: {}", scanned.len(), start.elapsed(), result.is_ok());
-
-        let start = Instant::now();
-        let found = Conflicts::read(&dir, scanned);
-        println!("{} conflict points, read in {:?}", found.points.len(), start.elapsed());
+        let found = collector.finish(scanned);
+        println!(
+            "{} mods, {} conflict points: {:?}, ok: {}",
+            found.mods.len(),
+            found.points.len(),
+            start.elapsed(),
+            result.is_ok()
+        );
         let start = Instant::now();
         let priorities: HashMap<&str, usize> =
             found.mods.iter().map(|item| (item.id.as_str(), item.priority)).collect();
@@ -1605,15 +1576,5 @@ mod tests {
                 println!("    {}: {preview}", found.mods[value.owner as usize].name);
             }
         }
-    }
-
-    #[test]
-    fn a_file_names_its_target() {
-        let dir = Path::new("D:/out/patches");
-        assert_eq!(
-            target_of_file(dir, &dir.join("meshes/a/0_master.patch.json")).as_deref(),
-            Some("meshes/a/0_master.bin")
-        );
-        assert_eq!(target_of_file(dir, &dir.join("meshes/a/notes.txt")), None);
     }
 }

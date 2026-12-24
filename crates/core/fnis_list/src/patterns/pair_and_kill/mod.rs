@@ -73,7 +73,8 @@ pub(crate) fn parse_paired_animation<'a>(input: &mut &'a str) -> ModalResult<FNI
 fn parse_anim_object_numbered<'a>(input: &mut &'a str) -> ModalResult<AnimObject<'a>> {
     winnow::seq! {
         AnimObject {
-            name: take_till(1.., ['/']),
+            // Not beyond the line: the next one can have a `/` too. e.g. `km -D2.0,T2_killactor/1.5 ..`
+            name: take_till(1.., ['/', ' ', '\t', '\r', '\n']),
             _: "/",
             role: alt((
                 "1".value(ActorRole::Active),
@@ -117,5 +118,18 @@ mod tests {
         };
 
         assert_eq!(parsed, expected);
+    }
+
+    /// As in the list of Enderal: the next line was taken for an AnimObject `km .. T2_killactor`, of the role `2`.
+    #[test]
+    fn the_next_line_is_no_anim_object() {
+        const NEXT: &str = "km -D32.03,T2_killactor/28.13 CaliaMassacre paired_calia_massacre.hkx \r\n";
+        let text = format!("pa -D14.8,ac KissFemaleMale paired_kiss_female_male.hkx\r\n\r\n{NEXT}");
+        let mut input = text.as_str();
+
+        let paired = parse_paired_animation(&mut input).unwrap();
+        assert_eq!(paired.anim_objects, []);
+        assert_eq!(input, NEXT);
+        assert_eq!(must_parse(parse_paired_animation, NEXT).anim_event, "CaliaMassacre");
     }
 }

@@ -226,7 +226,7 @@ pub enum I18nKey {
     /// Custom Template…
     BehaviorsCustomXml,
 
-    /// Uses your own template file (`.xml`, or a d-merge `.bin`).
+    /// Uses your own template file (`.xml` or `.hkx`).
     ///
     /// # Notes
     /// - Its object ids must match the game's template
@@ -524,7 +524,7 @@ pub enum I18nKey {
     /// Conversion completed.
     ConvertDone,
 
-    /// Drop .hkx / .xml / .json files or directories here
+    /// Drop .hkx / .xml files or directories here
     ConvertDropHint,
 
     /// Inputs
@@ -615,7 +615,7 @@ pub enum I18nKey {
     ///
     /// # Examples
     /// - `<output directory>/.d_merge/.debug/meshes/.../0_master.xml`
-    /// - `<output directory>/.d_merge/.debug/meshes/.../0_master.json`
+    /// - `<output directory>/.d_merge/.debug/meshes/animationdatasinglefile.json`
     /// - `<output directory>/.d_merge/.debug/patches/meshes/.../0_master.patch.json`
     DebugOutputHover,
 
@@ -1644,9 +1644,6 @@ pub enum I18nKey {
     /// Make a new patch mod, or open an existing one to edit it.
     StartHint,
 
-    /// Applying patches...
-    StatusApplyingPatches,
-
     /// Done.
     StatusDone,
 
@@ -1656,7 +1653,7 @@ pub enum I18nKey {
     /// Generating FNIS patches...
     StatusGeneratingFnisPatches,
 
-    /// Generating .hkx files...
+    /// Applying patches and generating .hkx files...
     StatusGeneratingHkxFiles,
 
     /// Parsing patches...
@@ -1689,8 +1686,29 @@ pub enum I18nKey {
     /// No template found for
     TemplateNotFound,
 
-    /// No templates (.bin / .xml under meshes/) in the template directory: check template_dir in the settings.
+    /// The behaviors of the game that the mods are merged into. Opens a window that shows their directory, or makes them again.
+    TemplatesDirHover,
+
+    /// Templates
+    TemplatesDirLabel,
+
+    /// Made the templates from
+    TemplatesDone,
+
+    /// Make the templates
+    TemplatesMakeButton,
+
+    /// Making the templates from Skyrim...
+    TemplatesMaking,
+
+    /// No templates (.hkx / .xml under meshes/) in the template directory: make them with the `Templates` button of the patch page.
     TemplatesNone,
+
+    /// The templates are made from the behaviors of the game. Select the Data directory of Skyrim. Any edition will do (LE, SE, AE, VR or Enderal).
+    TemplatesSelectHint,
+
+    /// Templates
+    TemplatesSelectLabel,
 
     /// 🎨 Edit
     ThemeEditorButton,

@@ -7,6 +7,7 @@ mod mod_list;
 mod options;
 mod settings_ext;
 mod table_body;
+mod templates;
 
 use crate::{PatchPage, PatchPageCtx};
 
@@ -34,6 +35,7 @@ impl PatchPage {
         view.ui_mod_list(ui); // the central panel must be the last one
         view.ui_conflict_window(ui.ctx());
         view.ui_settings_extra_window(ui.ctx());
+        view.ui_templates_window(ui.ctx());
         view.page.first_frame = false;
     }
 }

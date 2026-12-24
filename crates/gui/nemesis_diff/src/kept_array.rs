@@ -21,6 +21,8 @@
 
 use std::borrow::Cow;
 
+use crate::rewrite::{Rewrite, lines_at};
+
 /// The line of an array that is empty in the template.
 const KEPT_LINE_END: &str = "numelements=\"0\"></hkparam>";
 
@@ -33,20 +35,15 @@ pub fn open_kept_arrays(text: &str) -> Cow<'_, str> {
     if !text.contains(KEPT_LINE_END) {
         return Cow::Borrowed(text);
     }
-    let lines: Vec<&str> = text.split_inclusive('\n').collect();
-    let is_kept = |at: usize| is_kept_line(&lines, at);
-    if !(0..lines.len()).any(is_kept) {
-        return Cow::Borrowed(text);
-    }
-    let mut out = String::with_capacity(text.len());
-    for (at, line) in lines.iter().enumerate() {
-        if is_kept(at) {
-            out.push_str(line.replacen("</hkparam>", "", 1).as_str());
-        } else {
-            out.push_str(line);
+    let mut out = Rewrite::new(text);
+    for (start, line) in lines_at(text) {
+        if is_kept_line(line, &text[start + line.len()..])
+            && let Some(close) = line.find("</hkparam>").map(|at| start + at)
+        {
+            out.remove(close..close + "</hkparam>".len());
         }
     }
-    Cow::Owned(out)
+    out.finish()
 }
 
 /// Is 0-based `line` part of a push that kept the line of an empty array: that line, an element or
@@ -55,22 +52,22 @@ pub fn is_in_kept_array(text: &str, line: usize) -> bool {
     if !text.contains(KEPT_LINE_END) {
         return false;
     }
-    let lines: Vec<&str> = text.split_inclusive('\n').collect();
-    (0..lines.len().min(line + 1)).filter(|&at| is_kept_line(&lines, at)).any(|at| {
-        let last = array_end(&lines[at + 1..]).map_or(at, |end| at + 1 + end.close);
-        line <= last
+    lines_at(text).take(line + 1).enumerate().any(|(at, (start, kept))| {
+        let rest = &text[start + kept.len()..];
+        is_kept_line(kept, rest) && line <= array_end(rest).map_or(at, |end| at + 1 + end.close)
     })
 }
 
-pub(crate) fn is_kept_line(lines: &[&str], at: usize) -> bool {
-    lines[at].trim_end().ends_with(KEPT_LINE_END) && elements_follow(&lines[at + 1..])
+/// `rest`: what follows `line`.
+pub(crate) fn is_kept_line(line: &str, rest: &str) -> bool {
+    line.trim_end().ends_with(KEPT_LINE_END) && elements_follow(rest)
 }
 
 /// Do the lines after a kept line belong to its array? The first line that says anything tells: only
 /// the next field, the end of the object or the next object is not an element, as these end an empty
 /// array. A `</hkparam>` nothing opened is the end of its elements.
-fn elements_follow(rest: &[&str]) -> bool {
-    for line in rest {
+fn elements_follow(rest: &str) -> bool {
+    for line in rest.lines() {
         let line = line.trim();
         if line.is_empty() || line.starts_with("<!--") {
             continue;
@@ -81,20 +78,20 @@ fn elements_follow(rest: &[&str]) -> bool {
     false
 }
 
-/// Where an array ends. `lines`: what follows its opening line.
+/// Where an array ends.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct ArrayEnd {
-    /// The index of its `</hkparam>`.
+    /// The line of its `</hkparam>`: `0` is the one after its opening line.
     pub(crate) close: usize,
     /// Is there anything before it?
     pub(crate) has_elements: bool,
 }
 
-/// `None`: it does not close (it ran into the next field), e.g. while it is being typed.
-pub(crate) fn array_end(lines: &[&str]) -> Option<ArrayEnd> {
+/// `rest`: what follows its opening line. `None`: it does not close (it ran into the next field), e.g. while it is being typed.
+pub(crate) fn array_end(rest: &str) -> Option<ArrayEnd> {
     let mut has_elements = false;
     let mut objects = 0_usize; // How deep in the objects of the array.
-    for (at, line) in lines.iter().enumerate() {
+    for (at, line) in rest.lines().enumerate() {
         let line = line.trim();
         if objects > 0 {
             if line.starts_with("</hkobject>") {
@@ -167,7 +164,7 @@ mod tests {
 
     #[test]
     fn finds_the_end_of_an_array() {
-        let end = |text: &str| array_end(&text.lines().collect::<Vec<_>>());
+        let end = |text: &str| array_end(text);
         assert_eq!(end("</hkparam>\n"), Some(ArrayEnd { close: 0, has_elements: false }));
         assert_eq!(end("\n<!-- a -->\n</hkparam>\n"), Some(ArrayEnd { close: 2, has_elements: false }));
         assert_eq!(end("#0001\n</hkparam>\n#0002\n"), Some(ArrayEnd { close: 1, has_elements: true }));

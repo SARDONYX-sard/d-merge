@@ -1,9 +1,9 @@
 pub(crate) mod alternate;
 
-use json_patch::{Action, JsonPatch, Op, ValueWithPriority, json_path, json_value};
+use hkx_patch::hkx_value;
 use rayon::prelude::*;
 
-use crate::patch_gen::JsonPatchPairs;
+use crate::patch_gen::{Patches, new_class_patch};
 
 /// - FNIS XML(name="#2526") - `HeadTrackingOff`
 /// - Havok class: `hkbStateMachineEventPropertyArray`
@@ -50,7 +50,7 @@ pub(crate) const FNIS_AA_GLOBAL_AUTO_GEN_2534: &str = "#FNIS_aa_global_auto_gen2
 /// However, they are actually also reused in PairedAndKillMoves, so they must be generated.
 ///
 /// See: `FNIS Behavior SE 7.6\tools\GenerateFNIS_for_Users\templates\0_master_TEMPLATE.txt`
-pub(crate) fn new_global_master_patch<'a>(priority: usize) -> JsonPatchPairs<'a> {
+pub(crate) fn new_global_master_patch<'a>(priority: usize) -> Patches<'a> {
     /// (index, payload)
     const SINGLE_EVENTS: [(&str, i32, Option<&str>); 6] = [
         (FNIS_AA_GLOBAL_AUTO_GEN_2526, 366, None), // HeadTrackingOff
@@ -61,74 +61,54 @@ pub(crate) fn new_global_master_patch<'a>(priority: usize) -> JsonPatchPairs<'a>
         (FNIS_AA_GLOBAL_AUTO_GEN_2533, 915, None), // PairedKillTarget
     ];
 
-    let mut patches: JsonPatchPairs<'a> = SINGLE_EVENTS
+    let mut patches: Patches<'a> = SINGLE_EVENTS
         .par_iter()
         .map(|&(class_index, id, payload)| {
-            (
-                json_path![class_index, "hkbStateMachineEventPropertyArray"],
-                ValueWithPriority {
-                    patch: JsonPatch {
-                        action: Action::Pure { op: Op::Add },
-                        value: json_value!({
-                            "__ptr": class_index,
-                            "events": [
-                                {
-                                    "id": id,
-                                    "payload": payload.unwrap_or("#0000"),
-                                }
-                            ]
-                        }),
-                    },
-                    priority,
-                },
+            new_class_patch(
+                class_index,
+                "hkbStateMachineEventPropertyArray",
+                priority,
+                hkx_value!({
+                    "events": [
+                        {
+                            "id": id,
+                            "payload": payload.unwrap_or("#0000"),
+                        }
+                    ]
+                }),
             )
         })
         .collect();
 
-    let multi_event_2529 = (
-        json_path![FNIS_AA_GLOBAL_AUTO_GEN_2529, "hkbStateMachineEventPropertyArray"],
-        ValueWithPriority {
-            patch: JsonPatch {
-                action: Action::Pure { op: Op::Add },
-                value: json_value!({
-                    "__ptr": FNIS_AA_GLOBAL_AUTO_GEN_2529,
-                    "events": [
-                        { "id": 367, "payload": "#0000" }, // HeadTrackingOn
-                        { "id": 543, "payload": "#0000" }, // AnimObjectUnequip
-                    ]
-                }),
-            },
-            priority,
-        },
+    let multi_event_2529 = new_class_patch(
+        FNIS_AA_GLOBAL_AUTO_GEN_2529,
+        "hkbStateMachineEventPropertyArray",
+        priority,
+        hkx_value!({
+            "events": [
+                { "id": 367, "payload": "#0000" }, // HeadTrackingOn
+                { "id": 543, "payload": "#0000" }, // AnimObjectUnequip
+            ]
+        }),
     );
-    let multi_event_2534 = (
-        json_path![FNIS_AA_GLOBAL_AUTO_GEN_2534, "hkbStateMachineEventPropertyArray"],
-        ValueWithPriority {
-            patch: JsonPatch {
-                action: Action::Pure { op: Op::Add },
-                value: json_value!({
-                    "__ptr": FNIS_AA_GLOBAL_AUTO_GEN_2534,
-                    "events": [
-                        { "id": 1061, "payload": FNIS_AA_STRING_PAYLOAD_2531 }, // StartAnimatedCamera
-                        { "id": 915,  "payload": "#0000"   }, // PairedKillTarget
-                    ]
-                }),
-            },
-            priority,
-        },
+    let multi_event_2534 = new_class_patch(
+        FNIS_AA_GLOBAL_AUTO_GEN_2534,
+        "hkbStateMachineEventPropertyArray",
+        priority,
+        hkx_value!({
+            "events": [
+                { "id": 1061, "payload": FNIS_AA_STRING_PAYLOAD_2531 }, // StartAnimatedCamera
+                { "id": 915,  "payload": "#0000"   }, // PairedKillTarget
+            ]
+        }),
     );
-    let camera_event_2531 = (
-        json_path![FNIS_AA_STRING_PAYLOAD_2531, "hkbStringEventPayload"],
-        ValueWithPriority {
-            patch: JsonPatch {
-                action: Action::Pure { op: Op::Add },
-                value: json_value!({
-                    "__ptr": FNIS_AA_STRING_PAYLOAD_2531,
-                    "data": "Camera3rd [Cam3]"
-                }),
-            },
-            priority,
-        },
+    let camera_event_2531 = new_class_patch(
+        FNIS_AA_STRING_PAYLOAD_2531,
+        "hkbStringEventPayload",
+        priority,
+        hkx_value!({
+            "data": "Camera3rd [Cam3]"
+        }),
     );
     patches.par_extend([multi_event_2529, multi_event_2534, camera_event_2531]);
 

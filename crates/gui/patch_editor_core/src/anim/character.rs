@@ -6,7 +6,7 @@
 //! meshes\actors\character\animations\Para\Equip.hkx           (a hkx of the mod)
 //!   actor:     meshes/actors/character
 //!   name:      Animations\Para\Equip.hkx                        (relative to the actor)
-//!   templates: meshes/actors/character/characters/defaultmale.bin,
+//!   templates: meshes/actors/character/characters/defaultmale.hkx,
 //!              meshes/actors/character/characters female/defaultfemale.bin
 //!   -> their hkbCharacterStringData:
 //!      <hkparam name="animationNames" numelements="N">
@@ -41,7 +41,7 @@ pub(crate) fn actor_and_name(hkx: &str) -> Option<(String, String)> {
     (at > 0 && at + 1 < parts.len()).then_some((actor, name))
 }
 
-/// The character templates of `actor` under `template_root`: the `.bin` / `.xml` files of its folders
+/// The character templates of `actor` under `template_root`: the `.hkx` / `.xml` files of its folders
 /// whose names start with `characters` (`characters female` too).
 ///
 /// e.g. `meshes/actors/character` -> `.../characters/defaultmale.bin`, `.../characters female/defaultfemale.bin`
@@ -59,7 +59,7 @@ fn character_templates(template_root: &Path, actor: &str) -> Vec<PathBuf> {
         .flatten()
         .map(|entry| entry.path())
         .filter(|path| {
-            path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("bin") || ext.eq_ignore_ascii_case("xml"))
+            path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("hkx") || ext.eq_ignore_ascii_case("xml"))
         })
         .collect();
     found.sort();
@@ -203,10 +203,16 @@ mod tests {
         nemesis_diff::validate(&patch).unwrap();
     }
 
-    /// The shipped templates of the character have their names object.
+    /// None if they are not there: they are files of the game (`cargo xtask gen templates`).
+    fn game_templates() -> Option<std::path::PathBuf> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../resource/assets/templates");
+        root.join("meshes/actors/character/characters/defaultmale.hkx").is_file().then_some(root)
+    }
+
+    /// The templates of the character have their names object.
     #[test]
     fn the_characters_of_the_character_are_found() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../resource/assets/templates");
+        let Some(root) = game_templates() else { return };
         let found = character_templates(&root, "meshes/actors/character");
         let names: Vec<String> =
             found.iter().filter_map(|path| path.file_stem()).map(|stem| stem.to_string_lossy().into_owned()).collect();
@@ -216,7 +222,7 @@ mod tests {
     /// From the hkx to the patches of both characters, which d-merge's parser takes.
     #[test]
     fn a_hkx_of_the_character_goes_to_both_characters() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../resource/assets/templates");
+        let Some(root) = game_templates() else { return };
         let mut workspace = Workspace::default();
         let hkx = [r"meshes\actors\character\animations\Para\Equip.hkx", r"meshes\actors\custom\animations\x.hkx"];
         let done = workspace.add_animation_names(&root, &hkx, |_| true).unwrap();

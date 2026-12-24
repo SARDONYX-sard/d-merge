@@ -107,11 +107,34 @@ impl super::App {
                 background.update(ctx, &Palette::get(ctx));
             }
         }
-        paint_background(self.background_pictures().as_ref(), ctx, self.backdrop());
+        let pictures = self.background_pictures();
+        paint_background(pictures.as_ref(), ctx, self.backdrop());
+        ctx.data_mut(|data| data.insert_temp(pictures_id(), pictures));
     }
 }
 
-pub(super) fn paint_background(pictures: Option<&Pictures>, ctx: &egui::Context, backdrop: Backdrop) {
+/// Where the pictures are kept for the windows other than the main one: see [`paint_other_windows`].
+fn pictures_id() -> egui::Id {
+    egui::Id::unique("window_background_pictures")
+}
+
+/// From now on, every window but the main one (the log, a tab dragged out of an editor's bar) has the main one's
+/// background before anything is drawn in it. Its own is transparent.
+///
+/// Always the wallpaper, or the user's picture: an OS effect goes only on the main window, and without one the
+/// window behind would be read through the text.
+pub(crate) fn paint_other_windows(ctx: &egui::Context) {
+    let paint = |ui: &mut egui::Ui| {
+        let ctx = ui.ctx();
+        if ctx.viewport_id() != egui::ViewportId::ROOT {
+            let pictures = ctx.data(|data| data.get_temp::<Option<Pictures>>(pictures_id())).flatten();
+            paint_background(pictures.as_ref(), ctx, Backdrop::Wallpaper);
+        }
+    };
+    ctx.on_begin_pass("window_background", std::sync::Arc::new(paint));
+}
+
+fn paint_background(pictures: Option<&Pictures>, ctx: &egui::Context, backdrop: Backdrop) {
     let transparent = backdrop != Backdrop::Wallpaper;
     let pictures = if transparent { None } else { pictures };
     frost::set_menu_picture(ctx, pictures.map(|p| p.menu.clone()));
@@ -120,16 +143,15 @@ pub(super) fn paint_background(pictures: Option<&Pictures>, ctx: &egui::Context,
         ctx,
         &chrome::Surface { backdrop, transparent, custom_frame: false, image: pictures.map(|p| (&p.original, 1.0)) },
     );
-    // With no wallpaper to sample, the fallback panel would cover the desktop.
-    if transparent {
+    // Only a picture needs more to keep the text readable. The painted wallpaper is soft by itself, and a darker pane
+    // over it would take the color out of the glass.
+    if pictures.is_none() {
         return;
     }
     // All page panels share one continuous pane, including the navigation and status bars.
     let painter = ctx.layer_painter(egui::LayerId::background());
     frost::paint_surface(&painter, rect, egui::CornerRadius::ZERO);
-    if pictures.is_some() {
-        painter.rect_filled(rect, egui::CornerRadius::ZERO, ctx.global_style().visuals.panel_fill);
-    }
+    painter.rect_filled(rect, egui::CornerRadius::ZERO, ctx.global_style().visuals.panel_fill);
 }
 
 #[cfg(test)]
@@ -185,6 +207,47 @@ mod tests {
     }
 
     #[test]
+    fn the_painted_wallpaper_has_only_the_glass_over_it() {
+        let ctx = egui::Context::default();
+        let palette = crate::theme::dark_palette();
+        Palette::install(&ctx, palette, palette, 1.0);
+        let mut output = ctx.run_ui(egui::RawInput::default(), |_| paint_background(None, &ctx, Backdrop::Wallpaper));
+        output.textures_delta.clear();
+        let fills: Vec<_> = output
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::Rect(rect) => Some(rect.fill),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(fills, [egui::Color32::WHITE, palette.glass]);
+    }
+
+    /// A window of its own is opaque from its first frame, whatever draws in it; the main one is left to the app.
+    #[test]
+    fn a_window_of_its_own_has_the_background() {
+        let ctx = egui::Context::default();
+        let palette = crate::theme::dark_palette();
+        Palette::install(&ctx, palette, palette, 1.0);
+        paint_other_windows(&ctx);
+
+        let fills = |viewport| {
+            let mut input = egui::RawInput { viewport_id: viewport, ..Default::default() };
+            input.viewports.insert(viewport, egui::ViewportInfo::default());
+            let mut output = ctx.run_ui(input, |_| {});
+            output.textures_delta.clear();
+            let fill = |shape: egui::epaint::ClippedShape| match shape.shape {
+                egui::Shape::Rect(rect) => Some(rect.fill),
+                _ => None,
+            };
+            output.shapes.into_iter().filter_map(fill).collect::<Vec<_>>()
+        };
+        assert_eq!(fills(egui::ViewportId::from_hash_of("tab")), [egui::Color32::WHITE, palette.glass]);
+        assert_eq!(fills(egui::ViewportId::ROOT), []);
+    }
+
+    #[test]
     fn transparent_window_only_paints_the_glass_tint() {
         let ctx = egui::Context::default();
         let palette = Palette::dark();
@@ -223,7 +286,7 @@ mod tests {
         let window = bg.pictures.window.id();
         let actual = output.textures_delta.set.get(&window).and_then(|updates| updates.last()).map(|delta| {
             let egui::ImageData::Color(image) = &delta.image;
-            image.clone()
+            std::sync::Arc::clone(image)
         });
         output.textures_delta.clear();
         assert_ne!(window, bg.pictures.original.id());

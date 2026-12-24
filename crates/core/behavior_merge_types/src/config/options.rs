@@ -1,6 +1,6 @@
 use std::{fmt, path::PathBuf};
 
-use crate::config::{HiddenPatches, Status, StatusReporterFn};
+use crate::config::{HiddenPatches, PatchInspectorFn, Status, StatusReporterFn};
 
 /// A configuration structure used to specify various directories and a status report callback.
 ///
@@ -33,13 +33,6 @@ pub struct Config {
     /// inconsistencies are automatically repaired.
     pub parser_mode: ParserMode,
 
-    /// Enables lenient parsing for known issues in unofficial or modded patches.
-    ///
-    /// This setting allows the parser to work around common community patch errors
-    /// such as incorrect field names or missing values. Use with caution as it may
-    /// mask actual data issues.
-    pub hack_options: Option<HackOptions>,
-
     /// Options controlling the output of debug artifacts.
     pub debug: DebugOptions,
 
@@ -60,6 +53,8 @@ pub struct Config {
     /// - In manual mode (outside of VFS), if multiple versions of the same mod exist,
     ///   they share the same namespace and may cause unintended conflicts such as
     ///   duplicate animation registrations and bugs.
+    ///
+    /// A template that is not in `resource_dir` is read from the hkx files in these directories.
     pub skyrim_data_dir_glob: Option<String>,
 
     /// If true, generates a FNIS.esp(dummy ESP) file with the correct version and author information.
@@ -84,6 +79,12 @@ pub struct Config {
     ///
     /// A conflict check leaves this empty: it has to see them, to tell what is hidden.
     pub hidden_patches: HiddenPatches,
+
+    /// If set, the patches of every target are shown to it and the run ends there: nothing is merged,
+    /// and no file but the error log is written.
+    ///
+    /// What every mod changes is all a conflict check needs.
+    pub patch_inspector: PatchInspectorFn,
 }
 
 impl Config {
@@ -114,45 +115,6 @@ impl fmt::Debug for Config {
     }
 }
 
-/// A collection of hack options that enable non-standard parsing behavior.
-///
-/// These options exist to handle cases where game mods or other tools produce
-/// invalid or inconsistent data. Enabling these may allow parsing to succeed
-/// in otherwise broken scenarios, at the risk of hiding real errors.
-#[derive(Debug, Copy, Clone, Default, serde::Serialize, serde::Deserialize)]
-#[cfg_attr(feature = "ts_serde", serde(rename_all = "camelCase"))]
-pub struct HackOptions {
-    /// Enables compatibility hacks for invalid fields in the `BSRagdollContactListenerModifier` class.
-    ///
-    /// This option activates targeted fixes for common field naming mistakes in patches:
-    /// - Substitutes `event` with `contactEvent`
-    /// - Substitutes `anotherBoneIndex` with `bones`
-    pub cast_ragdoll_event: bool,
-    /// Handle pushes to an empty array where the `MOD_CODE` comment appears *after* its one-line
-    /// `<hkparam name=".." numelements="0"></hkparam>`, closed again by a `</hkparam>` nothing opened.
-    ///
-    /// e.g. `hkbBoneWeightArray.boneWeights` of `Precision Creatures`.
-    pub empty_array_outside_hkparam: bool,
-}
-
-impl HackOptions {
-    /// Enable all hack options.
-    #[inline]
-    pub const fn enable_all() -> Self {
-        Self { cast_ragdoll_event: true, empty_array_outside_hkparam: true }
-    }
-}
-
-impl From<HackOptions> for nemesis_xml::hack::HackOptions {
-    #[inline]
-    fn from(value: HackOptions) -> Self {
-        Self {
-            cast_ragdoll_event: value.cast_ragdoll_event,
-            empty_array_outside_hkparam: value.empty_array_outside_hkparam,
-        }
-    }
-}
-
 /// A group of flags to enable debug output of intermediate files.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[cfg_attr(feature = "ts_serde", serde(rename_all = "camelCase"))]
@@ -165,28 +127,24 @@ pub struct DebugOptions {
     ///   - For `Seq` patches, all entries are preserved in a vector (`Vec`) for later conflict resolution.
     pub output_patch_json: bool,
 
-    /// If true, outputs the merged JSON to the `.debug` subdirectory under `<output_dir>/.d_merge`.
+    /// If true, outputs the merged animation data (`animationdatasinglefile`, `animationsetdatasinglefile`)
+    /// as JSON to the `.debug` subdirectory under `<output_dir>/.d_merge`.
     ///
     /// This represents the state of the data after all patches have been applied and
-    /// conflicts resolved, but before converting to `.hkx` format.
+    /// conflicts resolved. For behaviors, see [`Self::output_merged_xml`].
     pub output_merged_json: bool,
 
     /// If true, outputs the intermediate merged XML to the `.debug` subdirectory under `<output_dir>/.d_merge`.
     ///
-    /// This is the final XML representation of the patched and merged data,
-    /// just before conversion to the binary `.hkx` format.
+    /// This is the patched and merged behavior, before the checks and the conversion to `.hkx`.
+    /// So it is also there when a check fails, to find the patch that is the cause.
     pub output_merged_xml: bool,
-
-    /// Stop after writing the patches of [`Self::output_patch_json`]: nothing is merged or generated.
-    ///
-    /// Those files say what every mod changes, which is all a conflict check needs.
-    pub patch_json_only: bool,
 }
 
 impl Default for DebugOptions {
     #[inline]
     fn default() -> Self {
-        Self { output_patch_json: true, output_merged_json: true, output_merged_xml: false, patch_json_only: false }
+        Self { output_patch_json: true, output_merged_json: true, output_merged_xml: false }
     }
 }
 
@@ -194,7 +152,7 @@ impl DebugOptions {
     /// Enable all debug options.
     #[inline]
     pub const fn enable_all() -> Self {
-        Self { output_patch_json: true, output_merged_json: true, output_merged_xml: true, patch_json_only: false }
+        Self { output_patch_json: true, output_merged_json: true, output_merged_xml: true }
     }
 }
 

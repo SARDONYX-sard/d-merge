@@ -6,16 +6,15 @@
 mod behaviors;
 pub mod cache_remover;
 pub mod errors;
-mod results;
 
 // Imported at the root so paths read `crate::config::..`, as before the crate split.
 use behavior_merge_types::config;
 pub use behavior_merge_types::{
-    Config, DebugOptions, HackOptions, HiddenPatch, HiddenPatches, OutPutTarget, ParserMode, PatchMaps, PriorityMap,
-    Status, StatusReporterFn,
+    CollectedPatches, Config, DebugOptions, HiddenPatch, HiddenPatches, OutPutTarget, ParserMode, PatchInspectorFn,
+    PatchMaps, PriorityMap, Status, StatusReporterFn,
 };
 
-pub use crate::behaviors::{behavior_gen, create_bin_templates};
+pub use crate::behaviors::behavior_gen;
 
 #[cfg(test)]
 mod tests;

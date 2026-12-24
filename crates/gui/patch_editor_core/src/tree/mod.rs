@@ -133,9 +133,8 @@ pub struct Graph {
 impl Graph {
     pub fn new(behavior: &Behavior) -> Self {
         let objects: Vec<_> = behavior.texts().collect();
-        let root = behavior
-            .object_of_class("hkRootLevelContainer")
-            .or_else(|| behavior.objects.first().map(|o| o.id.as_str()));
+        let root =
+            behavior.object_of_class("hkRootLevelContainer").or_else(|| behavior.template.iter().next().map(|o| o.id));
         Self::from_objects(&objects, root)
     }
 

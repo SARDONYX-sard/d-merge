@@ -338,9 +338,9 @@ pub fn merge_values(request: &ResolveRequest, id: &str) -> Option<MergeValues> {
                 return None;
             }
             if original.is_empty() {
-                original = blocks.iter().flat_map(|block| lines_of(&block.original)).collect();
+                original = blocks.iter().flat_map(|block| lines_of(block.original)).collect();
             }
-            let lines: Vec<String> = blocks.iter().flat_map(|block| lines_of(&block.text)).collect();
+            let lines: Vec<String> = blocks.iter().flat_map(|block| lines_of(block.text)).collect();
             let pointed = pointed_objects(&lines, Some(&side.mod_dir), &request.target);
             Some(MergeSide { name: side.name.clone(), lines, pointed })
         })
@@ -385,7 +385,7 @@ fn apply_behavior(
         .ok_or_else(|| format!("{}: this mod's file has no such change", request.path))?;
     let current = behavior.text(id).ok_or_else(|| format!("{id}: not in the template"))?;
     let template = behavior.template_object(id).ok_or_else(|| format!("{id}: not in the template"))?;
-    let (edited, line) = apply_block_over(&template.text, current, &block)
+    let (edited, line) = apply_block_over(template.text, current, &block)
         .ok_or_else(|| format!("{}: the lines this change replaces are not in the object", request.path))?;
     behavior.set_text(id, &edited);
     Ok(Resolved { behavior: at, id: id.to_owned(), line: Some(line) })

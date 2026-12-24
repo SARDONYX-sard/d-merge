@@ -113,14 +113,14 @@ impl HkannoPage {
         let failed = ctx.i18n.t(I18nKey::LoadFailedMessage);
         for path in paths {
             if let Some(index) = self.tabs.iter().position(|t| t.settings.input_path == path) {
-                self.active = index;
+                self.show_tab(index);
                 continue;
             }
             match HkannoTab::open(&path) {
                 Ok(mut tab) => {
-                    tab.group = self.groups.active;
+                    tab.group = self.groups.layout.active();
                     self.tabs.push(tab);
-                    self.active = self.tabs.len() - 1;
+                    self.show_tab(self.tabs.len() - 1);
                 }
                 Err(err) => {
                     tracing::error!("{failed}: {err}");

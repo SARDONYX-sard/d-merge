@@ -9,9 +9,12 @@ use crate::{
 };
 
 /// Resolves each slot's base and writes its `config.json` in parallel.
+///
+/// `jobs`: in load order. A later one gets a higher OAR priority, so it wins if both match.
 #[must_use]
 pub(crate) fn run(jobs: Vec<FnisAASlotConfigJob>, base_map: Option<&BaseMap>) -> Vec<Error> {
     jobs.into_par_iter()
+        .rev()
         .enumerate()
         .filter_map(|(i, job)| {
             let base = base_map

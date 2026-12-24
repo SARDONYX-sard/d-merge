@@ -1,4 +1,4 @@
-//! Convert page: hkx <-> xml/json converter.
+//! Convert page: hkx <-> xml converter.
 //!
 //! ```text
 //! Inputs                                     [Files & Directories] [Directory Tree]
@@ -6,7 +6,7 @@
 //! ┌──────────────────────────────────────────────────────────────────────┐
 //! │ 📄 C:/mod/a.hkx                                              ✔    ✖ │
 //! │ 📁 C:/mod/meshes                                                  ✖ │
-//! │        (empty: "Drop .hkx / .xml / .json files or directories here")    │
+//! │        (empty: "Drop .hkx / .xml files or directories here")            │
 //! └──────────────────────────────────────────────────────────────────────┘
 //! ──────────────────────────────────────────────────────────────────────────
 //! Output format: [HKX SE (64-bit)] [HKX LE (32-bit)] [XML] [JSON]
@@ -40,7 +40,7 @@ use gui_shared::{
 use self::{task::ConvertTask, tree::TreeView};
 
 /// Extensions the converter accepts as input.
-const INPUT_EXTENSIONS: [&str; 3] = ["hkx", "xml", "json"];
+const INPUT_EXTENSIONS: [&str; 2] = ["hkx", "xml"];
 
 /// What the page borrows from the app for one frame.
 #[derive(Debug)]
@@ -174,7 +174,7 @@ mod tests {
     #[test]
     fn knows_input_files() {
         assert!(is_input_file(Path::new("a.HKX")));
-        assert!(is_input_file(Path::new("a.json")));
+        assert!(!is_input_file(Path::new("a.json")));
         assert!(!is_input_file(Path::new("a.png")));
         assert!(!is_input_file(Path::new("no_extension")));
     }

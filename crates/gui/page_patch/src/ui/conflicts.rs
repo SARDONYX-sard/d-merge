@@ -5,7 +5,7 @@
 //! │ [filter........]  + 12  - 3                                │
 //! │ 0_master                                                   │
 //! │   + #0106/hkbModifierList/enable  Bool                     │
-//! │   - #0241/hkbClipGenerator/mode   Enum(Int8)               │  <- a click shows it below
+//! │   - #0241/hkbClipGenerator/mode   Enum(hkInt8)             │  <- a click shows it below
 //! │ _1stperson/0_master                                        │
 //! │   + #0106/hkbModifierList/enable  Bool                     │
 //! │ ────────────────────────────────────────────────────────── │

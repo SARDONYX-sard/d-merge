@@ -8,10 +8,10 @@
 //! - See `patch_gen/snapshots` for what comes out.
 use std::borrow::Cow;
 
-use json_patch::{JsonPath, ValueWithPriority, json_value};
-use simd_json::BorrowedValue;
+use hkx_patch::{Literal, hkx_value};
 
 use super::new_class_patch;
+use crate::patch_gen::Patch;
 
 /// The null pointer of a Havok XML.
 pub(super) const NULL: &str = "#0000";
@@ -48,14 +48,13 @@ impl Default for StateInfo<'_> {
 
 impl<'a> StateInfo<'a> {
     #[must_use]
-    pub(super) fn into_patch(self, priority: usize) -> (JsonPath<'a>, ValueWithPriority<'a>) {
+    pub(super) fn into_patch(self, priority: usize) -> Patch<'a> {
         let Self { index, generator, name, state_id, enter_notify_events, exit_notify_events, transitions } = self;
         new_class_patch(
             index,
             "hkbStateMachineStateInfo",
             priority,
-            json_value!({
-                "__ptr": index,
+            hkx_value!({
                 "variableBindingSet": NULL,
                 "listeners": [],
                 "enterNotifyEvents": enter_notify_events,
@@ -103,7 +102,7 @@ impl Default for StateMachine<'_> {
 
 impl<'a> StateMachine<'a> {
     #[must_use]
-    pub(super) fn into_patch(self, priority: usize) -> (JsonPath<'a>, ValueWithPriority<'a>) {
+    pub(super) fn into_patch(self, priority: usize) -> Patch<'a> {
         let Self {
             index,
             name,
@@ -117,8 +116,7 @@ impl<'a> StateMachine<'a> {
             index,
             "hkbStateMachine",
             priority,
-            json_value!({
-                "__ptr": index,
+            hkx_value!({
                 "variableBindingSet": variable_binding_set,
                 "userData": 0,
                 "name": name,
@@ -159,14 +157,13 @@ pub(super) struct ClipGenerator<'a> {
 
 impl<'a> ClipGenerator<'a> {
     #[must_use]
-    pub(super) fn into_patch(self, priority: usize) -> (JsonPath<'a>, ValueWithPriority<'a>) {
+    pub(super) fn into_patch(self, priority: usize) -> Patch<'a> {
         let Self { index, name, animation_name, triggers, mode } = self;
         new_class_patch(
             index,
             "hkbClipGenerator",
             priority,
-            json_value!({
-                "__ptr": index,
+            hkx_value!({
                 "variableBindingSet": NULL,
                 "userData": 0,
                 "name": name,
@@ -197,14 +194,13 @@ pub(super) struct ModifierGenerator<'a> {
 
 impl<'a> ModifierGenerator<'a> {
     #[must_use]
-    pub(super) fn into_patch(self, priority: usize) -> (JsonPath<'a>, ValueWithPriority<'a>) {
+    pub(super) fn into_patch(self, priority: usize) -> Patch<'a> {
         let Self { index, name, modifier, generator } = self;
         new_class_patch(
             index,
             "hkbModifierGenerator",
             priority,
-            json_value!({
-                "__ptr": index,
+            hkx_value!({
                 "variableBindingSet": NULL,
                 "userData": 1,
                 "name": name,
@@ -217,17 +213,12 @@ impl<'a> ModifierGenerator<'a> {
 
 /// `hkbVariableBindingSet`: `bindings` tie fields of a class to behavior variables.
 #[must_use]
-pub(super) fn new_variable_binding_set<'a>(
-    index: &'a str,
-    priority: usize,
-    bindings: BorrowedValue<'a>,
-) -> (JsonPath<'a>, ValueWithPriority<'a>) {
+pub(super) fn new_variable_binding_set<'a>(index: &'a str, priority: usize, bindings: Literal<'a>) -> Patch<'a> {
     new_class_patch(
         index,
         "hkbVariableBindingSet",
         priority,
-        json_value!({
-            "__ptr": index,
+        hkx_value!({
             "bindings": bindings,
             "indexOfBindingToEnable": -1
         }),
@@ -238,17 +229,12 @@ pub(super) fn new_variable_binding_set<'a>(
 ///
 /// e.g. `AnimObjectSword`
 #[must_use]
-pub(super) fn new_anim_object<'a>(
-    index: &'a str,
-    name: &'a str,
-    priority: usize,
-) -> (JsonPath<'a>, ValueWithPriority<'a>) {
+pub(super) fn new_anim_object<'a>(index: &'a str, name: &'a str, priority: usize) -> Patch<'a> {
     new_class_patch(
         index,
         "hkbStringEventPayload",
         priority,
-        json_value!({
-            "__ptr": index,
+        hkx_value!({
             "data": name, // StringPtr
         }),
     )
@@ -256,17 +242,12 @@ pub(super) fn new_anim_object<'a>(
 
 /// `hkbClipTriggerArray`: the events at certain times of an animation.
 #[must_use]
-pub(super) fn new_clip_trigger_array<'a>(
-    index: &'a str,
-    priority: usize,
-    triggers: BorrowedValue<'a>,
-) -> (JsonPath<'a>, ValueWithPriority<'a>) {
+pub(super) fn new_clip_trigger_array<'a>(index: &'a str, priority: usize, triggers: Literal<'a>) -> Patch<'a> {
     new_class_patch(
         index,
         "hkbClipTriggerArray",
         priority,
-        json_value!({
-            "__ptr": index,
+        hkx_value!({
             "triggers": triggers
         }),
     )
@@ -274,17 +255,12 @@ pub(super) fn new_clip_trigger_array<'a>(
 
 /// `hkbStateMachineEventPropertyArray`: the events a state sends.
 #[must_use]
-pub(super) fn new_event_array<'a>(
-    index: &'a str,
-    priority: usize,
-    events: BorrowedValue<'a>,
-) -> (JsonPath<'a>, ValueWithPriority<'a>) {
+pub(super) fn new_event_array<'a>(index: &'a str, priority: usize, events: Literal<'a>) -> Patch<'a> {
     new_class_patch(
         index,
         "hkbStateMachineEventPropertyArray",
         priority,
-        json_value!({
-            "__ptr": index,
+        hkx_value!({
             "events": events
         }),
     )

@@ -188,7 +188,7 @@ fn pointed_ui(
 ) {
     for object in pointed {
         let text = {
-            let of_template = || template.template_object(&object.id).map(|template| template.text.as_str());
+            let of_template = || template.template_object(&object.id).map(|template| template.text);
             object.text.as_deref().or_else(of_template)
         };
         let title = format!("→ {}  {}", object.id, text.map_or("", class_attribute));

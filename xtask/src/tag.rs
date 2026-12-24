@@ -1,4 +1,4 @@
-//! `cargo x tag`: tag HEAD as a dev build and push it (the release workflow builds every tag).
+//! `cargo xtask tag`: tag HEAD as a dev build and push it (the release workflow builds every tag).
 
 use crate::{Result, cmd::git, version};
 

@@ -218,8 +218,8 @@ impl EditorPane {
 
         self.preview = Some((patch.map(Cow::into_owned), check));
         self.inline_diff = behavior
-            .template_object(id)
-            .map_or_else(InlineDiff::default, |template| InlineDiff::between(&template.text, &self.text));
+            .template_text_like(id, &self.text)
+            .map_or_else(InlineDiff::default, |template| InlineDiff::between(&template, &self.text));
         self.first_change();
         true
     }
@@ -383,6 +383,21 @@ New.txt
         pane.show_inline_diff = false;
         pane.first_change();
         assert_eq!(pane.place_at, None, "no inline diff shown");
+    }
+
+    /// The template has an array's pointers on one line, and a mod's patch one per line: only the pointers that
+    /// differ are changes, and `↶` puts them back.
+    #[test]
+    fn only_the_changed_pointers_of_an_array_are_a_change() {
+        let array = |pointers: &str| format!("<hkparam name=\"generators\" numelements=\"4\">\n{pointers}</hkparam>\n");
+        let (template, edited) = (array("\t#1 #2 #2 #3\n"), array("\t#1\n\t#2\n\t#9\n\t#3\n"));
+
+        let template = nemesis_diff::laid_out_like(&template, &edited);
+        let diff = InlineDiff::between(&template, &edited);
+        assert_eq!(diff.hunks.len(), 1);
+        assert_eq!(diff.hunks[0].old_lines, ["\t#2"]);
+        assert_eq!(diff.hunks[0].new_lines, 3..4);
+        assert_eq!(InlineDiff::revert(&template, &edited, 0), array("\t#1\n\t#2\n\t#2\n\t#3\n"));
     }
 
     /// Vim `]c`: in the text while the inline diff shows, else in the preview.

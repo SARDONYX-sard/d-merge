@@ -41,8 +41,6 @@ pub(crate) fn set_theme(
 
 /// d-merge's dark glass: [`Palette::dark`] made easier to read over a long mod table.
 ///
-/// - Wallpaper: the same hues at about half the brightness and saturation, so rows of text
-///   keep their contrast wherever a blob lies behind them.
 /// - `text3` (list headers, hints): alpha 0.36 -> 0.48.
 /// - `link`: macOS's dark `linkColor` (`#419CFF`), which stands out from blue and purple
 ///   wallpapers better than the accent `#0A84FF`.
@@ -51,10 +49,6 @@ pub(crate) fn dark_palette() -> Palette {
     Palette {
         text3: Color32::from_rgba_unmultiplied(245, 245, 247, 122),
         link: Some(Color32::from_rgb(0x41, 0x9c, 0xff)),
-        wall1: Color32::from_rgb(0x17, 0x27, 0x52),
-        wall2: Color32::from_rgb(0x3a, 0x1c, 0x38),
-        wall3: Color32::from_rgb(0x42, 0x2c, 0x18),
-        wall4: Color32::from_rgb(0x10, 0x36, 0x30),
         ..Palette::dark()
     }
 }

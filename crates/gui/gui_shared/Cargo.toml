@@ -21,6 +21,7 @@ open        = { workspace = true }
 parking_lot = { workspace = true }
 fast_hash   = { workspace = true }
 rayon       = { workspace = true }
+rfd         = { workspace = true }
 semver      = { workspace = true, features = ["serde"] }
 serde       = { workspace = true }
 snafu       = { workspace = true }
@@ -32,13 +33,6 @@ gh_issue_link     = { workspace = true }
 mod_info          = { workspace = true }
 skyrim_data_dir   = { workspace = true, features = ["serde"] }
 gui_shared_derive = { path = "../gui_shared_derive" }
-
-# File dialogs. Differs per OS, so the page crates use it through `gui_shared::rfd`.
-[target.'cfg(not(target_os = "linux"))'.dependencies]
-rfd = { workspace = true }
-
-[target.'cfg(target_os = "linux")'.dependencies]
-rfd-linux = { workspace = true }
 
 [features]
 tracing = ["dep:tracing"]

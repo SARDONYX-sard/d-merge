@@ -35,13 +35,13 @@ struct DocOp<'d, 'a> {
 
 /// What a patch file does.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct AppliedDoc {
+pub struct AppliedDoc<'d> {
     /// Template objects it changes, as they are after it: `(id, text)`.
-    pub edited: Vec<(String, String)>,
+    pub edited: Vec<(&'d str, String)>,
     /// New objects: `(id, text)`.
-    pub added: Vec<(String, String)>,
+    pub added: Vec<(&'d str, String)>,
     /// The paths that lead nowhere. e.g. `#0001/none`
-    pub failed: Vec<String>,
+    pub failed: Vec<&'d str>,
 }
 
 fn kind_of(tag: &str) -> Option<OpKind> {
@@ -176,7 +176,7 @@ fn order_key(op: &DocOp<'_, '_>) -> (u8, std::cmp::Reverse<usize>) {
 /// Does the operations of the patch file `doc` to what `template` has.
 ///
 /// `None`: the file isn't well formed.
-pub fn apply_doc<'a>(doc: &'a str, template: impl Fn(&str) -> Option<&'a str>) -> Option<AppliedDoc> {
+pub fn apply_doc<'d, 't>(doc: &'d str, template: impl Fn(&str) -> Option<&'t str>) -> Option<AppliedDoc<'d>> {
     /// An object, its indentation, and whether it is new.
     struct Object<'a> {
         element: Element<'a>,
@@ -189,7 +189,7 @@ pub fn apply_doc<'a>(doc: &'a str, template: impl Fn(&str) -> Option<&'a str>) -
     let mut ops = Vec::new();
     collect_ops(&root, &mut ops);
 
-    let mut objects: BTreeMap<&str, Object<'a>> = BTreeMap::new();
+    let mut objects: BTreeMap<&'d str, Object<'_>> = BTreeMap::new();
     let (new_objects, mut pending): (Vec<_>, Vec<_>) = ops.into_iter().partition(|op| op.path.is_empty());
     for op in new_objects {
         for child in &op.element.children {
@@ -210,7 +210,7 @@ pub fn apply_doc<'a>(doc: &'a str, template: impl Fn(&str) -> Option<&'a str>) -
                     Some(Object { element: parse(text)?, level, touched: false, is_new: false })
                 });
                 let Some(object) = found else {
-                    failed.push(op.path.to_owned());
+                    failed.push(op.path);
                     continue;
                 };
                 objects.insert(id, object);
@@ -221,7 +221,7 @@ pub fn apply_doc<'a>(doc: &'a str, template: impl Fn(&str) -> Option<&'a str>) -
             } else if attempt == 0 {
                 again.push(op);
             } else {
-                failed.push(op.path.to_owned());
+                failed.push(op.path);
             }
         }
         pending = again;
@@ -236,7 +236,7 @@ pub fn apply_doc<'a>(doc: &'a str, template: impl Fn(&str) -> Option<&'a str>) -
         let mut text = String::new();
         object.element.write_preserved(&mut text, object.level);
         let target = if object.is_new { &mut applied.added } else { &mut applied.edited };
-        target.push(((*id).to_owned(), text));
+        target.push((*id, text));
     }
     Some(applied)
 }
@@ -269,17 +269,17 @@ pub fn doc_object_ids(doc: &str) -> Vec<String> {
     let Some(root) = parse(doc) else { return Vec::new() };
     let mut ops = Vec::new();
     collect_ops(&root, &mut ops);
-    let mut ids: Vec<String> = Vec::new();
+    let mut ids = Vec::new();
     for op in ops {
         if op.path.is_empty() {
-            ids.extend(op.element.children.iter().filter_map(Element::name).map(str::to_owned));
+            ids.extend(op.element.children.iter().filter_map(Element::name));
         } else {
-            ids.push(split_path(op.path).0.to_owned());
+            ids.push(split_path(op.path).0);
         }
     }
     ids.sort_unstable();
     ids.dedup();
-    ids
+    ids.into_iter().map(str::to_owned).collect()
 }
 
 /// The bytes of `part` in `text`, the text it is a part of, with the whitespace before it on its line
@@ -336,7 +336,7 @@ pub fn replace_object_ops(doc: &str, id: &str, ops: &[Op<'_>], new_object: Optio
     }
     if let Some(object) = new_object {
         out.push_str("\t<Insert path=\"\">\n");
-        object.without_raw().write_to(&mut out, 2);
+        object.write_to(&mut out, 2);
         out.push_str("\t</Insert>\n");
     }
     for op in ops {
@@ -403,9 +403,8 @@ mod tests {
 \t\t\t</hkparam>\n\
 \t\t</hkobject>";
 
-    fn applied(ops: &str) -> AppliedDoc {
+    fn applied(ops: &str) -> AppliedDoc<'static> {
         let doc = format!("<m>{ops}</m>");
-        // The result has no borrow of `doc`.
         let doc: &'static str = Box::leak(doc.into_boxed_str());
         apply_doc(doc, |id| (id == "#0001").then_some(OBJECT)).unwrap()
     }

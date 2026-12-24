@@ -92,7 +92,7 @@ fn object_history(ui: &mut egui::Ui, i18n: &I18nMap, input: &ListInput<'_>) -> O
     let (active, id) = input.selected;
     let id = id?;
     let workspace = input.workspace;
-    let key = (workspace.behaviors.get(active)?.meshes_path.clone(), id.to_owned());
+    let key = (workspace.behaviors.get(active)?.meshes_path.as_str(), id);
     let mut picked = None;
 
     let title = format!("{}  {id}", i18n.t(I18nKey::ChangesObjectHistory));
@@ -103,7 +103,7 @@ fn object_history(ui: &mut egui::Ui, i18n: &I18nMap, input: &ListInput<'_>) -> O
         }
 
         let mut any = false;
-        for (revision, change) in workspace.history.of_object(&key) {
+        for (revision, change) in workspace.history.of_object(key) {
             any = true;
             if let Some(action) = object_revision_row(ui, i18n, workspace, (revision, change), (active, id)) {
                 picked = Some(action);

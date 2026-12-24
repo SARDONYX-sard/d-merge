@@ -90,7 +90,7 @@ impl Names {
     pub fn new(behavior: &Behavior) -> Self {
         let mut names = Self { graph: Graph::new(behavior), ..Self::default() };
         if let Some(id) = behavior.object_of_class(STRING_DATA) {
-            let template = behavior.template_object(id).map(|o| o.text.as_str()).unwrap_or_default();
+            let template = behavior.template_object(id).map(|o| o.text).unwrap_or_default();
             names.template_events = vars::names(template, "eventNames").len();
             names.template_variables = vars::names(template, "variableNames").len();
             names.read_names(behavior.text(id).unwrap_or_default());
@@ -148,7 +148,7 @@ mod tests {
     #[test]
     #[ignore = "needs the template of the repository's resource"]
     fn an_added_event_is_listed() {
-        let path = Path::new("../../../resource/assets/templates/meshes/actors/character/behaviors/0_master.bin");
+        let path = Path::new("../../../resource/assets/templates/meshes/actors/character/behaviors/0_master.hkx");
         let mut behavior = Behavior::open(path).unwrap();
         let mut names = Names::new(&behavior);
         let before = names.events.len();

@@ -1,23 +1,42 @@
 //! Reading a mod's patches into a work: only their blocks go on the templates.
 
 use std::{
-    path::Path,
-    sync::atomic::{AtomicUsize, Ordering},
+    path::{Path, PathBuf},
+    sync::atomic::AtomicUsize,
 };
 
 use nemesis_diff::{View, apply_to_template, resolve};
+use rayon::prelude::*;
 
 use super::{
     ExportFormat, TemplateScope, Workspace,
     behavior::{ADSF, ASDSF, Behavior},
+    dirs_in,
     export::owned_key,
+    files_in,
     locations::{
-        anim_template_path, code_dirs, code_of, file_name_of, file_stem, joined, meshes_path_of_folder, mod_root_of,
+        anim_template_path, code_dirs, code_of, file_name_of, file_stem, meshes_path_of_folder, mod_root_of,
         pandora_dir, patch_folders,
     },
     mod_info::{pandora_info, parse_info},
-    read_dir, read_text,
+    read_dir, read_texts,
 };
+
+/// The files of an animation data directory, and their ids: `<dir>/DefaultMale~1/Idle~m$0.txt` ->
+/// `DefaultMale~1/Idle~m$0.txt`
+fn read_anim_files(dir: &Path) -> Result<impl Iterator<Item = (String, Result<String, String>)> + use<>, String> {
+    let mut files = Vec::new();
+    for project in dirs_in(dir)? {
+        files.extend(files_in(&project)?);
+    }
+
+    let texts = read_texts(&files, &AtomicUsize::new(0));
+    let id_of = |file: PathBuf| {
+        let project = file.parent().map(file_name_of).unwrap_or_default();
+        format!("{project}/{}", file_name_of(&file))
+    };
+    Ok(files.into_iter().map(id_of).zip(texts))
+}
 
 /// `<mod>/animationdatasinglefile/<project>/<file>.txt` -> the clip data "behavior" (or `None`).
 /// Files are kept as they are; see [`Behavior::adsf`].
@@ -27,12 +46,8 @@ pub(crate) fn import_adsf(mod_dir: &Path, template_root: &Path) -> Result<Option
         return Ok(None);
     }
     let mut behavior = Behavior::open(&anim_template_path(template_root, ADSF))?;
-    for project in read_dir(&dir)?.filter(|p| p.is_dir()) {
-        let project_name = file_name_of(&project);
-        for file in read_dir(&project)?.filter(|p| p.is_file()) {
-            let file_name = file_name_of(&file);
-            behavior.add_anim_file(format!("{project_name}/{file_name}"), read_text(&file)?);
-        }
+    for (id, text) in read_anim_files(&dir)? {
+        behavior.add_anim_file(id, text?);
     }
     Ok(Some(behavior))
 }
@@ -51,32 +66,19 @@ pub(super) fn import_asdsf(
     if !dir.is_dir() {
         return Ok(None);
     }
-    let mut template = joined(template_root, &["meshes", ASDSF]);
-    if !["bin", "txt"].iter().any(|ext| {
-        template.set_extension(ext);
-        template.is_file()
-    }) {
+    let template = anim_template_path(template_root, ASDSF);
+    if !template.is_file() {
         skipped.push(ASDSF.to_string());
         return Ok(None);
-    };
+    }
     let mut behavior = Behavior::open(&template)?;
-    for project in read_dir(&dir)?.filter(|p| p.is_dir()) {
-        let project_name = file_name_of(&project);
-        for file in read_dir(&project)?.filter(|p| p.is_file()) {
-            let file_name = file_name_of(&file);
-            let wanted = format!("{project_name}/{file_name}");
-            // Folder / file names are case-insensitive.
-            let template_id =
-                behavior.objects.iter().find(|o| o.id.eq_ignore_ascii_case(&wanted)).map(|o| o.id.clone());
-            match template_id {
-                Some(id) => {
-                    let patch = read_text(&file)?;
-                    let text =
-                        apply_to_template(&patch, behavior.template_object(&id).map_or("", |object| &object.text));
-                    behavior.set_text(&id, &text);
-                }
-                None => behavior.add_anim_file(wanted, read_text(&file)?),
-            }
+    for (wanted, patch) in read_anim_files(&dir)? {
+        let patch = patch?;
+        // Folder / file names are case-insensitive.
+        let set = behavior.template.iter().find(|set| set.id.eq_ignore_ascii_case(&wanted));
+        match set.map(|set| (set.id.to_owned(), apply_to_template(&patch, set.text))) {
+            Some((id, text)) => behavior.set_text(&id, &text),
+            None => behavior.add_anim_file(wanted, patch),
         }
     }
     Ok(Some(behavior))
@@ -91,6 +93,51 @@ fn patched_id(patch: &str) -> Option<&str> {
     let head = patch.lines().find(|line| line.trim_start().starts_with("<hkobject"))?;
     let (_, rest) = head.split_once("name=\"")?;
     rest.split('"').next().filter(|id| id.starts_with('#'))
+}
+
+/// The id and the text of the object of `behavior` that `patch`, the contents of `file`, makes.
+fn patched_object(behavior: &Behavior, file: &Path, patch: &str) -> (String, String) {
+    let id = patched_id(patch).map_or_else(|| file_stem(file), str::to_owned);
+    let text = match behavior.template_object(&id) {
+        Some(template) => apply_to_template(patch, template.text),
+        None => resolve(patch, View::Mod).into_owned(),
+    };
+    (id, text)
+}
+
+/// A patch folder of a mod whose template is there.
+struct PatchFolder {
+    path: PathBuf,
+    /// To the mod's directory. e.g. `_1stperson/0_master`
+    relative: String,
+    /// e.g. `meshes/actors/character/_1stperson/behaviors/0_master.bin`
+    meshes_path: String,
+    template: PathBuf,
+}
+
+/// The patch folders in `mod_dir`. The ones without a template go to `skipped`.
+fn known_folders(mod_dir: &Path, template_root: &Path, skipped: &mut Vec<String>) -> Vec<PatchFolder> {
+    let mut folders = Vec::new();
+    for path in patch_folders(mod_dir) {
+        let relative = path.strip_prefix(mod_dir).unwrap_or(&path).to_string_lossy().replace('\\', "/");
+        let Some(meshes_path) = meshes_path_of_folder(&relative) else {
+            skipped.push(relative);
+            continue;
+        };
+
+        // `.hkx` (generated templates) or `.xml` (a template_dir of xml files).
+        let mut template = template_root.join(&meshes_path);
+        let is_there = ["hkx", "xml"].iter().any(|ext| {
+            template.set_extension(ext);
+            template.is_file()
+        });
+        if is_there {
+            folders.push(PatchFolder { path, relative, meshes_path, template });
+        } else {
+            skipped.push(relative);
+        }
+    }
+    folders
 }
 
 impl Workspace {
@@ -153,37 +200,29 @@ impl Workspace {
         skipped: &mut Vec<String>,
         done: &AtomicUsize,
     ) -> Result<(), String> {
-        for folder in patch_folders(mod_dir) {
-            let relative = folder.strip_prefix(mod_dir).unwrap_or(&folder);
-            let relative = relative.to_string_lossy().replace('\\', "/");
-            let Some(meshes_path) = meshes_path_of_folder(&relative) else {
-                skipped.push(relative);
-                continue;
-            };
-            // `.bin` (shipped templates) or `.xml` (a template_dir of xml files).
-            let mut template = template_root.join(&meshes_path);
-            if !["bin", "xml"].iter().any(|ext| {
-                template.set_extension(ext);
-                template.is_file()
-            }) {
-                skipped.push(relative);
-                continue;
-            };
+        let folders = known_folders(mod_dir, template_root, skipped);
+        // Each one reads and indexes a whole template: at the same time, and then `open_behavior` finds them open.
+        let _opened: Vec<_> = folders.par_iter().map(|folder| Behavior::open(&folder.template)).collect();
+
+        for PatchFolder { path, relative, meshes_path, template } in folders {
             let at = self.open_behavior(&template, &meshes_path)?;
             let behavior = &mut self.behaviors[at];
             // A template Nemesis knows, patched in `Nemesis_EngineExt`: the mod is written as NemesisExt.
             if relative.to_ascii_lowercase().starts_with("meshes/") && behavior.nemesis.is_some() {
                 self.export_format = ExportFormat::NemesisExt;
             }
-            for file in read_dir(&folder)?.filter(|p| p.extension().is_some_and(|e| e == "txt")) {
-                done.fetch_add(1, Ordering::Relaxed);
-                let patch = read_text(&file)?;
-                let id = patched_id(&patch).map_or_else(|| file_stem(&file), str::to_owned);
-                if let Some(template) = behavior.template_object(&id) {
-                    let text = apply_to_template(&patch, &template.text);
+
+            let files: Vec<_> = read_dir(&path)?.filter(|p| p.extension().is_some_and(|e| e == "txt")).collect();
+            let to_object = |(file, patch): (&PathBuf, Result<String, String>)| {
+                patch.map(|patch| patched_object(behavior, file, &patch))
+            };
+            let objects: Vec<_> = files.par_iter().zip(read_texts(&files, done)).map(to_object).collect();
+            for (file, object) in files.iter().zip(objects) {
+                let (id, text) = object?;
+                if behavior.template_object(&id).is_some() {
                     behavior.set_text(&id, &text);
                 } else {
-                    behavior.added.insert(id, resolve(&patch, View::Mod).into_owned());
+                    behavior.added.insert(id, text);
                 }
                 self.owned.extend(root.and_then(|root| file.strip_prefix(root).ok()).map(owned_key));
             }
@@ -206,10 +245,9 @@ impl Workspace {
     /// The files read from an animation data directory: `<dir>/<project>/<file>`.
     fn own_anim_files(&mut self, dir: &Path, root: Option<&Path>) {
         let Some(root) = root else { return };
-        let Ok(projects) = read_dir(dir) else { return };
-        for project in projects.filter(|path| path.is_dir()) {
-            let Ok(files) = read_dir(&project) else { continue };
-            let files = files.filter(|path| path.is_file());
+        let Ok(projects) = dirs_in(dir) else { return };
+        for project in projects {
+            let Ok(files) = files_in(&project) else { continue };
             self.owned.extend(files.filter_map(|file| file.strip_prefix(root).ok().map(owned_key)));
         }
     }
@@ -219,7 +257,7 @@ impl Workspace {
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use super::*;
+    use super::{super::read_text, *};
 
     /// The shipped templates of the repository.
     fn template_root() -> PathBuf {

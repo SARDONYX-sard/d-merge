@@ -4,8 +4,8 @@
 //! ```text
 //! type                      input                      written
 //! Bool                      checkbox                   true / false
-//! Int8..Uint64, Char        number, in the type's range 42
-//! Real, Half                number                     1.500000
+//! I8..U64, Char             number, in the type's range 42
+//! F32, Half                 number                     1.500000
 //! Enum                      list of its values         MODE_LOOPING
 //! Flags                     a checkbox per flag        FLAG_A|FLAG_B, or 0
 //! Vector4, Quaternion       four numbers               (0.000000 1.000000 0.000000 0.000000)
@@ -16,54 +16,56 @@
 //! object's text, its graph and its problems are not redone every frame.
 
 use egui_widgets::glass::{Checkbox, ComboBox, NumberInput, TextEdit};
-use nemesis_diff::schema::{FieldSchema, TypeKind};
+use nemesis_diff::schema::{EnumRef, Field, Kind, value_names};
 
 /// The height of an input: a row of the details.
 const HEIGHT: f32 = 24.0;
 /// An enum with more values than this can be searched.
 const SEARCH_FROM: usize = 8;
 
-/// The input of `text`, of `kind` by `schema`. Returns the new text once one is made.
+/// The input of `text`, whose type is that of `field`. Returns the new text once one is made.
 pub(super) fn value_input(
     ui: &mut egui::Ui,
     id: egui::Id,
-    (text, schema, kind): (&str, Option<&'static FieldSchema>, Option<TypeKind>),
+    text: &str,
+    field: Option<&'static Field>,
 ) -> Option<String> {
-    let values = schema.map_or(&[][..], |schema| schema.values);
-    match kind {
-        Some(TypeKind::Bool) => bool_input(ui, text),
-        Some(kind) if int_range(kind).is_some() => {
+    let Some(field) = field else { return text_input(ui, id, text) };
+    let names = value_names(field);
+    match (field.kind, field.names) {
+        (_, Some(EnumRef::Enum(_))) if !names.is_empty() => enum_input(ui, id, text, &names),
+        (_, Some(EnumRef::Flags(_))) if is_flags(text, &names) => flags_input(ui, id, text, &names),
+        (Kind::Bool, None) => bool_input(ui, text),
+        (kind, None) if int_range(kind).is_some() => {
             let (min, max) = int_range(kind)?;
             let current = text.trim().parse::<f64>().ok()?;
             let width = ui.available_width();
             number_input(ui, id, (current, 1.0, 0), (min..=max, width)).map(|n| format!("{n:.0}"))
         }
-        Some(TypeKind::Real | TypeKind::Half) => {
+        (Kind::F32 | Kind::Half, None) => {
             let current = text.trim().parse::<f64>().ok()?;
             let width = ui.available_width();
             number_input(ui, id, (current, 0.01, 6), (f64::MIN..=f64::MAX, width)).map(format_real)
         }
-        Some(TypeKind::Enum) if !values.is_empty() => enum_input(ui, id, text, values),
-        Some(TypeKind::Flags) if is_flags(text, values) => flags_input(ui, id, text, values),
-        Some(TypeKind::Vector4 | TypeKind::Quaternion) => vector_input(ui, id, text),
+        (Kind::Vector4 | Kind::Quaternion, None) => vector_input(ui, id, text),
         _ => text_input(ui, id, text),
     }
 }
 
 /// The range of an integer type, as `f64` (what the number input holds). `None`: not an integer.
 ///
-/// e.g. `Uint8` -> `0..=255`
-fn int_range(kind: TypeKind) -> Option<(f64, f64)> {
+/// e.g. `U8` -> `0..=255`
+fn int_range(kind: Kind) -> Option<(f64, f64)> {
     #[expect(clippy::cast_precision_loss, reason = "the ends of 64-bit ranges: near enough")]
     let range = match kind {
-        TypeKind::Int8 | TypeKind::Char => (f64::from(i8::MIN), f64::from(i8::MAX)),
-        TypeKind::Uint8 => (0.0, f64::from(u8::MAX)),
-        TypeKind::Int16 => (f64::from(i16::MIN), f64::from(i16::MAX)),
-        TypeKind::Uint16 => (0.0, f64::from(u16::MAX)),
-        TypeKind::Int32 => (f64::from(i32::MIN), f64::from(i32::MAX)),
-        TypeKind::Uint32 => (0.0, f64::from(u32::MAX)),
-        TypeKind::Int64 => (i64::MIN as f64, i64::MAX as f64),
-        TypeKind::Uint64 | TypeKind::Ulong => (0.0, u64::MAX as f64),
+        Kind::I8 | Kind::Char => (f64::from(i8::MIN), f64::from(i8::MAX)),
+        Kind::U8 => (0.0, f64::from(u8::MAX)),
+        Kind::I16 => (f64::from(i16::MIN), f64::from(i16::MAX)),
+        Kind::U16 => (0.0, f64::from(u16::MAX)),
+        Kind::I32 => (f64::from(i32::MIN), f64::from(i32::MAX)),
+        Kind::U32 => (0.0, f64::from(u32::MAX)),
+        Kind::I64 => (i64::MIN as f64, i64::MAX as f64),
+        Kind::U64 | Kind::Ulong => (0.0, u64::MAX as f64),
         _ => return None,
     };
     Some(range)
@@ -198,8 +200,8 @@ mod tests {
         assert_eq!(parse_vector("(0.000000 1.000000 0.000000 0.500000)"), Some([0.0, 1.0, 0.0, 0.5]));
         assert_eq!(parse_vector("(1 2 3)"), None);
         assert_eq!(format_vector([0.0, 1.0, 0.0, 0.5]), "(0.000000 1.000000 0.000000 0.500000)");
-        assert_eq!(int_range(TypeKind::Uint8), Some((0.0, 255.0)));
-        assert_eq!(int_range(TypeKind::Real), None);
+        assert_eq!(int_range(Kind::U8), Some((0.0, 255.0)));
+        assert_eq!(int_range(Kind::F32), None);
     }
 
     #[test]

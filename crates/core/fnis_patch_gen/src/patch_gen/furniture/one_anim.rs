@@ -13,14 +13,13 @@ use fnis_list::combinator::{
     flags::{AnimVar, FNISAnimFlags},
     fnis_animation::FNISAnimation,
 };
-use json_patch::{ValueWithPriority, json_path, json_value};
+use hkx_patch::{Literal, hkx_value};
 use rayon::prelude::*;
-use simd_json::borrowed::Value;
 
 use crate::{
     collect::owned::OwnedFnisInjection,
     patch_gen::{
-        JsonPatchPairs,
+        Patch, Patches, array_of,
         classes::{
             ClipGenerator, ModifierGenerator, StateInfo, new_anim_object, new_clip_trigger_array, new_event_array,
             new_variable_binding_set,
@@ -70,7 +69,7 @@ pub(super) fn new_furniture_one_anim_patches<'a>(
     class_indexes: &[&'a str; 9],
     end_anim_state_id: i32,
     next_event_name: Option<&'a str>,
-) -> (JsonPatchPairs<'a>, JsonPatchPairs<'a>) {
+) -> (Patches<'a>, Patches<'a>) {
     let namespace = &owned_data.namespace;
     let priority = owned_data.priority;
     let flags = animation.flag_set.flags;
@@ -185,8 +184,7 @@ pub(super) fn new_furniture_one_anim_patches<'a>(
         class_indexes[3],
         "hkbStateMachineTransitionInfoArray",
         priority,
-        json_value!({
-            "__ptr": class_indexes[3],
+        hkx_value!({
             "transitions": [
                 {
                     "triggerInterval": {
@@ -239,8 +237,7 @@ pub(super) fn new_furniture_one_anim_patches<'a>(
                 class_indexes[5],
                 "BSIsActiveModifier",
                 priority,
-                json_value!({
-                    "__ptr": class_indexes[5],
+                hkx_value!({
                     "variableBindingSet": class_indexes[6],
                     "userData": 2,
                     "name": "bMesmerizeIsActive",
@@ -266,7 +263,7 @@ pub(super) fn new_furniture_one_anim_patches<'a>(
                 .iter()
                 .enumerate()
                 .map(|(i, var)| {
-                    json_value!({
+                    hkx_value!({
                         "memberPath": format!("bIsActive{i}"), // FIXME ?: Is this correct?
                         "variableIndex": format!("$variableID{}$", var.name),  // $&AVI$
                         "bitIndex": -1,
@@ -275,7 +272,7 @@ pub(super) fn new_furniture_one_anim_patches<'a>(
                 })
                 .collect();
 
-            new_variable_binding_set(class_indexes[6], priority, json_value!(bindings))
+            new_variable_binding_set(class_indexes[6], priority, hkx_value!(bindings))
         });
     }
 
@@ -322,7 +319,7 @@ pub(super) fn new_furniture_one_anim_patches<'a>(
         let triggers =
             new_values_from_triggers(flags, &animation.flag_set.triggers, event_name, next_event_name, current_phase);
 
-        new_clip_trigger_array(class_indexes[8], priority, json_value!(triggers))
+        new_clip_trigger_array(class_indexes[8], priority, hkx_value!(triggers))
     });
 
     (one_patches, seq_patches)
@@ -334,14 +331,14 @@ fn new_event_property_array_ri1<'a>(
     anim_object_index: Option<&'a str>,
     class_index: &'a str,
     priority: usize,
-) -> (Vec<Cow<'a, str>>, ValueWithPriority<'a>) {
+) -> Patch<'a> {
     let mut events = Vec::new();
 
     // AnimObjects block (ao)
     if let Some(anim_obj_index) = anim_object_index {
         // 393: AnimObjLoad / 394: AnimObjDraw
         for id in [393, 394] {
-            events.push(json_value!({
+            events.push(hkx_value!({
                 "id": id,
                 "payload": anim_obj_index
             }));
@@ -349,20 +346,20 @@ fn new_event_property_array_ri1<'a>(
     }
 
     // HeadTracking OFF block (h-)
-    events.push(json_value!({
+    events.push(hkx_value!({
         "id": 20, // HeadTrackingOff
         "payload": "#0000"
     }));
 
     // AnimatedCameraSet block (-ac1)
     if flags.contains(FNISAnimFlags::AnimatedCameraSet) {
-        events.push(json_value!({
+        events.push(hkx_value!({
             "id": 461, // StartAnimatedCamera
             "payload": "#1978"
         }));
     }
 
-    new_event_array(class_index, priority, json_value!(events))
+    new_event_array(class_index, priority, hkx_value!(events))
 }
 
 #[must_use]
@@ -372,12 +369,12 @@ fn new_event_property_array_ri2<'a>(
     current_phase: FurniturePhase,
     class_index: &'a str,
     priority: usize,
-) -> (Vec<Cow<'a, str>>, ValueWithPriority<'a>) {
+) -> Patch<'a> {
     let mut events = Vec::new();
 
     // `$-o-$`: Whether any furniture sequence contains an animation object
     if has_any_anim_obj {
-        events.push(json_value!({
+        events.push(hkx_value!({
             "id": 165, // AnimObjectUnequip
             "payload": "#0000"
         }));
@@ -385,7 +382,7 @@ fn new_event_property_array_ri2<'a>(
 
     // HeadTracking ON block (-h+)
     if matches!(current_phase, FurniturePhase::End(_)) {
-        events.push(json_value!({
+        events.push(hkx_value!({
             "id": 18, // HeadTrackingOn
             "payload": "#0000"
         }));
@@ -393,7 +390,7 @@ fn new_event_property_array_ri2<'a>(
 
     // $-F$: Furniture Start block
     if matches!(current_phase, FurniturePhase::Start) {
-        events.push(json_value!({
+        events.push(hkx_value!({
             "id": 14, // IdleChairSitting
             "payload": "#0000"
         }));
@@ -401,13 +398,13 @@ fn new_event_property_array_ri2<'a>(
 
     // AnimatedCameraReset block (-ac0)
     if flags.contains(FNISAnimFlags::AnimatedCameraReset) {
-        events.push(json_value!({
+        events.push(hkx_value!({
             "id": 462, // EndAnimatedCamera
             "payload": "#0000"
         }));
     }
 
-    new_event_array(class_index, priority, json_value!(events))
+    new_event_array(class_index, priority, hkx_value!(events))
 }
 
 #[must_use]
@@ -417,10 +414,10 @@ fn new_values_from_triggers<'a>(
     current_event_name: &'a str,
     next_event_name: Option<&'a str>,
     current_phase: FurniturePhase,
-) -> Vec<Value<'a>> {
-    let mut values: Vec<Value> = vec![];
+) -> Vec<Literal<'a>> {
+    let mut values: Vec<Literal> = vec![];
     values.par_extend(triggers.par_iter().map(|Trigger { event, time }| {
-        json_value!({
+        hkx_value!({
             "localTime": *time, // $&TT$
             "event": {
                 "id": format!("$eventID[{event}]$"), // use Nemesis eventID variable. instead of $&TAE$
@@ -437,7 +434,7 @@ fn new_values_from_triggers<'a>(
     // `$-L$` <- When Furniture seq is last
     if matches!(current_phase, FurniturePhase::End(_)) {
         // "$AE1fug+&fug$", "5"
-        values.push(json_value!({
+        values.push(hkx_value!({
             "localTime": -0.05,
             "event": {
                 "id": 130, // IdleForceDefaultState
@@ -447,7 +444,7 @@ fn new_values_from_triggers<'a>(
             "acyclic": false,
             "isAnnotation": false
         }));
-        values.push(json_value!({
+        values.push(hkx_value!({
             "localTime": -0.2,
             "event": {
                 "id": format!("$eventID[{current_event_name}_DONE]$"), // DONE AnimEvent: $AE1fug+&fug$ (Need: seq last event + _DONE suffix)
@@ -457,7 +454,7 @@ fn new_values_from_triggers<'a>(
             "acyclic": false,
             "isAnnotation": false
         }));
-        values.push(json_value!({
+        values.push(hkx_value!({
             "localTime": -0.2,
             "event": {
                 "id": 5, // IdleFurnitureExit
@@ -474,7 +471,7 @@ fn new_values_from_triggers<'a>(
     if flags.contains(FNISAnimFlags::Acyclic) {
         // If there is no next, then it is last.
         if let Some(next_event_name) = next_event_name {
-            values.push(json_value!({
+            values.push(hkx_value!({
                 "localTime": 0.0,
                 "event": {
                     "id": format!("$eventID[{next_event_name}]$"), // next AnimEvent: $AE1fu+1/1$
@@ -500,21 +497,21 @@ pub(crate) fn new_push_values_seq_patch<'a>(
     variable_index: &'static str,
     behavior_graph_index: &'static str,
     priority: usize,
-) -> [(json_path::JsonPath<'a>, ValueWithPriority<'a>); 3] {
+) -> [Patch<'a>; 3] {
     [
         new_seq_push(
-            json_path![string_data_index, "hkbBehaviorGraphStringData", "variableNames",],
+            array_of(string_data_index, "hkbBehaviorGraphStringData", "variableNames"),
             priority,
             values.iter().map(|value| value.name).collect(),
         ),
         new_seq_push(
-            json_path![variable_index, "hkbVariableValueSet", "wordVariableValues"],
+            array_of(variable_index, "hkbVariableValueSet", "wordVariableValues"),
             priority,
-            json_value!(
+            hkx_value!(
                 values
                     .par_iter()
                     .map(|_| {
-                        json_value!({
+                        hkx_value!({
                             "value": 0
                         })
                     })
@@ -522,13 +519,13 @@ pub(crate) fn new_push_values_seq_patch<'a>(
             ),
         ),
         new_seq_push(
-            json_path![behavior_graph_index, "hkbBehaviorGraphData", "variableInfos",],
+            array_of(behavior_graph_index, "hkbBehaviorGraphData", "variableInfos"),
             priority,
-            json_value!(
+            hkx_value!(
                 values
                     .par_iter()
                     .map(|_| {
-                        json_value!({
+                        hkx_value!({
                             "role": {
                                 "role": "ROLE_DEFAULT",
                                 "flags": "0"

@@ -19,10 +19,7 @@ pub enum ReportType {
     /// Status when Parsing patches.
     ParsingPatches,
 
-    /// Status when applying patches.
-    ApplyingPatches,
-
-    /// Status when generating HKX files.
+    /// Status when applying patches to the templates and generating HKX files.
     GeneratingHkxFiles,
 }
 
@@ -38,9 +35,6 @@ impl<'a> StatusReportCounter<'a> {
                 }
                 ReportType::ParsingPatches => {
                     (status_reporter)(Status::ParsingPatches { index: 0, total });
-                }
-                ReportType::ApplyingPatches => {
-                    (status_reporter)(Status::ApplyingPatches { index: 0, total });
                 }
                 ReportType::GeneratingHkxFiles => {
                     (status_reporter)(Status::GeneratingHkxFiles { index: 0, total });
@@ -62,9 +56,6 @@ impl<'a> StatusReportCounter<'a> {
                 }
                 ReportType::ParsingPatches => {
                     (status_reporter)(Status::ParsingPatches { index: done, total: self.total });
-                }
-                ReportType::ApplyingPatches => {
-                    (status_reporter)(Status::ApplyingPatches { index: done, total: self.total });
                 }
                 ReportType::GeneratingHkxFiles => {
                     (status_reporter)(Status::GeneratingHkxFiles { index: done, total: self.total });

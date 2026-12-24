@@ -80,7 +80,7 @@ impl EditorArea {
     ) -> EditorOut {
         let mut out = EditorOut::default();
         let group = self.drawing;
-        let active = group == self.groups.active;
+        let active = group == self.groups.layout.active();
         let side = self.groups.has_side(group).then(|| (self.side_title(i18n), self.groups.side_shown(group)));
         self.strip = super::groups::TabStrip { side, ..Default::default() };
 
@@ -89,7 +89,7 @@ impl EditorArea {
                 self.side_only_ui(ui, i18n, work, sel);
             } else {
                 // An empty group, as VS Code's: closed by its `✖` while there are others.
-                let closable = self.groups.dock.groups().len() > 1;
+                let closable = self.groups.layout.can_close(group);
                 egui::CentralPanel::default().show(ui, |ui| {
                     if closable && close_group_button(ui, i18n) {
                         self.groups.to_close = Some(group);

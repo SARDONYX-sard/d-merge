@@ -3,7 +3,6 @@ mod priority_ids;
 pub(crate) mod tasks;
 
 use rayon::prelude::*;
-pub use tasks::templates::gen_bin::create_bin_templates;
 pub(crate) use tasks::{
     adsf::path_parser::ParseError as AsdfPathParseError, asdsf::path_parser::ParseError as AsdsfPathParseError,
 };
@@ -13,15 +12,13 @@ use crate::{
     behaviors::tasks::{
         adsf::apply_adsf_patches,
         asdsf::apply_asdsf_patches,
-        hkx::generate::generate_hkx_files,
+        behavior::{BehaviorErrors, make_behaviors},
         patches::{
-            apply::{apply_patches, write_all_debug_json_patches},
             collect::{collect_borrowed_patches, collect_owned_patches},
             types::{OwnedPatchMap, OwnedPatches, PatchCollection},
         },
-        templates::collect::{borrowed, owned},
     },
-    config::{Config, Status},
+    config::{CollectedPatches, Config, Status},
     errors::{BehaviorGenerationError, Error, Result, writer::write_errors},
 };
 
@@ -76,14 +73,14 @@ pub async fn behavior_gen(patches: PatchMaps, config: Config) -> Result<()> {
 
     rayon::scope(|s| {
         // What FNIS converts is for the game: not needed if nothing is generated.
-        if !config.debug.patch_json_only {
+        if config.patch_inspector.is_none() {
             s.spawn(|_| fnis_convert_errors = io_job_runner.convert());
         }
         s.spawn(|_| {
-            adsf_errors = apply_adsf_patches(owned_adsf_patches, &patches, &config, fnis_adsf_patches);
+            adsf_errors = apply_adsf_patches(owned_adsf_patches, &config, fnis_adsf_patches);
         });
         s.spawn(|_| {
-            asdsf_errors = apply_asdsf_patches(owned_asdsf_patches, &patches, &config, fnis_asdsf_patches);
+            asdsf_errors = apply_asdsf_patches(owned_asdsf_patches, &config, fnis_asdsf_patches);
         });
         s.spawn(|_| {
             patched_hkx_errors = Some(apply_and_gen_patched_hkx(&owned_patches, &config, fnis_hkx_patches));
@@ -149,7 +146,7 @@ fn apply_and_gen_patched_hkx<'a>(
 ) -> Errors {
     let mut all_errors = vec![];
 
-    // 1/3: Parse nemesis patches
+    // 1/2: Parse nemesis patches
     let (PatchCollection { borrowed_patches, behavior_index_map }, patch_errors_len) = {
         let (borrowed_patches, errors) = collect_borrowed_patches(owned_patches, config, fnis_patches);
 
@@ -159,48 +156,19 @@ fn apply_and_gen_patched_hkx<'a>(
         (borrowed_patches, patch_errors_len)
     };
 
-    if config.debug.patch_json_only {
-        write_all_debug_json_patches(&borrowed_patches, config);
+    if let Some(inspect) = &config.patch_inspector {
+        borrowed_patches
+            .0
+            .par_iter()
+            .for_each(|(key, patches)| inspect(CollectedPatches::Behavior { target: key.as_str(), patches }));
         return Errors { patch_errors_len, hkx_errors: all_errors, ..Errors::default() };
     }
 
-    let mut template_error_len;
-    let owned_templates = {
-        let needed_template_names = borrowed_patches.0.keys().cloned().collect();
-
-        let (owned_templates, errors) = owned::collect_templates(&config.resource_dir, needed_template_names);
-        template_error_len = errors.len();
-        all_errors.par_extend(errors);
-        owned_templates
-    };
-
-    let mut templates = {
-        let (templates, errors) = borrowed::collect_templates(&owned_templates);
-        template_error_len += errors.len();
-        all_errors.par_extend(errors);
-        templates
-    };
-
-    #[cfg(feature = "tracing")]
-    tracing::debug!("owned_templates_keys(Things that actually exist) = {:#?}", owned_templates.keys());
-
-    // 2/3: Apply patches & Replace variables to indexes
-    let mut apply_errors_len = template_error_len;
-    if let Err(errors) = apply_patches(&mut templates, borrowed_patches, config) {
-        apply_errors_len = errors.len();
-        all_errors.par_extend(errors);
-    };
-
-    // 3/3: Generate hkx files.
-    let hkx_errors_len = {
-        if let Err(hkx_errors) = generate_hkx_files(config, templates, behavior_index_map) {
-            let errors_len = hkx_errors.len();
-            all_errors.par_extend(hkx_errors);
-            errors_len
-        } else {
-            0
-        }
-    };
+    // 2/2: Make the hkx files.
+    let BehaviorErrors { apply, write } = make_behaviors(borrowed_patches, &behavior_index_map, config);
+    let (apply_errors_len, hkx_errors_len) = (apply.len(), write.len());
+    all_errors.extend(apply);
+    all_errors.extend(write);
 
     Errors { patch_errors_len, apply_errors_len, hkx_errors_len, hkx_errors: all_errors }
 }

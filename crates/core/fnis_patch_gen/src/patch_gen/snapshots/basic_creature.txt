@@ -1,49 +1,45 @@
 # template meshes/actors/draugr/behaviors/draugrbehavior.bin
-one #Sample$1/hkbBehaviorReferenceGenerator
-  Pure { op: Add } priority=7 {
-    __ptr: "#Sample$1"
-    behaviorName: "Behaviors\\FNIS_Sample_Behavior.hkx"
-    name: "FNIS_ROOT_BFR_Sample_7"
-    userData: I64(0)
-    variableBindingSet: "#0000"
+one #Sample$1
+  priority=7 hkbBehaviorReferenceGenerator {
+    variableBindingSet: null
+    userData: 0
+    name: FNIS_ROOT_BFR_Sample_7
+    behaviorName: Behaviors\FNIS_Sample_Behavior.hkx
   }
-one #Sample$2/hkbStateMachineStateInfo
-  Pure { op: Add } priority=7 {
-    __ptr: "#Sample$2"
-    enable: Bool(true)
-    enterNotifyEvents: "#0000"
-    exitNotifyEvents: "#0000"
-    generator: "#Sample$1"
+one #Sample$2
+  priority=7 hkbStateMachineStateInfo {
+    variableBindingSet: null
     listeners: []
-    name: "FNIS_State#Sample$2"
-    probability: F64(1.0)
-    stateId: I64(1311301462)
-    transitions: "#0000"
-    variableBindingSet: "#0000"
+    enterNotifyEvents: null
+    exitNotifyEvents: null
+    transitions: null
+    generator: #Sample$1
+    name: FNIS_State#Sample$2
+    stateId: 1311301462
+    probability: 1.000000
+    enable: true
   }
 seq #0092/hkbBehaviorGraphStringData/eventNames
-  SeqPush priority=7 [
-    "sample_idle"
+  priority=7 push [
+    sample_idle
   ]
 seq #0094/hkbBehaviorGraphData/eventInfos
-  SeqPush priority=7 [
-    {
-      flags: "0"
-    }
+  priority=7 push [
+    {flags: 0}
   ]
 seq #2026/hkbStateMachine/states
-  SeqPush priority=7 [
-    "#Sample$2"
+  priority=7 push [
+    #Sample$2
   ]
 # template meshes/actors/draugr/characters/draugr.bin
 seq #0024/hkbCharacterStringData/animationNames
-  SeqPush priority=7 [
-    "Animations\\Sample\\sample_idle.hkx"
+  priority=7 push [
+    Animations\Sample\sample_idle.hkx
   ]
 # template meshes/actors/draugr/characterskeleton/draugr_skeleton.bin
 seq #0024/hkbCharacterStringData/animationNames
-  SeqPush priority=7 [
-    "Animations\\Sample\\sample_idle.hkx"
+  priority=7 push [
+    Animations\Sample\sample_idle.hkx
   ]
 # index meshes/actors/draugr/behaviors/draugrbehavior.bin BehaviorIndexes { string_data: "#0092", behavior_graph: Some("#0094") }
 # next class #Sample$3
