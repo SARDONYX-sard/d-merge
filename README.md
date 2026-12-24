@@ -155,7 +155,6 @@ d_merge (GPL-3.0-or-later)                          <- crates/gui
 │       ├── hkx_io (GPL-3.0-or-later)
 │       └── node_expr (MIT OR Apache-2.0)
 ├── page_hkanno (GPL-3.0-or-later)                  <- crates/gui
-│   ├── egui_dock_area (MIT)
 │   ├── gui_shared (MIT OR Apache-2.0) (*)
 │   ├── hkanno_lsp (MIT OR Apache-2.0)
 │   ├── keybinding (MIT)
@@ -199,7 +198,6 @@ d_merge (GPL-3.0-or-later)                          <- crates/gui
 │   └── tracing_rotation (MIT OR Apache-2.0)
 ├── page_patch_editor (GPL-3.0-or-later)            <- crates/gui
 │   ├── behavior_merge_types (GPL-3.0-or-later) (*)
-│   ├── egui_dock_area (MIT)
 │   ├── egui_graph_view (MIT)
 │   ├── gui_shared (MIT OR Apache-2.0) (*)
 │   ├── hkx_io (GPL-3.0-or-later)
