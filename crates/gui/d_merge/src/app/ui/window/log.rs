@@ -57,6 +57,7 @@ impl App {
         let log_viewer_id = egui::ViewportId::from_hash_of("log_viewer");
         let copy_button_name = self.i18n.t(I18nKey::EditorCopy).to_string();
         let clear_button_name = self.i18n.t(I18nKey::ClearButton).to_string();
+        let read_only_label = self.i18n.t(I18nKey::LogReadOnly).to_string();
         let editor_labels = editor_label_texts(&self.i18n).map(str::to_owned);
         let keymap = Keymap::from_vim(self.settings.ui.lsp.editor_mode.is_vim());
         let frame = Self::panel_frame();
@@ -91,6 +92,7 @@ impl App {
                         if ui.add(Button::new(&copy_button_name)).clicked() {
                             ui.ctx().copy_text(log_text.lock().as_str().to_owned());
                         }
+                        ui.weak(&read_only_label);
                     });
 
                     let labels = EditorLabels::from_texts(editor_labels.each_ref().map(String::as_str));

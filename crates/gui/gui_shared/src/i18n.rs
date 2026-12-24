@@ -1077,6 +1077,9 @@ pub enum I18nKey {
     /// Log Level
     LogLevelLabel,
 
+    /// Read only
+    LogReadOnly,
+
     /// Changes the log directory to this path.
     ///
     /// # Notes

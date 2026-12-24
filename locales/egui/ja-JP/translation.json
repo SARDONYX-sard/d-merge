@@ -280,6 +280,7 @@
   "log_dir": "ログディレクトリ",
   "log_dir_path_label": "ログディレクトリ:",
   "log_level_label": "ログレベル",
+  "log_read_only": "読み取り専用",
   "log_reload_hover": "ログディレクトリを指定のパスに変更します。\n\n# 注意\n- ログは最大5世代までローテーションされます\n- 変更はこのボタンを押すか、アプリを再起動したときに反映されます",
   "logging_title_label": "ログ",
   "lsp_code_action": "コードアクション",
