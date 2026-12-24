@@ -13,7 +13,7 @@
 //! draft         what `Edit...` of a conflict proposed, until it is edited
 //! ```
 
-use std::rc::Rc;
+use std::{collections::BTreeSet, rc::Rc};
 
 use gui_shared::settings::pages::{
     patch::mod_item::{ModItem, is_code_on},
@@ -62,6 +62,8 @@ pub(in crate::patch) struct Work {
     /// The mod codes of the referenced mods that are off in the mod list. Only the user patch follows it: see
     /// [`Self::follow_mod_list`].
     pub(in crate::patch) off_mods: Vec<String>,
+    /// The [`Self::edits`] they were found of, and the referenced mods nothing uses. See [`Self::with_unused_refs`].
+    unused_refs: Option<(u64, BTreeSet<String>)>,
     /// What `Edit...` proposed, until it is edited. See [`Draft`].
     pub(in crate::patch) draft: Option<Draft>,
     /// The value of a conflict `Edit...` asked for, taken in on the next frame: see
@@ -142,6 +144,21 @@ impl Work {
         self.off_mods = off().map(str::to_owned).collect();
         self.reset_names();
         true
+    }
+
+    /// What the bar of the references shows: the work, and the mod codes of the references of the user patch that
+    /// nothing uses (none for a mod: it depends on all it references).
+    ///
+    /// Asked for every frame, but only looked for again once an edit was saved.
+    pub(in crate::patch) fn with_unused_refs(&mut self) -> (&mut Workspace, &BTreeSet<String>) {
+        let is_known = self.unused_refs.as_ref().is_some_and(|(edits, _)| *edits == self.edits);
+        if self.user_patch && !is_known && !self.autosave.is_dirty() {
+            let unused = self.workspace.unused_refs().into_iter().map(str::to_owned).collect();
+            self.unused_refs = Some((self.edits, unused));
+        }
+
+        let (_, unused) = self.unused_refs.get_or_insert_default();
+        (&mut self.workspace, unused)
     }
 
     /// The text of object `id` changed, or it was added or deleted: `names` takes that one in.

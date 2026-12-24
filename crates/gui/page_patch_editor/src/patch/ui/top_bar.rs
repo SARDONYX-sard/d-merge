@@ -157,7 +157,7 @@ fn project_form(
     }
 
     asks.extend(source_row(ui, i18n, work.place.mod_dir.trim(), notify));
-    asks.extend(super::ref_mods::ref_mods_row(ui, i18n, &mut work.workspace));
+    asks.extend(super::ref_mods::ref_mods_row(ui, i18n, work.with_unused_refs()));
 
     ui.horizontal_wrapped(|ui| {
         // It is in the ids of the new objects and the names of the folders: renamed, not typed over.

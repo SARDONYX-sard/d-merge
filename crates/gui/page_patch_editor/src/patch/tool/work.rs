@@ -130,6 +130,9 @@ impl Work {
                 self.workspace = workspace;
                 self.reset_names();
                 self.tell_taken_in(&taken, notify, i18n);
+                if self.user_patch && !self.workspace.is_ext_info_written(Path::new(&self.place.output), &code) {
+                    self.mark_dirty(); // e.g. it was written before `deps` left out what is not used
+                }
             }
             Err(err) if self.user_patch => {
                 let message = format!("{}: {err}", i18n.t(I18nKey::LoadFailedMessage));

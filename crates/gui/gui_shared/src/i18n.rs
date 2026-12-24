@@ -1471,6 +1471,9 @@ pub enum I18nKey {
     /// No problems have been found in the work.
     ProblemsNone,
 
+    /// Nothing in the user patch uses this mod, so it is merged without it too. Remove it if you do not need it any more.
+    RefModUnused,
+
     /// Any version
     RefModVersionHint,
 
@@ -1763,8 +1766,8 @@ pub enum I18nKey {
     /// All that the user patch has: the values chosen in conflicts and what was edited by hand.
     UserPatchHover,
 
-    /// The user patch was made with mods that are off now. What it took from them (e.g. events) is missing then, so patching may fail.
-    /// Click to see where they are used. Turn them on, or decide the conflicts again and remove them from the references of the user patch:
+    /// The user patch uses mods that are off now. What it took from them (e.g. events) is missing then, so patching may fail.
+    /// Click to see where they are used. Turn them on, or decide the conflicts again:
     UserPatchModsOff,
 
     /// Edits are saved automatically under the Patch page's output directory for this profile.

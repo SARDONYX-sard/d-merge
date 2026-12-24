@@ -53,6 +53,14 @@ impl Workspace {
         out
     }
 
+    /// Is the `info.ini` of the NemesisExt mod `code` under `output` what [`Self::export`] would write? Also if there is none.
+    ///
+    /// e.g. not if its `deps` still has a mod that nothing uses any more
+    pub fn is_ext_info_written(&self, output: &Path, code: &str) -> bool {
+        let file = joined(output, &[ENGINES[1], "mod", code]).join("info.ini");
+        std::fs::read_to_string(file).map_or(true, |written| written == self.ext_info(&self.info.exported(), code))
+    }
+
     /// Writes the mod under `<output>`: each behavior to its [`Behavior::patch_dir`], `info.ini` to
     /// each mod root used. Returns the files written and the patches d-merge's Nemesis parser rejects
     /// in `Strict` mode (`behavior/#id: error`): see [`super::Behavior::validate`].

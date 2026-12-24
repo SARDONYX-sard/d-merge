@@ -7,16 +7,24 @@
 //! export:     deps=flinch>=1.2.0                     <- `Workspace::deps`
 //! ```
 //!
+//! A mod depends on all it references: its author chose them. The user patch references each mod of each conflict it
+//! decided, and most of those only gave it a value, so it depends only on what it uses: see [`Workspace::unused_refs`].
+//!
 //! What does not meet a constraint is only told, in the editor and the user patch: nothing stops.
 
-use std::{collections::BTreeMap, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+};
 
 use ::mod_info::deps::{VersionCheck, check};
+use gui_shared::patch::USER_PATCH_CODE;
 
 use super::{
     Workspace,
     mod_info::{DepEntry, parse_info},
 };
+use crate::editor::used_names::mods_used;
 
 /// The version the referenced mod at `dir` (its patch directory) says, in its `info.ini`. Empty: it
 /// says none (a mod of Nemesis, of Pandora), or it can't be read.
@@ -47,7 +55,25 @@ impl Workspace {
             deps.entry(code).or_default();
         }
         deps.remove(own_code);
+
+        if own_code.eq_ignore_ascii_case(USER_PATCH_CODE) {
+            // One with versions was asked for by hand.
+            let unused = self.unused_refs();
+            deps.retain(|code, req| !req.is_empty() || !unused.contains(code));
+        }
         deps.into_iter().collect()
+    }
+
+    /// The codes of the referenced mods that no edit uses: without them, all is merged as well.
+    ///
+    /// One whose directory is gone is not among them: what it added, and so what is used of it, is not known.
+    ///
+    /// Reads every edit: not for every frame.
+    pub fn unused_refs(&self) -> BTreeSet<&str> {
+        let used: BTreeSet<&str> = self.behaviors.iter().flat_map(mods_used).collect();
+        let is_used = |code: &str| used.iter().any(|used| used.eq_ignore_ascii_case(code));
+        let there = self.ref_mods.iter().filter(|dir| Path::new(dir).is_dir());
+        there.filter_map(|dir| code_of_ref(dir)).filter(|code| !is_used(code)).collect()
     }
 
     /// The mod codes of [`Self::ref_mods`]. e.g. `amco`, `bfco`
@@ -135,6 +161,30 @@ mod tests {
 
         workspace.remove_ref(0);
         assert_eq!(workspace.deps("mine"), expected[1..], "removed: no longer a dependency");
+    }
+
+    /// The user patch took a value of `amco` and an object of `bfco`, and `colis` was given versions by hand.
+    #[test]
+    fn the_user_patch_depends_on_what_it_uses() {
+        let root = std::env::temp_dir().join(format!("d_merge_used_refs_{}", std::process::id()));
+        let dirs = ["amco", "BFCO", "colis", "gone"].map(|code| root.join(code).display().to_string());
+        for dir in &dirs[..3] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        let mut workspace = work_with_refs(&dirs.each_ref().map(String::as_str));
+        *workspace.ref_req_mut(2).unwrap() = ">=1".to_owned();
+        let clips = Path::new("meshes").join(format!("{}.bin", crate::workspace::ADSF));
+        let mut behavior = crate::workspace::Behavior::open(&clips).unwrap();
+        behavior.added.insert("Male~1/Idle~upatch$0.txt".to_owned(), "Idle\nbfco$3\n1.5\n".to_owned());
+        workspace.behaviors.push(behavior);
+
+        assert_eq!(workspace.unused_refs(), BTreeSet::from(["amco", "colis"]));
+        assert_eq!(workspace.deps(USER_PATCH_CODE), [("BFCO", ""), ("colis", ">=1"), ("gone", "")]);
+        assert_eq!(workspace.deps("mine").len(), 4, "a mod depends on all of them");
+
+        workspace.behaviors.clear();
+        assert_eq!(workspace.deps(USER_PATCH_CODE), [("colis", ">=1"), ("gone", "")], "taken back");
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

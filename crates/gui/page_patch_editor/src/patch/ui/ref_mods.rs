@@ -11,9 +11,11 @@
 //!   │ Precision (colis)   [       ]                              ✖ │     scrolled past its height
 //! ```
 //!
+//! A mod nothing of the user patch uses is faint: it can be removed.
+//!
 //! What it tells is only told: patching does not stop. See `patch_editor_core::workspace::deps`.
 
-use std::path::Path;
+use std::{collections::BTreeSet, path::Path};
 
 use egui_widgets::{
     HoverMarkdown as _,
@@ -30,8 +32,12 @@ const REQ_WIDTH: f32 = 70.0;
 const LIST_HEIGHT: f32 = 160.0;
 
 /// The referenced mods (`Workspace::ref_mods`), folded or open (see the module docs), and `[+]` to
-/// add one. Returns what was asked.
-pub(in crate::patch) fn ref_mods_row(ui: &mut egui::Ui, i18n: &I18nMap, workspace: &mut Workspace) -> Vec<BarAsk> {
+/// add one. Returns what was asked. `unused`: the codes of those nothing uses, see `Work::with_unused_refs`.
+pub(in crate::patch) fn ref_mods_row(
+    ui: &mut egui::Ui,
+    i18n: &I18nMap,
+    (workspace, unused): (&mut Workspace, &BTreeSet<String>),
+) -> Vec<BarAsk> {
     let mut asks = Vec::new();
     let id = ui.make_persistent_id("ref_mods_open");
     let mut open = ui.data_mut(|data| *data.get_persisted_mut_or_default::<bool>(id));
@@ -63,7 +69,7 @@ pub(in crate::patch) fn ref_mods_row(ui: &mut egui::Ui, i18n: &I18nMap, workspac
         egui::Frame::group(ui.style()).show(ui, |ui| {
             egui::ScrollArea::vertical().max_height(LIST_HEIGHT).auto_shrink([false, true]).show(ui, |ui| {
                 for at in 0..workspace.ref_mods.len() {
-                    ui.horizontal(|ui| asks.extend(ref_mod(ui, i18n, workspace, at)));
+                    ui.horizontal(|ui| asks.extend(ref_mod(ui, i18n, (workspace, unused), at)));
                 }
             });
         });
@@ -94,9 +100,22 @@ fn folded_summary(ui: &mut egui::Ui, i18n: &I18nMap, workspace: &Workspace) {
 }
 
 /// `Flinching (flinch)  [>=1.2.0] 1.1.0: Not of the versions...  ✖`: the referenced mod `at`.
-fn ref_mod(ui: &mut egui::Ui, i18n: &I18nMap, workspace: &mut Workspace, at: usize) -> Option<BarAsk> {
-    let dir = &workspace.ref_mods[at];
-    ui.label(ref_mod_name(dir)).on_hover_text(dir);
+fn ref_mod(
+    ui: &mut egui::Ui,
+    i18n: &I18nMap,
+    (workspace, unused): (&mut Workspace, &BTreeSet<String>),
+    at: usize,
+) -> Option<BarAsk> {
+    {
+        let dir = &workspace.ref_mods[at];
+        let code = Path::new(dir).file_name().and_then(|code| code.to_str());
+        let name = egui::RichText::new(ref_mod_name(dir));
+        if code.is_some_and(|code| unused.contains(code)) {
+            ui.label(name.weak()).on_hover_text(format!("{}\n\n{dir}", i18n.t(I18nKey::RefModUnused)));
+        } else {
+            ui.label(name).on_hover_text(dir);
+        }
+    }
 
     let edited = workspace.ref_req_mut(at).is_some_and(|req| {
         let hint = i18n.t(I18nKey::RefModVersionHint);

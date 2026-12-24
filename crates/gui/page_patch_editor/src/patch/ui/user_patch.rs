@@ -48,7 +48,7 @@ pub(in crate::patch) fn user_patch_bar(
         });
     });
     // What it depends on: the mods its values were taken from, whose objects and names it uses.
-    asks.extend(super::ref_mods::ref_mods_row(ui, i18n, &mut work.workspace));
+    asks.extend(super::ref_mods::ref_mods_row(ui, i18n, work.with_unused_refs()));
     asks
 }
 
