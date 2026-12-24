@@ -98,7 +98,7 @@ fn apply<'a>(
 
     for AsdsfPatch { target, patch, .. } in &patches {
         if let PatchKind::SetNames(patch) = patch {
-            let project = asdsf.projects.open(target)?;
+            let project = asdsf.projects.open(*target)?;
             let sets = || asdsf.projects.opened.get_index(project).map(|(_, sets)| sets.keys().cloned().collect());
             let (_, names) =
                 set_names.entry(project).or_insert_with(|| (sets().unwrap_or_default(), Default::default()));

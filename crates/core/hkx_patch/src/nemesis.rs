@@ -17,6 +17,12 @@
 //! ```
 //! Without `ORIGINAL` the block only adds. With nothing before it, the block only removes.
 //!
+//! # `CONDITION` is an error
+//! `<!-- CONDITION START ^o^ -->` ... `<!-- CONDITION -->` ... `<!-- CONDITION END -->` is of another syntax, which
+//! looks the same: that of `Nemesis_Engine/behavior templates`, from which Nemesis makes the behaviors of an
+//! animation list. `^o^` asks if a line of the list has the option `-o`. A patch in `Nemesis_Engine/mod` belongs to
+//! no such line, and Nemesis does not evaluate it there. Skipping the comments would take the lines of all cases.
+//!
 //! # Kept from the real mods
 //! - The elements of an array that is empty in the template can come after its line. See
 //!   [`Reader::elements_after_empty_array`].
@@ -41,6 +47,8 @@ use crate::{Edit, Place};
 
 const NOT_WHOLE: &str =
     "a changed block must have whole fields, elements or numbers. This one starts or ends inside of a tag";
+const CONDITION: &str = "`CONDITION` has no meaning in a patch: it tests the options of an animation list, in Nemesis' `behavior templates`. \
+     Keep only the lines you want, and remove the `CONDITION` comments";
 const NO_CLOSE: &str = "the changed block has no `<!-- CLOSE -->`";
 
 /// What a Nemesis patch file does.
@@ -65,7 +73,7 @@ pub fn parse_nemesis(text: &str) -> std::result::Result<NemesisPatch<'_>, ReadEr
         place: Place::object(Cow::Borrowed("")),
         edits: Vec::new(),
     };
-    match reader.object() {
+    match no_condition(text).and_then(|()| reader.object()) {
         Ok((object, class)) => Ok(NemesisPatch { object, class, edits: reader.edits }),
         Err(failure) => Err(failure.show(text)),
     }
@@ -536,6 +544,21 @@ fn next_comment(text: &str, from: usize) -> Option<(Range<usize>, Option<Marker>
     let len = text.get(body..)?.find("-->")?;
     let end = body.saturating_add(len);
     Some((start..end.saturating_add("-->".len()), Marker::of(text.get(body..end)?)))
+}
+
+/// # Errors
+/// There is a `CONDITION` comment, anywhere. See the docs of this module.
+fn no_condition(text: &str) -> Result<()> {
+    let mut from = 0;
+    while let Some((comment, _)) = next_comment(text, from) {
+        let inside = text.get(comment.clone()).unwrap_or_default().trim_start_matches("<!--");
+        let first_word = inside.split_ascii_whitespace().next().unwrap_or_default();
+        if first_word.eq_ignore_ascii_case("CONDITION") {
+            return error_at(comment.start, CONDITION);
+        }
+        from = comment.end;
+    }
+    Ok(())
 }
 
 /// The next marker from `from` on.

@@ -137,6 +137,13 @@ pub(super) fn generate_patch<'a>(
                 seq_master_patches.par_extend(seq);
             }
             SyntaxPattern::Chair(chair_animation) => {
+                // It goes to `mt_behavior`, that of the 3rd person `character`: others would patch a behavior that is not theirs.
+                if !owned_data.behavior_entry.is_3rd_person_character() {
+                    return Err(FnisPatchGenerationError::UnsupportedFurnitureAnimationToCreature {
+                        path: owned_data.to_list_path(),
+                    });
+                }
+
                 // NOTE: chair animation must be new file. See fnis_list
                 all_anim_files.insert(chair_animation.start.anim_file);
                 all_anim_files.extend(chair_animation.sequenced.as_slice());

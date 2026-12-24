@@ -9,7 +9,7 @@
 use rayon::prelude::*;
 
 use super::{
-    hkx::generate::write_behavior,
+    hkx::{generate::write_behavior, names::TemplateNames},
     patches::{
         apply::apply_patches,
         types::{BehaviorIndexMap, BehaviorPatchesMap, HkxPatchMaps},
@@ -68,12 +68,17 @@ fn make_behavior(
     indexes: &BehaviorIndexMap<'_>,
     (in_mods, config): (&ModTemplates<'_>, &Config),
 ) -> Result<BehaviorErrors> {
+    let indexes = indexes.0.get(key);
     let file = TemplateFile::read(&config.resource_dir, in_mods, key)?;
     let mut behavior = file.parse(key)?;
+    let template_names = indexes.and_then(|indexes| TemplateNames::of(&behavior, indexes.behavior_graph.as_deref()?));
 
     // The patches that fit are applied, so the behavior is written also when others do not.
     let apply = apply_patches(&mut behavior, key, patches, config);
-    let write = write_behavior(behavior, key, indexes.0.get(key), config).err();
+    if let Some(template_names) = template_names {
+        template_names.remove_repeated(&mut behavior);
+    }
+    let write = write_behavior(behavior, key, indexes, config).err();
     Ok(BehaviorErrors { apply, write: write.into_iter().collect() })
 }
 

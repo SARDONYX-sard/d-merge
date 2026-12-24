@@ -58,7 +58,7 @@ impl FileKind {
     pub(super) fn of(is_adsf: bool, id: &str) -> Self {
         if is_adsf {
             match AdsfFile::of(id) {
-                AdsfFile::ProjectNamesHeader | AdsfFile::AnimHeader => Self::Header,
+                AdsfFile::ProjectNamesHeader | AdsfFile::AnimHeader | AdsfFile::Order => Self::Header,
                 AdsfFile::AddAnim | AdsfFile::IndexedAnim => Self::Clip,
                 AdsfFile::AddMotion | AdsfFile::IndexedMotion => Self::Motion,
             }

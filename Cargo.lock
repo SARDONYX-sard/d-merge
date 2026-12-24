@@ -4484,6 +4484,7 @@ dependencies = [
  "serde",
  "skyrim_crc",
  "snafu",
+ "stdx",
  "winnow_ext",
 ]
 

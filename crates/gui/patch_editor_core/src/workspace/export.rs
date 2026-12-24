@@ -7,6 +7,7 @@ use super::{
     locations::{ENGINES, joined},
     write,
 };
+use crate::anim::patch_file::as_nemesis;
 
 /// e.g. `Nemesis_Engine\\mod\\para\\0_master\\#0106.txt` -> `Nemesis_Engine/mod/para/0_master/#0106.txt`
 pub(super) fn owned_key(relative: &Path) -> String {
@@ -116,8 +117,10 @@ impl Workspace {
                 if let Err(err) = behavior.validate(id, &patch) {
                     invalid.push(format!("{}/{id}: {err}", behavior.name));
                 }
-                let file = Path::new(&relative).join(behavior.patch_file(id));
-                write(&output.join(&file), &patch)?;
+                let nemesis = if behavior.adsf && !ext { as_nemesis(id, &patch) } else { Some((id.into(), &*patch)) };
+                let Some((id, patch)) = nemesis else { continue };
+                let file = Path::new(&relative).join(behavior.patch_file(&id));
+                write(&output.join(&file), patch)?;
                 wrote_nemesis |= file.starts_with(ENGINES[0]);
                 wrote_ext |= file.starts_with(ENGINES[1]);
                 if let Some(files) = &mut owned {

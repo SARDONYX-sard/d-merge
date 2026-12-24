@@ -10,6 +10,8 @@
 //! | `DefaultMale~1/$header$.txt`     | `AnimHeader`         | a project's header, with `MOD_CODE`   |
 //! | `DefaultMale~1/Slide~slide$0.txt`| `AddAnim`            | a new clip; the id is assigned later  |
 //! | `FirstPerson~1/Dodge~348.txt`    | `IndexedAnim`        | `MOD_CODE`: an edit; else that clip   |
+//! | `pigproject/Turn.txt`            | `IndexedAnim`        | that clip. Pandora syntax: no id      |
+//! | `pigproject/$order$.txt`         | `Order`              | Pandora syntax: the order of files    |
 //! | `DefaultMale~1/slide$0.txt`      | `AddMotion`          | a new motion; the id is assigned later|
 //! | `DefaultMale~1/50.txt`           | `IndexedMotion`      | `MOD_CODE`: an edit; else that motion |
 //!
@@ -21,10 +23,12 @@
 //! | `DefaultMaleData~DefaultMale/tkuc$Start.txt`     | `AddSet`         | a whole new set `Start.txt`|
 //! | `DefaultMaleData~DefaultMale/_MTSolo.txt`        | `EditSet`        | a set, with `MOD_CODE`    |
 
+use std::borrow::Cow;
+
 use gui_shared::settings::pages::patch::behavior::ParserMode;
 use skyrim_anim_data::{
     Counts,
-    adsf::{Clip, ClipPatch, Header, HeaderPatch, Motion, MotionPatch},
+    adsf::{Clip, ClipPatch, Header, HeaderPatch, Motion, MotionPatch, is_clip_id},
     asdsf::{AnimSet, SetPatch},
     patch::{has_changes, parse_names},
 };
@@ -33,6 +37,8 @@ use crate::editor::parser_error::ParserError;
 
 /// The file name of the header patches, without `.txt`.
 const HEADER: &str = "$header$";
+/// The file name of the order of a new project, without `.txt`. Pandora syntax, not in Nemesis.
+const ORDER: &str = "$order$";
 
 /// `DefaultMale~1/Slide~slide$0.txt` -> `DefaultMale~1`, `Slide~slide$0.txt`
 fn split_id(id: &str) -> (&str, &str) {
@@ -44,6 +50,7 @@ fn split_id(id: &str) -> (&str, &str) {
 pub enum AdsfFile {
     ProjectNamesHeader,
     AnimHeader,
+    Order,
     AddAnim,
     IndexedAnim,
     AddMotion,
@@ -58,11 +65,14 @@ impl AdsfFile {
         if stem.eq_ignore_ascii_case(HEADER) {
             return if folder.eq_ignore_ascii_case(HEADER) { Self::ProjectNamesHeader } else { Self::AnimHeader };
         }
+        if stem.eq_ignore_ascii_case(ORDER) {
+            return Self::Order;
+        }
         match stem.rsplit_once('~') {
             Some((_, clip_id)) if clip_id.contains('$') => Self::AddAnim,
-            Some(_) => Self::IndexedAnim,
             None if stem.contains('$') => Self::AddMotion,
-            None => Self::IndexedMotion,
+            None if is_clip_id(stem) => Self::IndexedMotion,
+            _ => Self::IndexedAnim,
         }
     }
 
@@ -71,9 +81,44 @@ impl AdsfFile {
         match self {
             Self::AddAnim => true,
             Self::IndexedAnim => !has_changes(patch),
-            Self::ProjectNamesHeader | Self::AnimHeader | Self::AddMotion | Self::IndexedMotion => false,
+            Self::ProjectNamesHeader | Self::AnimHeader | Self::Order | Self::AddMotion | Self::IndexedMotion => false,
         }
     }
+}
+
+/// A file `id` of `animationdatasinglefile` as Nemesis knows it: its id and its text. Only Pandora leaves
+/// numbers out, or has more files: Nemesis stops at those (its error 2004). `None`: Nemesis has no such file.
+///
+/// | of Pandora                      | of Nemesis                             |
+/// |---------------------------------|----------------------------------------|
+/// | `pigproject/TurnRight.txt`      | `pigproject~1/TurnRight~56.txt`        |
+/// | `pigproject/0.txt`              | `pigproject~1/0.txt`                   |
+/// | `pigproject/$header$.txt`       | `pigproject~1/$header$.txt`, no number of lines |
+/// | `pigproject/$order$.txt`        | none                                   |
+pub(crate) fn as_nemesis<'a>(id: &'a str, patch: &'a str) -> Option<(Cow<'a, str>, &'a str)> {
+    let kind = AdsfFile::of(id);
+    let (folder, file) = split_id(id);
+
+    let patch = match kind {
+        AdsfFile::Order => return None,
+        AdsfFile::AnimHeader => Header::without_line_count(patch),
+        _ => patch,
+    };
+    let clip_id = match kind {
+        AdsfFile::IndexedAnim if !file.contains('~') => patch.lines().nth(1).map(str::trim), // After the name.
+        _ => None,
+    };
+    let needs_number = kind != AdsfFile::ProjectNamesHeader && !folder.contains('~');
+    if clip_id.is_none() && !needs_number {
+        return Some((Cow::Borrowed(id), patch));
+    }
+
+    let number = if needs_number { "~1" } else { "" };
+    let id = match (clip_id, file.rsplit_once('.')) {
+        (Some(clip_id), Some((stem, extension))) => format!("{folder}{number}/{stem}~{clip_id}.{extension}"),
+        _ => format!("{folder}{number}/{file}"),
+    };
+    Some((Cow::Owned(id), patch))
 }
 
 /// A file of `animationsetdatasinglefile`, see the module docs.
@@ -116,7 +161,8 @@ pub fn validate_adsf(id: &str, patch: &str, mode: ParserMode) -> Result<(), Pars
     match AdsfFile::of(id) {
         AdsfFile::ProjectNamesHeader => parse_names(patch, 0).map(drop),
         AdsfFile::AnimHeader if is_edit => HeaderPatch::parse(patch, 0).map(drop),
-        AdsfFile::AnimHeader => Header::parse(patch).map(drop),
+        AdsfFile::AnimHeader => Header::parse(patch, counts).map(drop),
+        AdsfFile::Order => return Ok(()), // Any lines: only the files next to it tell if they are right.
         AdsfFile::IndexedAnim if is_edit => ClipPatch::parse(patch, 0).map(drop),
         AdsfFile::AddAnim | AdsfFile::IndexedAnim => Clip::parse(patch, counts).map(drop),
         AdsfFile::IndexedMotion if is_edit => MotionPatch::parse(patch, 0).map(drop),
@@ -140,6 +186,23 @@ pub fn validate_asdsf(id: &str, patch: &str) -> Result<(), ParserError> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn files_of_pandora_become_those_of_nemesis() {
+        let clip = "TurnRight\r\n56\r\n1\r\n";
+        let nemesis = |id, patch| as_nemesis(id, patch).map(|(id, patch)| (id.into_owned(), patch));
+        let same_text = |id: &str, patch| Some((id.to_owned(), patch));
+
+        assert_eq!(nemesis("pig/TurnRight.txt", clip), same_text("pig~1/TurnRight~56.txt", clip));
+        assert_eq!(nemesis("pig~2/TurnRight.txt", clip), same_text("pig~2/TurnRight~56.txt", clip));
+        assert_eq!(nemesis("pig/0.txt", "0\n1\n"), same_text("pig~1/0.txt", "0\n1\n"));
+        assert_eq!(nemesis("pig/$header$.txt", "4\n1\n1\nP.hkx\n1"), same_text("pig~1/$header$.txt", "1\n1\nP.hkx\n1"));
+        assert_eq!(nemesis("pig/$order$.txt", "TurnRight.txt"), None);
+
+        for id in ["$header$/$header$.txt", "A~1/Turn~56.txt", "A~1/Turn~m$0.txt", "A~1/m$0.txt", "A~1/$header$.txt"] {
+            assert!(matches!(as_nemesis(id, "1\n2\n"), Some((Cow::Borrowed(same), "1\n2\n")) if same == id), "{id}");
+        }
+    }
     use std::path::{Path, PathBuf};
 
     use super::*;
@@ -214,6 +277,8 @@ mod tests {
         assert_eq!(AdsfFile::of("FirstPerson~1/TKDodgeRight~348.txt"), AdsfFile::IndexedAnim);
         assert_eq!(AdsfFile::of("Default~1/slide$10.txt"), AdsfFile::AddMotion);
         assert_eq!(AdsfFile::of("Default~1/10.txt"), AdsfFile::IndexedMotion);
+        assert_eq!(AdsfFile::of("pigproject/TurnRightClip.txt"), AdsfFile::IndexedAnim);
+        assert_eq!(AdsfFile::of("pigproject/$order$.txt"), AdsfFile::Order);
     }
 
     #[test]

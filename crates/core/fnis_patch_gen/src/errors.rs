@@ -111,7 +111,7 @@ pub enum FnisPatchGenerationError {
     FailedToConvertAltAnimToOAR { errors: Vec<Error> },
 
     /// The addition of furniture animation applies only to 3rd person character; `_1stperson`, creatures are not supported.
-    #[snafu(display("The addition of furniture(fu, fuo) animation applies only to 3rd person `character`; `_1stperson`, creatures are not supported.: {}", path.display()))]
+    #[snafu(display("The addition of furniture(fu, fuo, ch) animation applies only to 3rd person `character`; `_1stperson`, creatures are not supported.: {}", path.display()))]
     UnsupportedFurnitureAnimationToCreature { path: PathBuf },
 
     /// The addition of OffsetArm animation applies only to 3rd person character; `_1stperson`, creatures are not supported.

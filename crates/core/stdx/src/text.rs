@@ -1,5 +1,7 @@
 //! Text helpers that need no allocation: for what runs on many strings, each frame or each key.
 
+use std::borrow::Cow;
+
 /// Does `haystack` contain `needle`, ignoring ASCII case? Names here are ASCII: `to_lowercase` would
 /// allocate a string for each of them, only to compare it.
 ///
@@ -54,6 +56,18 @@ pub fn find_ignore_case<'a>(haystack: &'a str, needle: &'a str) -> impl Iterator
     })
 }
 
+/// `text` in lower case (ASCII), as the key of a map that ignores case. Most need no allocation.
+///
+/// e.g., `Jump` -> `jump`
+#[must_use]
+#[inline]
+pub fn lowercase(text: &str) -> Cow<'_, str> {
+    match text.bytes().any(|byte| byte.is_ascii_uppercase()) {
+        true => Cow::Owned(text.to_ascii_lowercase()),
+        false => Cow::Borrowed(text),
+    }
+}
+
 /// The two texts in order, ignoring ASCII case.
 #[must_use]
 #[inline]
@@ -77,6 +91,12 @@ pub fn push_joined<'a>(out: &mut String, items: impl IntoIterator<Item = &'a str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_lower_case_text_is_borrowed() {
+        assert!(matches!(lowercase("jump_1"), Cow::Borrowed("jump_1")));
+        assert_eq!(lowercase("Jump"), "jump");
+    }
 
     #[test]
     fn finds_every_place_ignoring_ascii_case() {

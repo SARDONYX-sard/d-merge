@@ -14,6 +14,12 @@
 //! <any>/<id>/animationdatasinglefile/<target>~<index>/$header$.txt
 //! ```
 //!
+//! ## Order of the files (Pandora syntax, not in Nemesis)
+//!
+//! ```text
+//! <any>/<id>/animationdatasinglefile/<target>/$order$.txt
+//! ```
+//!
 //! ## Add animation
 //!
 //! ```text
@@ -42,6 +48,8 @@
 //! The presence of `MOD_CODE` in the patch content determines which operation
 //! is performed.
 //!
+//! Pandora syntax: the id can be left out, as it is in the content: `pigproject/TurnRightClip.txt`.
+//!
 //! ## Add motion
 //!
 //! ```text
@@ -69,8 +77,16 @@
 //! An indexed motion path may also represent either an edit or an addition.
 //! The presence of `MOD_CODE` in the patch content determines which operation
 //! is performed.
+//!
+//! # Pandora syntax
+//! Nemesis does not know any of these, and stops at such files (its error 2004). d-merge reads them too.
+//! - `$order$.txt`
+//! - `<name>.txt` without `~<id>`
+//! - `~<index>` of a target can be left out: `pigproject` is `pigproject~1`.
 
 use std::path::{Path, PathBuf};
+
+use skyrim_anim_data::adsf::is_clip_id;
 
 use crate::behaviors::priority_ids::get_nemesis_id;
 
@@ -83,6 +99,9 @@ pub(crate) enum ParserType<'a> {
     /// Indicates the special `<target>~<index>/$header$.txt` override.
     AnimHeader,
 
+    /// Indicates the special `<target>/$order$.txt`. Pandora syntax, not in Nemesis.
+    Order,
+
     /// Indicates an animation block whose clip ID is assigned during
     /// serialization.
     AddAnim,
@@ -92,7 +111,7 @@ pub(crate) enum ParserType<'a> {
     /// The presence of `MOD_CODE` is checked later to determine whether this
     /// is an edit or an addition.
     IndexedAnim {
-        /// Animation name.
+        /// The file name without `.txt`. e.g. `Jump~42`, or `Jump` in Pandora syntax.
         name_clip: &'a str,
     },
 
@@ -124,9 +143,9 @@ pub(crate) struct ParsedAdsfPatchPath<'a> {
     /// - `/some/Nemesis_Engine/mod/slide`
     pub id: &'a str,
 
-    /// `project_name~index`.
+    /// `project_name~index`, or only `project_name`.
     ///
-    /// Example: `DefaultMale~1`.
+    /// Example: `DefaultMale~1`, `DefaultMale`.
     pub target: &'a str,
 
     /// Type of parser logic required.
@@ -157,13 +176,7 @@ pub(crate) fn parse_adsf_path<'a>(path: &'a Path) -> Result<ParsedAdsfPatchPath<
 
     let target_component = components[anim_data_index.saturating_add(1)];
 
-    let target = if target_component.eq_ignore_ascii_case("$header$") {
-        "$header$"
-    } else if target_component.contains('~') {
-        target_component
-    } else {
-        return Err(ParseError::SplitTilde { path: path.to_path_buf() });
-    };
+    let target = if target_component.eq_ignore_ascii_case("$header$") { "$header$" } else { target_component };
 
     let file_stem = path
         .file_stem()
@@ -176,6 +189,8 @@ pub(crate) fn parse_adsf_path<'a>(path: &'a Path) -> Result<ParsedAdsfPatchPath<
         ParserType::TxtProjectHeader
     } else if is_header_file {
         ParserType::AnimHeader
+    } else if file_stem.eq_ignore_ascii_case("$order$") {
+        ParserType::Order
     } else if file_stem.contains('~') {
         let mut parts = file_stem.rsplitn(2, '~');
 
@@ -194,10 +209,10 @@ pub(crate) fn parse_adsf_path<'a>(path: &'a Path) -> Result<ParsedAdsfPatchPath<
         }
     } else if file_stem.contains('$') {
         ParserType::AddMotion
-    } else if !file_stem.is_empty() {
+    } else if is_clip_id(file_stem) {
         ParserType::IndexedMotion { index: file_stem }
     } else {
-        return Err(ParseError::TooShortPathFormat { path: path.to_path_buf() });
+        ParserType::IndexedAnim { name_clip: file_stem }
     };
 
     Ok(ParsedAdsfPatchPath { target, id, parser_type })
@@ -231,14 +246,6 @@ pub enum ParseError {
         path.display()
     ))]
     TooShortPathFormat { path: PathBuf },
-
-    /// The target component does not follow the expected `Target~1` format.
-    #[snafu(display(
-        "The target segment in path '{}' does not follow the expected '<target>~1' format. \
-         Example: 'DefaultFemale~1'",
-        path.display()
-    ))]
-    SplitTilde { path: PathBuf },
 }
 
 #[cfg(test)]
@@ -357,10 +364,17 @@ mod tests {
     }
 
     #[test]
-    fn test_invalid_target_format() {
-        let err = parse_adsf_path(Path::new("Nemesis_Engine/mod/slide/animationdatasinglefile/BadTarget/file.txt"))
-            .unwrap_err();
+    fn test_files_of_pandora() {
+        let parsed = |file: &str| {
+            let path = format!("Nemesis_Engine/mod/bskyr/animationdatasinglefile/pigproject/{file}.txt");
+            let ParsedAdsfPatchPath { target, parser_type, .. } = parse(path.leak());
+            assert_eq!(target, "pigproject");
+            parser_type
+        };
 
-        assert!(matches!(err, ParseError::SplitTilde { .. }));
+        assert_eq!(parsed("$header$"), ParserType::AnimHeader);
+        assert_eq!(parsed("$order$"), ParserType::Order);
+        assert_eq!(parsed("TurnRightClip"), ParserType::IndexedAnim { name_clip: "TurnRightClip" });
+        assert_eq!(parsed("56"), ParserType::IndexedMotion { index: "56" });
     }
 }

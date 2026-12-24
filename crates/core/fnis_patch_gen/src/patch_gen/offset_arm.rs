@@ -6,12 +6,29 @@ use crate::{
     collect::owned::OwnedFnisInjection,
     patch_gen::{
         Patch, Patches, array_of,
-        classes::{ClipGenerator, StateInfo, new_anim_object, new_event_array},
-        global::mt_behavior::{self, FNIS_AA_MT_AUTO_GEN_5235},
+        classes::{
+            ClipGenerator, StateInfo, anim_object_events, new_anim_object, new_blend_transition, new_event_array,
+        },
+        global::mt_behavior,
         kill_move::{calculate_hash, new_push_transitions_seq_patch},
         new_push_events_seq_patch, new_seq_push,
     },
 };
+
+/// The state machine of an arm, and its wildcard transitions.
+///
+/// An offset arm animation is one state in each of them, and one event starts both.
+struct Arm {
+    /// `hkbStateMachine`
+    behavior: &'static str,
+    /// `hkbStateMachineTransitionInfoArray`
+    transitions: &'static str,
+}
+
+/// `CarryRightArmBehavior`
+const RIGHT: Arm = Arm { behavior: "#5138", transitions: "#4038" };
+/// `CarryLeftArmBehavior`
+const LEFT: Arm = Arm { behavior: "#5183", transitions: "#5141" };
 
 /// # Target Template
 /// `meshes\actors\character\behaviors\mt_behavior.xml`.
@@ -41,20 +58,21 @@ pub(super) fn new_offset_arm_patches<'a>(
 
     seq_patches.extend(new_push_events_seq_patch(vec![animation.anim_event.into()], "#0083", "#0085", priority));
 
-    seq_patches.push(new_push_transitions_seq_patch(
-        "#4038",
-        FNIS_AA_MT_AUTO_GEN_5235,
-        [animation.anim_event],
-        [class_indexes[0]],
-        priority,
-    ));
-
-    // Push and register the Root `hkbStateMachineStateInfo` for both Right & Left offset arms.
-    seq_patches.push(new_seq_push(
-        array_of("#5138", "hkbStateMachine", "states"),
-        priority,
-        hkx_value!([class_indexes[0], class_indexes[2]]),
-    ));
+    let blend = new_blend_transition(animation.flag_set.blend_time, owned_data, &mut one_patches);
+    for (arm, state) in [(RIGHT, class_indexes[0]), (LEFT, class_indexes[2])] {
+        seq_patches.push(new_push_transitions_seq_patch(
+            arm.transitions,
+            blend,
+            [animation.anim_event],
+            [class_indexes[0]], // Both states have the id made from this.
+            priority,
+        ));
+        seq_patches.push(new_seq_push(
+            array_of(arm.behavior, "hkbStateMachine", "states"),
+            priority,
+            hkx_value!([state]),
+        ));
+    }
 
     // Associate the number of times an assigned index occurs with the name of the AnimObject at that time, and use this association to reference the eventID.
     // e.g. (#FNIS$1, 1)
@@ -141,7 +159,7 @@ pub(super) fn new_offset_arm_patches<'a>(
     });
 
     // #$RI+4$  hkbStateMachineEventPropertyArray
-    one_patches.push(new_event_property_array(flags, anim_object_indexes.first().copied(), class_indexes[4], priority));
+    one_patches.push(new_event_property_array(flags, &anim_object_indexes, class_indexes[4], priority));
 
     (one_patches, seq_patches)
 }
@@ -151,7 +169,7 @@ pub(super) fn new_offset_arm_patches<'a>(
 #[must_use]
 fn new_event_property_array<'a>(
     flags: FNISAnimFlags,
-    anim_object_index: Option<&'a str>,
+    anim_object_indexes: &[&'a str],
     class_index: &'a str,
     priority: usize,
 ) -> Patch<'a> {
@@ -164,16 +182,7 @@ fn new_event_property_array<'a>(
         })]
     };
 
-    if let Some(anim_object_index) = anim_object_index {
-        // 393: AnimObjLoad
-        // 394: AnimObjDraw
-        events.extend([393, 394].into_iter().map(|id| {
-            hkx_value!({
-                    "id": id,
-                    "payload": anim_object_index
-            })
-        }));
-    }
+    events.extend(anim_object_events(anim_object_indexes));
 
     new_event_array(class_index, priority, hkx_value!(events))
 }

@@ -1,2 +1,2 @@
 pub(crate) mod generate;
-mod names;
+pub(crate) mod names;

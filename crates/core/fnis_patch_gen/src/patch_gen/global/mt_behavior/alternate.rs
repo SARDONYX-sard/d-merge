@@ -3,7 +3,7 @@
 use hkx_patch::hkx_value;
 use rayon::prelude::*;
 
-use crate::patch_gen::{Patches, new_class_patch};
+use crate::patch_gen::{Patches, classes::new_blend, new_class_patch};
 
 /// FNIS XML(name="#5218") - `HeadTrackingOn`
 pub(crate) const FNIS_AA_MT_AUTO_GEN_5218: &str = "#FNIS_aa_global_auto_gen5218";
@@ -20,12 +20,8 @@ pub(crate) const FNIS_AA_MT_AUTO_GEN_5221: &str = "#FNIS_aa_global_auto_gen5221"
 /// FNIS XML(name="#5222") - `ClipTriggerArray`
 pub(crate) const FNIS_AA_MT_AUTO_GEN_5222: &str = "#FNIS_aa_global_auto_gen5222";
 
-/// FNIS XML(name="#5232") - `FNIS_BlendTransition2`
-/// - duration: 1.2
-pub(crate) const FNIS_AA_MT_AUTO_GEN_5232: &str = "#FNIS_aa_global_auto_gen5232";
-
 /// FNIS XML(name="#5235") - `FNIS_BlendTransition1`(`#$:BlendTransition+&bl$`)
-/// - duration: 0.6
+/// - duration: 0.6. What FNIS uses for each animation without the option `-B<seconds>`.
 pub(crate) const FNIS_AA_MT_AUTO_GEN_5235: &str = "#FNIS_aa_global_auto_gen5235";
 
 /// Generate the Havok class of `character/behaviors/mt_behavior.xml`.
@@ -96,40 +92,7 @@ pub(super) fn new_mt_global_patch<'a>(priority: usize) -> Patches<'a> {
         }),
     ));
 
-    patches.push(new_class_patch(
-        FNIS_AA_MT_AUTO_GEN_5235,
-        "hkbBlendingTransitionEffect",
-        priority,
-        hkx_value!({
-            "variableBindingSet": "#0000",
-            "userData": 0,
-            "name": "FNIS_BlendTransition1",
-            "selfTransitionMode": "SELF_TRANSITION_MODE_CONTINUE_IF_CYCLIC_BLEND_IF_ACYCLIC",
-            "eventMode": "EVENT_MODE_PROCESS_ALL",
-            "duration": 0.6,
-            "toGeneratorStartTimeFraction": 0.0,
-            "flags": "FLAG_IGNORE_FROM_WORLD_FROM_MODEL",
-            "endMode": "END_MODE_NONE",
-            "blendCurve": "BLEND_CURVE_SMOOTH"
-        }),
-    ));
-    patches.push(new_class_patch(
-        FNIS_AA_MT_AUTO_GEN_5232,
-        "hkbBlendingTransitionEffect",
-        priority,
-        hkx_value!({
-            "variableBindingSet": "#0000",
-            "userData": 0,
-            "name": "FNIS_BlendTransition2",
-            "selfTransitionMode": "SELF_TRANSITION_MODE_CONTINUE_IF_CYCLIC_BLEND_IF_ACYCLIC",
-            "eventMode": "EVENT_MODE_PROCESS_ALL",
-            "duration": 1.2,
-            "toGeneratorStartTimeFraction": 0.0,
-            "flags": "FLAG_IGNORE_FROM_WORLD_FROM_MODEL",
-            "endMode": "END_MODE_NONE",
-            "blendCurve": "BLEND_CURVE_SMOOTH"
-        }),
-    ));
+    patches.push(new_blend(FNIS_AA_MT_AUTO_GEN_5235, "FNIS_BlendTransition1".into(), 0.6, priority));
 
     patches
 }

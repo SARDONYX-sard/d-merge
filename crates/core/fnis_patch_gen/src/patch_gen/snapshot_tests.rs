@@ -211,12 +211,32 @@ fn snapshot_offset_arm() {
 }
 
 #[test]
+fn snapshot_offset_arm_with_options() {
+    check(
+        "offset_arm_options",
+        "ofa -a,o,B1.5 sample_eat sample_eat.hkx _AnimObjectMead _AnimObjectBread\n",
+        "character",
+    );
+}
+
+#[test]
 fn snapshot_chair() {
     check(
         "chair",
         "ch -o,Tsound.play/2.4 sample_sit sample_sit.hkx _AnimObjectStew\n+ dummy2 sample_sit2.hkx\n+ dummy3 sample_sit3.hkx\n+ dummy4 sample_sit4.hkx\n",
         "character",
     );
+}
+
+/// It would patch `mt_behavior` of the 3rd person `character`, which is not theirs.
+#[test]
+fn a_chair_is_only_of_the_third_person() {
+    let chair = "ch sample_sit sample_sit.hkx\n+ d2 sample_sit2.hkx\n+ d3 sample_sit3.hkx\n+ d4 sample_sit4.hkx\n";
+    for behavior_object in ["draugr", "character/_1stperson"] {
+        let dump = generated(chair, behavior_object);
+        assert!(dump.contains("# error ") && dump.contains("furniture(fu, fuo, ch)"), "{dump}");
+        assert!(!dump.contains("mt_behavior"), "{dump}");
+    }
 }
 
 #[test]
@@ -233,6 +253,15 @@ fn snapshot_furniture_with_anim_objects() {
     check(
         "furniture_objects",
         "fuo -a,o sample_enter sample_enter.hkx _AnimObjectMead\n+ -o sample_loop sample_loop.hkx _AnimObjectMead\n+ -a,o sample_exit sample_exit.hkx _AnimObjectMead\n",
+        "character",
+    );
+}
+
+#[test]
+fn snapshot_furniture_with_options() {
+    check(
+        "furniture_options",
+        "fu -a,AVSampleOn sample_enter sample_enter.hkx\n+ -o,B1.2,AVISampleOff sample_loop sample_loop.hkx _AnimObjectMead _AnimObjectBread\n+ -a sample_exit sample_exit.hkx\n",
         "character",
     );
 }
@@ -271,4 +300,49 @@ pa -D3.4,Tsample_trigger/1.0 sample_hug sample_hug.hkx\n\
 km -D6.2 sample_kill sample_kill.hkx\n",
         "character",
     );
+}
+
+/// What FNIS itself writes, read from its output for real mods. The snapshots pin everything, but do not say
+/// which of it is known to be right.
+mod as_fnis {
+    use super::*;
+
+    /// What comes after `key` in a dump, searched after each of `anchors` in turn. e.g. `3` of `stateId: 3`
+    #[track_caller]
+    fn value<'d>(dump: &'d str, anchors: &[&str], key: &str) -> &'d str {
+        let rest = anchors.iter().chain([&key]).fold(dump, |rest, anchor| {
+            rest.split_once(anchor).unwrap_or_else(|| panic!("no `{anchor}` of {anchors:?} {key}")).1
+        });
+        rest.split([',', '\n', ' ', '}']).next().unwrap()
+    }
+
+    #[test]
+    fn the_plain_event_of_a_pair_is_the_npcs() {
+        for (kind, transitions) in [("km", "#0789"), ("pa", "#0725")] {
+            let dump = generated(&format!("{kind} -D6.2 sample sample.hkx\n"), "character");
+            let goes_to = |event: &str| value(&dump, &[&format!("seq {transitions}/"), event], "toStateId: ");
+            let state_of = |role: &str| value(&dump, &[&format!("name: {role}_FNIS{kind}")], "stateId: ");
+
+            assert_eq!(goes_to("$eventID[sample]$"), state_of("NPC"), "{kind}");
+            assert_eq!(goes_to("$eventID[pa_sample]$"), state_of("Player"), "{kind}");
+        }
+    }
+
+    #[test]
+    fn an_offset_arm_animation_is_a_state_of_both_arms() {
+        let dump = generated("ofa sample sample.hkx\n", "character");
+        for (arm, transitions, state) in [("#5138", "#4038", "Right"), ("#5183", "#5141", "Left")] {
+            let index = value(&dump, &[&format!("seq {arm}/"), "push ["], "    ");
+            let state_id = value(&dump, &[&format!("one {index}\n")], "stateId: ");
+
+            assert!(value(&dump, &[&format!("one {index}\n")], "name: ").starts_with(&format!("FNIS_{state}Offset")));
+            assert_eq!(value(&dump, &[&format!("seq {transitions}/")], "toStateId: "), state_id, "{state}");
+        }
+    }
+
+    #[test]
+    fn a_real_variable_is_its_bits() {
+        let dump = generated("AnimVar Sample REAL 1.5\n", "character");
+        assert_eq!(value(&dump, &["/wordVariableValues"], "value: "), "1069547520"); // 0x3FC00000
+    }
 }
