@@ -17,6 +17,7 @@
 //! them as [`ExportFormat::NemesisExt`].
 
 pub mod behavior;
+mod cache;
 pub mod catalog;
 mod deps;
 mod export;
@@ -30,7 +31,6 @@ pub mod template;
 
 use std::{
     borrow::Cow,
-    collections::BTreeMap,
     path::{Path, PathBuf},
     sync::atomic::{AtomicUsize, Ordering},
 };
@@ -40,16 +40,16 @@ use gui_shared::settings::pages::patch_editor::WorkspaceView;
 use rayon::prelude::*;
 
 pub(crate) use self::locations::anim_template_path;
-use self::{
-    behavior::cache_file,
-    locations::{file_stem, patch_dirs_of},
-    mod_info::{info_ini, parse_info},
-};
 pub use self::{
     behavior::{ADSF, ASDSF, Behavior, ObjectText, PANDORA_DOC, STRING_DATA, Target},
     catalog::{TemplateEntry, catalog},
     locations::{ModCode, code_of, joined, mod_codes_of_root, mod_root_of, nemesis_folder, patch_dir_of_code},
     mod_info::{DepEntry, ModInfo},
+};
+use self::{
+    cache::{HISTORY_FILE, RESOLUTIONS_FILE, SavedFiles, VIEW_FILE, WORKSPACE_FILE},
+    locations::{file_stem, patch_dirs_of},
+    mod_info::parse_info,
 };
 
 /// Where the works are kept: in the patch page's output directory, so for each profile, not in the mods.
@@ -57,44 +57,6 @@ pub use self::{
 /// e.g. `D:/out` -> `D:/out/.d_merge/caches/patch_editor/nemesis`
 pub fn cache_root_of(output_dir: &str) -> PathBuf {
     joined(Path::new(output_dir), &[".d_merge", "caches", "patch_editor", "nemesis"])
-}
-
-/// See [`WorkspaceFile`].
-const WORKSPACE_FILE: &str = "workspace.json";
-const VIEW_FILE: &str = "view.json";
-/// See [`history`].
-const HISTORY_FILE: &str = "history.json";
-/// See [`Workspace::resolutions`].
-const RESOLUTIONS_FILE: &str = "resolutions.json";
-
-/// What a cache dir holds, as of the last save or load. See [`Workspace::save`].
-#[derive(Debug, Clone, Default)]
-struct SavedFiles {
-    dir: PathBuf,
-    /// File (relative to `dir`) -> a hash of its contents.
-    hashes: BTreeMap<PathBuf, u64>,
-}
-
-/// A hash of what a file holds, to tell whether it changed.
-fn text_hash(text: &str) -> u64 {
-    use std::hash::{Hash as _, Hasher as _};
-    let mut hasher = std::hash::DefaultHasher::new();
-    text.hash(&mut hasher);
-    hasher.finish()
-}
-
-/// Removes a file of the cache dir, and the directory of a behavior this leaves empty.
-fn remove_saved(dir: &Path, path: &Path) -> Result<(), String> {
-    let file = dir.join(path);
-    match std::fs::remove_file(&file) {
-        Ok(()) => {}
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
-        Err(err) => return Err(format!("{}: {err}", file.display())),
-    }
-    if let Some(parent) = file.parent().filter(|parent| *parent != dir) {
-        let _not_empty = std::fs::remove_dir(parent);
-    }
-    Ok(())
 }
 
 /// Removes the `<behavior>/force_ext` files of a work kept when NemesisExt was chosen per behavior.
@@ -105,7 +67,7 @@ fn take_old_force_ext(dir: &Path, entries: &[PathBuf]) -> bool {
         let file = entry.join("force_ext");
         if file.is_file() {
             found = true;
-            let _gone_anyway = remove_saved(dir, file.strip_prefix(dir).unwrap_or(&file));
+            let _gone_anyway = cache::remove(&file, dir);
         }
     }
     found
@@ -163,7 +125,7 @@ fn read_cached_behavior(entry: &Path, done: &AtomicUsize) -> Result<Option<Behav
             behavior.pandora_doc_ids = pandora_patch::doc::doc_object_ids(&text);
             behavior.pandora_doc = Some(text);
         } else if behavior.is_anim_data() && text.contains("<!-- MOD_CODE") {
-            // Kept as its patch (see `files_to_save`): split again, as it was read from the mod.
+            // Kept as its patch (see [`cache`]): split again, as it was read from the mod.
             behavior.read_anim_patch(id, &text);
         } else if behavior.template_object(&id).is_some() {
             behavior.edits.insert(id, text);
@@ -332,14 +294,26 @@ pub struct SessionTab {
 /// `workspace.json` in a work's cache: what is not a patch. The patches are files of their own.
 #[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
-struct WorkspaceFile {
+struct WorkspaceFile<'a> {
     /// `None`: a work kept before there was a choice.
     export_format: Option<ExportFormat>,
     /// `None`: a work kept before there was a choice, see [`TemplateScope::of`].
     template_scope: Option<TemplateScope>,
-    ref_mods: Vec<String>,
-    session: Session,
-    owned: std::collections::BTreeSet<String>,
+    ref_mods: Cow<'a, [String]>,
+    session: Cow<'a, Session>,
+    owned: Cow<'a, std::collections::BTreeSet<String>>,
+}
+
+impl<'a> WorkspaceFile<'a> {
+    fn of(workspace: &'a Workspace) -> Self {
+        Self {
+            export_format: Some(workspace.export_format),
+            template_scope: Some(workspace.scope),
+            ref_mods: Cow::Borrowed(&workspace.ref_mods),
+            session: Cow::Borrowed(&workspace.session),
+            owned: Cow::Borrowed(&workspace.owned),
+        }
+    }
 }
 
 impl Workspace {
@@ -411,7 +385,7 @@ impl Workspace {
             return None;
         }
         let file = std::fs::read_to_string(dir.join(WORKSPACE_FILE)).unwrap_or_default();
-        Some(sonic_rs::from_str::<WorkspaceFile>(&file).unwrap_or_default().session)
+        Some(sonic_rs::from_str::<WorkspaceFile<'_>>(&file).unwrap_or_default().session.into_owned())
     }
 
     /// Loads a cached workspace (an empty one if there is none).
@@ -442,7 +416,7 @@ impl Workspace {
         workspace.behaviors = behaviors.into_iter().flatten().collect();
         // A work without the file, from before it existed, has nothing to restore.
         let file = std::fs::read_to_string(dir.join(WORKSPACE_FILE)).unwrap_or_default();
-        let file: WorkspaceFile = sonic_rs::from_str(&file).unwrap_or_default();
+        let file: WorkspaceFile<'_> = sonic_rs::from_str(&file).unwrap_or_default();
         // Until then, what was read from Pandora was to go back to it.
         let from_pandora = workspace.behaviors.iter().any(|behavior| behavior.pandora_file.is_some());
         let format_of_old_work = if from_pandora { ExportFormat::PandoraV5 } else { ExportFormat::Nemesis };
@@ -451,11 +425,11 @@ impl Workspace {
             workspace.export_format = ExportFormat::NemesisExt;
         }
         workspace.scope = file.template_scope.unwrap_or_else(|| TemplateScope::of(&workspace));
-        workspace.ref_mods = file.ref_mods;
-        workspace.session = file.session;
+        workspace.ref_mods = file.ref_mods.into_owned();
+        workspace.session = file.session.into_owned();
         workspace.view =
             std::fs::read_to_string(dir.join(VIEW_FILE)).ok().and_then(|text| sonic_rs::from_str(&text).ok());
-        workspace.owned = file.owned;
+        workspace.owned = file.owned.into_owned();
         // A work kept before there was a history has none.
         let history = std::fs::read_to_string(dir.join(HISTORY_FILE)).unwrap_or_default();
         workspace.history = sonic_rs::from_str(&history).unwrap_or_default();
@@ -463,9 +437,13 @@ impl Workspace {
         workspace.resolutions = sonic_rs::from_str(&resolutions).unwrap_or_default();
         // Counted too: they are most of what is read, after the patches of the work.
         workspace.reload_refs_counted(done);
-        let hashes =
-            workspace.files_to_save(code)?.iter().map(|(path, text)| (path.clone(), text_hash(text))).collect();
-        workspace.saved = Some(SavedFiles { dir, hashes });
+
+        let mut saved = SavedFiles::new(dir);
+        cache::for_each_file(&workspace, |place, content| {
+            saved.note(place, &content);
+            Ok(())
+        })?;
+        workspace.saved = Some(saved);
         Ok(workspace)
     }
 
@@ -475,64 +453,14 @@ impl Workspace {
     /// # Errors
     /// The view could not be serialized or written.
     pub fn save_view(&mut self) -> Result<(), String> {
-        let (Some(saved), Some(view)) = (&mut self.saved, &self.view) else { return Ok(()) };
-        let text = sonic_rs::to_string_pretty(view).map_err(|e| e.to_string())?;
-        write(&saved.dir.join(VIEW_FILE), &text)?;
-        saved.hashes.insert(PathBuf::from(VIEW_FILE), text_hash(&text));
-        Ok(())
-    }
+        let Some(view) = &self.view else { return Ok(()) };
+        let text = cache::to_json(view)?;
 
-    /// What the cache dir holds: file (relative to it) -> contents. See [`Self::save`].
-    ///
-    /// An edit of the animation data is kept as its patch (of `code`), as the mod has it: its template
-    /// side is not in the template (see [`Behavior::add_anim_file`]), and is read back from it.
-    fn files_to_save(&self, code: &str) -> Result<BTreeMap<PathBuf, Cow<'_, str>>, String> {
-        let mut files = BTreeMap::new();
-        files.insert(PathBuf::from("info.ini"), Cow::Owned(info_ini(&self.info)));
-        let file = WorkspaceFile {
-            export_format: Some(self.export_format),
-            template_scope: Some(self.scope),
-            ref_mods: self.ref_mods.clone(),
-            session: self.session.clone(),
-            owned: self.owned.clone(),
-        };
-        let file = sonic_rs::to_string_pretty(&file).map_err(|e| e.to_string())?;
-        files.insert(PathBuf::from(WORKSPACE_FILE), Cow::Owned(file));
-        if let Some(view) = &self.view {
-            let text = sonic_rs::to_string_pretty(view).map_err(|e| e.to_string())?;
-            files.insert(PathBuf::from(VIEW_FILE), Cow::Owned(text));
-        }
-        if !self.history.revisions.is_empty() {
-            let history = sonic_rs::to_string(&self.history).map_err(|e| e.to_string())?;
-            files.insert(PathBuf::from(HISTORY_FILE), Cow::Owned(history));
-        }
-        if !self.resolutions.is_empty() {
-            let resolutions = sonic_rs::to_string(&self.resolutions).map_err(|e| e.to_string())?;
-            files.insert(PathBuf::from(RESOLUTIONS_FILE), Cow::Owned(resolutions));
-        }
-        for behavior in &self.behaviors {
-            let behavior_dir = PathBuf::from(behavior.cache_name());
-            let template = behavior.template_path.display().to_string();
-            files.insert(behavior_dir.join("template.path"), Cow::Owned(template));
-            for (id, text) in &behavior.edits {
-                let kept = if behavior.is_anim_data() {
-                    behavior.patch(code, id).unwrap_or(Cow::Borrowed(text.as_str()))
-                } else {
-                    Cow::Borrowed(text.as_str())
-                };
-                files.insert(behavior_dir.join(cache_file(id)), kept);
-            }
-            for (id, text) in &behavior.added {
-                files.insert(behavior_dir.join(cache_file(id)), Cow::Borrowed(text.as_str()));
-            }
-            if let Some(name) = &behavior.pandora_file {
-                files.insert(behavior_dir.join("pandora_file"), Cow::Borrowed(name.as_str()));
-            }
-            if let Some(doc) = &behavior.pandora_doc {
-                files.insert(behavior_dir.join(cache_file(PANDORA_DOC)), Cow::Borrowed(doc.as_str()));
-            }
-        }
-        Ok(files)
+        // Not known after a failure, as in `save`.
+        let Some(mut saved) = self.saved.take() else { return Ok(()) };
+        saved.save_view(text)?;
+        self.saved = Some(saved);
+        Ok(())
     }
 
     /// Writes the workspace to its cache dir.
@@ -548,24 +476,14 @@ impl Workspace {
     pub fn save(&mut self, root: &Path, code: &str) -> Result<(), String> {
         let dir = Self::cache_dir(root, code);
         // Not known until this has succeeded: a failure leaves the disk in between.
-        let known = self.saved.take().filter(|saved| saved.dir == dir && dir.is_dir());
-        let files = self.files_to_save(code)?;
-        let hashes: BTreeMap<PathBuf, u64> = files.iter().map(|(path, text)| (path.clone(), text_hash(text))).collect();
-
+        let known = self.saved.take().filter(|saved| saved.root == dir && dir.is_dir());
         if known.is_none() && dir.is_dir() {
             std::fs::remove_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         }
-        let was = known.map(|saved| saved.hashes).unwrap_or_default();
-        for (path, text) in &files {
-            if was.get(path) != hashes.get(path) {
-                write(&dir.join(path), text)?;
-            }
-        }
-        for path in was.keys().filter(|path| !hashes.contains_key(*path)) {
-            remove_saved(&dir, path)?;
-        }
-        drop(files);
-        self.saved = Some(SavedFiles { dir, hashes });
+
+        let mut saved = known.unwrap_or_else(|| SavedFiles::new(dir));
+        saved.save_all(self, code)?;
+        self.saved = Some(saved);
         Ok(())
     }
 
@@ -640,12 +558,12 @@ fn write(path: &Path, text: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
 
-    use super::{import::import_asdsf, locations::code_dirs, *};
+    use super::{import::import_asdsf, locations::code_dirs, mod_info::info_ini, *};
 
     /// A work kept when the format was only `Pandora` is a Pandora v5 one.
     #[test]
     fn an_old_pandora_work_is_pandora_v5() {
-        let file: WorkspaceFile = sonic_rs::from_str(r#"{"export_format":"Pandora"}"#).unwrap();
+        let file: WorkspaceFile<'_> = sonic_rs::from_str(r#"{"export_format":"Pandora"}"#).unwrap();
         assert_eq!(file.export_format, Some(ExportFormat::PandoraV5));
     }
 
@@ -1047,10 +965,34 @@ mod tests {
         let patch = behavior.patch("mine", header).map(std::borrow::Cow::into_owned);
         assert_eq!(edited, Some("A.txt\nNew.txt\n"), "an edit, no marker");
         assert_eq!(patch.as_deref(), Some(blocks), "its preview: the blocks");
-        let unchanged = loaded.saved.as_ref().map(|saved| saved.hashes.clone());
+        let kept = Workspace::cache_dir(&root, "mine").join(behavior.cache_name()).join(behavior::cache_file(header));
+        std::fs::remove_file(&kept).unwrap();
         loaded.save(&root, "mine").unwrap();
-        assert_eq!(loaded.saved.as_ref().map(|saved| saved.hashes.clone()), unchanged, "nothing changed");
+        assert!(!kept.exists(), "nothing changed, so it is not written again");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A save writes what changed and removes what is gone, and leaves the other files alone.
+    #[test]
+    fn a_save_writes_only_what_changed() {
+        let root = std::env::temp_dir().join(format!("d_merge_partial_save_{}", std::process::id()));
+        let mut workspace = Workspace::default();
+        let mut behavior = Behavior::open(&Path::new("meshes").join(format!("{ADSF}.bin"))).unwrap();
+        behavior.added.extend(["#mine$1", "#mine$2", "#mine$3"].map(|id| (id.to_owned(), "<a/>".to_owned())));
+        workspace.behaviors.push(behavior);
+        workspace.save(&root, "mine").unwrap();
+
+        let dir = Workspace::cache_dir(&root, "mine").join(workspace.behaviors[0].cache_name());
+        let read = |id: &str| std::fs::read_to_string(dir.join(behavior::cache_file(id))).ok();
+        std::fs::write(dir.join(behavior::cache_file("#mine$3")), "of another program").unwrap();
+        workspace.behaviors[0].added.insert("#mine$1".to_owned(), "<b/>".to_owned());
+        workspace.behaviors[0].added.remove("#mine$2");
+        workspace.save(&root, "mine").unwrap();
+
+        assert_eq!(read("#mine$1").as_deref(), Some("<b/>"), "changed");
+        assert_eq!(read("#mine$2"), None, "gone");
+        assert_eq!(read("#mine$3").as_deref(), Some("of another program"), "not touched");
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

@@ -43,7 +43,7 @@ pub fn now() -> u64 {
 pub type ObjectKey = (String, String);
 
 /// What happened to an object in a revision, as git's status letters.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum ChangeKind {
     /// `A`: not in the revision before.
     Added,
@@ -64,7 +64,7 @@ impl ChangeKind {
 }
 
 /// One object of a revision.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct ObjectChange {
     /// e.g. `meshes/actors/character/behaviors/0_master.bin`
     pub behavior: String,
@@ -76,7 +76,7 @@ pub struct ObjectChange {
 }
 
 /// One revision. See the module docs.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct Revision {
     /// 1, 2, ...
     pub number: u32,
@@ -91,7 +91,7 @@ pub struct Revision {
 }
 
 /// See the module docs.
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct History {
     /// Every revision of every branch, by number.
