@@ -89,6 +89,11 @@ impl<'a> Patcher<'a> {
         self.document.get(self.ids.get(name)?)
     }
 
+    /// The same as [`Self::get`], for a change that no patch says.
+    pub fn get_mut(&mut self, name: &str) -> Option<&mut Object<'a>> {
+        self.document.get_mut(self.ids.get(name)?)
+    }
+
     /// Adds an object, or replaces the one with this name.
     pub fn set_object(&mut self, name: Cow<'a, str>, mut object: Object<'a>) {
         for value in &mut object.fields {
