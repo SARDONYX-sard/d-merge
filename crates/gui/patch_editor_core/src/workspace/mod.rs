@@ -1052,6 +1052,30 @@ mod tests {
     }
 
     #[test]
+    fn pandora_syntax_is_exported_as_nemesis() {
+        let output = std::env::temp_dir().join(format!("d_merge_pandora_syntax_{}", std::process::id()));
+        let mut adsf = Behavior::open(Path::new("meshes/animationdatasinglefile.bin")).unwrap();
+        adsf.add_anim_file("pig/Turn.txt".to_owned(), "Turn\n56\n1\n0\n0\n0\n".to_owned());
+        adsf.add_anim_file("pig/$order$.txt".to_owned(), "Turn.txt\n".to_owned());
+        let workspace = Workspace { behaviors: vec![adsf], ..Workspace::default() };
+
+        let nemesis = workspace.export_copy(&output, "m", ExportFormat::Nemesis).unwrap();
+        let ext = workspace.export_copy(&output, "m", ExportFormat::NemesisExt).unwrap();
+        let is_there = |file: &str| output.join(file).is_file();
+        let (nemesis_dir, ext_dir) =
+            ("Nemesis_Engine/mod/m/animationdatasinglefile", "Nemesis_EngineExt/mod/m/animationdatasinglefile");
+        let found = [
+            is_there(&format!("{nemesis_dir}/pig~1/Turn~56.txt")),
+            is_there(&format!("{ext_dir}/pig/Turn.txt")),
+            is_there(&format!("{ext_dir}/pig/$order$.txt")),
+        ];
+        std::fs::remove_dir_all(&output).unwrap();
+
+        assert_eq!((nemesis, ext), ((1, vec![]), (2, vec![])));
+        assert_eq!(found, [true; 3]);
+    }
+
+    #[test]
     fn an_export_keeps_what_the_mod_had() {
         let info = parse_info("name=a\nauthor=b\nsite=c\nauto=true\nmine=1\n\n; note\n");
         assert_eq!(info.other, ["auto=true", "mine=1", "; note"]);

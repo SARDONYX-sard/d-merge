@@ -4,6 +4,7 @@ use std::borrow::Cow;
 use fast_hash::HashMap;
 use hkx::{IdMaps, NameIndex, Object, Value};
 use hkx_patch::Patcher;
+use stdx::text::lowercase;
 
 use crate::errors::NamesError;
 
@@ -137,12 +138,7 @@ fn repeated(names: &[Value<'_>], in_template: usize) -> Vec<bool> {
         let Value::String(Some(name)) = name else {
             continue;
         };
-        let name = match name.bytes().any(|byte| byte.is_ascii_uppercase()) {
-            true => Cow::Owned(name.to_ascii_lowercase()),
-            false => Cow::Borrowed(name.as_ref()),
-        };
-
-        let kept = positions.entry(name).or_insert(position);
+        let kept = positions.entry(lowercase(name)).or_insert(position);
         let goes = match *kept < in_template {
             true => position,
             false => std::mem::replace(kept, position),

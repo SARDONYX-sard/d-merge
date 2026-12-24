@@ -74,3 +74,26 @@ line number: content
 766: 1.33333 0 0 0 1                      // <--- rotations { time: 1.33333, x: 0, y: 0, z: 0, w: 1 } (no rotation)
    :...
 ```
+
+## Patch files
+
+A patch is a folder for each project and a file for each block. Most of it is Nemesis' syntax, but newer mods
+(e.g. Bskyr) also use **Pandora syntax**, which Nemesis does not know: it stops at such files (its error 2004). d-merge reads both.
+
+| File                                 | Syntax of   | Meaning                                                      |
+| ------------------------------------ | ----------- | ------------------------------------------------------------ |
+| `$header$/$header$.txt`              | Nemesis     | the list of the projects                                     |
+| `DefaultMale~1/$header$.txt`         | Nemesis     | the header of a project: from `lead_int` to `has motion data`|
+| `DefaultMale~1/Jump~42.txt`          | Nemesis     | the clip `Jump` with the id 42                               |
+| `DefaultMale~1/42.txt`               | Nemesis     | its motion                                                   |
+| `DefaultMale~1/Slide~slide$0.txt`    | Nemesis     | a new clip of the mod `slide`                                |
+| `DefaultMale~1/slide$0.txt`          | Nemesis     | its motion                                                   |
+| `pigproject/`                        | **Pandora** | the same as `pigproject~1/`                                  |
+| `pigproject/TurnRight.txt`           | **Pandora** | a clip without its id in the name: it is line 2 of the file  |
+| `pigproject/$header$.txt` with `6` first | **Pandora** | the number of lines that follow, before `lead_int`       |
+| `pigproject/$order$.txt`             | **Pandora** | the file names of a new project, in the order to write them  |
+
+If `$order$.txt` and the files of its folder differ, d-merge shows an error in `Strict` and only logs it in `Lenient`.
+
+The patch editor writes Pandora syntax as Nemesis' when a work is exported as `Nemesis`: the ids are added, and
+`$order$.txt` and the number of lines are left out. As `Nemesis Ext`, which only d-merge reads, the files stay as they are.

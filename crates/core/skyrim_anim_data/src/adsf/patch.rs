@@ -6,6 +6,7 @@ use serde::ser::{Serialize, SerializeStruct as _, Serializer};
 use super::{Clip, Header, Key, Motion};
 use crate::{
     Counts, Result, Str,
+    lines::Lines,
     patch::{
         LineEdits, ListPatch, MarkedFile, Written, merge_line, merge_lines, serialize_lines, written_lines,
         written_list,
@@ -212,19 +213,67 @@ impl<'a> HeaderPatch<'a> {
 }
 
 impl<'a> Header<'a> {
+    /// The text of a header without the number of lines that Pandora has before it. See [`Self::parse`].
+    ///
+    /// e.g. `4\n1\n1\nPig.hkx\n1` -> `1\n1\nPig.hkx\n1`
+    #[must_use]
+    pub fn without_line_count(patch: &str) -> &str {
+        match patch.split_once('\n') {
+            Some((first, rest)) if is_line_count(first) => rest,
+            _ => patch,
+        }
+    }
+
     /// Reads the header of a project that the template does not have.
+    ///
+    /// ```text
+    /// 6                       Pandora syntax, not in Nemesis: how many lines follow
+    /// 1                       `lead_int`
+    /// 3                       `project_assets`
+    /// Behaviors\PigBehavior.hkx
+    /// Characters\PigCharacter.hkx
+    /// Character Assets\skeleton.hkx
+    /// 1                       does it have movements?
+    /// ```
     ///
     /// # Errors
     /// It is not a header.
-    pub fn parse(patch: &'a str) -> Result<Self> {
+    pub fn parse(patch: &'a str, counts: Counts) -> Result<Self> {
         super::read_whole(patch, Counts::Exact, "lines", |lines| {
+            let line_count = read_line_count(lines, counts)?;
+            let start = lines.position();
             let header = Self {
                 lead_int: lines.number("lead_int: i32")?,
                 project_assets: crate::patch::read_list(lines, "project_assets", Counts::Exact)?,
             };
-            lines.flag("has_motion_data: 1 | 0").map(|_| header)
+            lines.flag("has_motion_data: 1 | 0")?;
+
+            let read = lines.position().saturating_sub(start);
+            match line_count {
+                Some(count) if count != read => {
+                    Err(lines
+                        .error(format_args!("the first line says that {count} lines follow, but there are {read}")))
+                }
+                _ => Ok(header),
+            }
         })
     }
+}
+
+/// Is the first line of a header its number of lines? `lead_int` is always 1, and a header is never so short.
+fn is_line_count(first_line: &str) -> bool {
+    first_line.trim().parse::<usize>().is_ok_and(|number| number > 1)
+}
+
+/// The number of lines before a header, if there is one.
+///
+/// [`Counts::Ignored`]: it is passed, but not told.
+fn read_line_count(lines: &mut Lines<'_, '_>, counts: Counts) -> Result<Option<usize>> {
+    if !lines.peek().is_some_and(is_line_count) {
+        return Ok(None);
+    }
+    let count = lines.number("line_count: usize")?;
+    Ok((counts == Counts::Exact).then_some(count))
 }
 
 #[cfg(test)]
@@ -399,7 +448,7 @@ mod tests {
         assert_eq!(header.lead_int, 93);
         assert_eq!(header.project_assets, ["a", "Characters\\Test0.hkx", "Characters\\Test1.hkx"]);
 
-        let new = Header::parse("1\n1\nBehaviors\\New.hkx\n0\n").unwrap();
+        let new = Header::parse("1\n1\nBehaviors\\New.hkx\n0\n", Counts::Exact).unwrap();
         assert_eq!(new, Header { lead_int: 1, project_assets: vec!["Behaviors\\New.hkx".into()] });
     }
 

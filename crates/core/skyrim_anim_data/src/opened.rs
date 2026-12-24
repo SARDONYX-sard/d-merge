@@ -57,6 +57,12 @@ impl<'a, T> Projects<'a, T> {
         self.opened.get(key).map(State::Opened).or_else(text)
     }
 
+    /// Is the project at `index` of [`Self::opened`] of a mod, and not of the template?
+    #[must_use]
+    pub fn is_new(&self, index: usize) -> bool {
+        self.opened.get_index(index).is_some_and(|(key, _)| !self.texts.contains_key(key))
+    }
+
     /// The folders of all: those of the template first, in its order.
     pub fn keys(&self) -> impl Iterator<Item = &Str<'a>> {
         let new = self.opened.keys().filter(|key| !self.texts.contains_key(&**key));
@@ -70,14 +76,15 @@ impl<'a, T: Project<'a>> Projects<'a, T> {
     ///
     /// # Errors
     /// The text of the template is wrong.
-    pub fn open(&mut self, folder: &'a str) -> Result<usize> {
-        if let Some(at) = find(&self.opened, folder) {
+    pub fn open(&mut self, folder: impl Into<Str<'a>>) -> Result<usize> {
+        let folder = folder.into();
+        if let Some(at) = find(&self.opened, &folder) {
             return Ok(at);
         }
-        let template = find(&self.texts, folder).and_then(|at| self.texts.get_index(at));
+        let template = find(&self.texts, &folder).and_then(|at| self.texts.get_index(at));
         let (key, project) = match template {
             Some((key, text)) => (key.clone(), T::read_text(text)?),
-            None => (folder.into(), T::default()),
+            None => (folder, T::default()),
         };
         Ok(self.opened.insert_full(key, project).0)
     }
@@ -153,6 +160,7 @@ mod tests {
         assert_eq!(projects.open("New~1").unwrap(), 1);
         assert_eq!(projects.open("B~1").unwrap(), 0);
         assert!(projects.opened.iter().eq([(&"B~1".into(), &2), (&"New~1".into(), &0)]));
+        assert!(!projects.is_new(0) && projects.is_new(1));
         assert!(projects.keys().eq(["A~1", "B~1", "C~1", "New~1"]), "the order of the template stays");
         assert!(matches!(projects.get("A~1"), Some(State::Text("1"))));
         assert!(matches!(projects.get("B~1"), Some(State::Opened(2))));

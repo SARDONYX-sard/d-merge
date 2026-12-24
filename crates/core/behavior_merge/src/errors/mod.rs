@@ -65,6 +65,10 @@ pub enum Error {
     #[snafu(display("[Animation data Error] {mod_id}:\nthere is no `{name}` in `{target}` to change"))]
     MissingAnimData { mod_id: String, target: String, name: String },
 
+    /// The files of a new project and its `$order$.txt` (Pandora syntax, not in Nemesis) differ.
+    #[snafu(display("[Animation data Error] {mod_id}:\n`$order$.txt` (Pandora syntax) of `{target}`: {difference}"))]
+    AnimOrder { mod_id: String, target: String, difference: String },
+
     /// A patch does not fit to the template.
     #[snafu(display("[Animation data Error] {mod_id}:\n`{name}` in `{target}`: {source}"))]
     AnimPatchOutOfRange { mod_id: String, target: String, name: String, source: array_patch::OutOfRange },

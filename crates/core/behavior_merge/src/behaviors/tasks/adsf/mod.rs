@@ -1,5 +1,6 @@
 //! `animationdatasinglefile.txt` patch handling.
 
+mod order;
 pub(crate) mod path_parser;
 
 // The patch types are shared with `fnis_patch_gen`.
@@ -8,7 +9,7 @@ use fast_hash::RandomState;
 use indexmap::IndexMap;
 use skyrim_anim_data::{
     Result as AnimDataResult, Str,
-    adsf::{Adsf, Clip, ClipPatch, Header, HeaderPatch, Motion, MotionPatch},
+    adsf::{Adsf, Clip, ClipPatch, FileOrder, Header, HeaderPatch, Motion, MotionPatch},
     patch::{ListPatch, has_changes, parse_names},
 };
 use snafu::ResultExt as _;
@@ -38,6 +39,7 @@ pub(crate) fn apply_adsf_patches(
     let file = AnimFile { key: ADSF_KEY, config };
 
     let (mut patches, mut errors) = parse_patches(&mut owned_patches, |patch| parse_patch(patch, file));
+    errors.extend(order::check(&patches, config.parser_mode));
     patches.retain(|patch| !file.is_hidden(patch.id, patch.target, patch.patch.file_stem()));
     patches.extend(fnis_patches);
     patches.sort_by_key(|patch| patch.priority);
@@ -84,15 +86,22 @@ fn apply<'a>(
     let mods: ModIds<'_> = patches.iter().map(|patch| (patch.priority, patch.id)).collect();
     let mut names = ListPatch::default();
     let mut headers = IndexMap::<usize, HeaderPatch<'_>, RandomState>::default();
+    let mut orders = IndexMap::<usize, FileOrder<'_>, RandomState>::default();
     let mut clips = Edits::<ClipPatch<'_>>::default();
     let mut motions = Edits::<MotionPatch<'_>>::default();
 
+    // The files of a folder come one after another.
+    let mut last_opened = None;
     for AdsfPatch { target, id, patch, .. } in patches {
         if let PatchKind::ProjectNames(patch) = patch {
             names.merge(patch);
             continue;
         }
-        let project_at = adsf.projects.open(target)?;
+        let project_at = match last_opened {
+            Some((folder, at)) if folder == target => at,
+            _ => adsf.open(target)?,
+        };
+        last_opened = Some((target, project_at));
         let Some((_, project)) = adsf.projects.opened.get_index_mut(project_at) else { continue };
         let missing = |name: &str| Error::MissingAnimData {
             mod_id: id.to_owned(),
@@ -105,10 +114,14 @@ fn apply<'a>(
             PatchKind::AddHeader(header) => project.header = header,
             PatchKind::EditHeader(patch) => headers.entry(project_at).or_default().merge(patch),
 
+            PatchKind::Order(order) => {
+                orders.insert(project_at, order);
+            }
+
             PatchKind::AddClip(clip) => project.new_clips.push(clip),
             // Something whole wins over the edits of the mods before it.
             PatchKind::PutClip { name_clip, clip } => {
-                let at = project.find_clip(name_clip);
+                let at = project.find_clip(name_clip).or_else(|| project.find_same_clip(&clip));
                 put(&mut project.clips, at, clip);
                 at.and_then(|at| clips.shift_remove(&(project_at, at)));
             }
@@ -146,6 +159,14 @@ fn apply<'a>(
         let Some(motion) = project.motions.get_mut(motion) else { continue };
         errors.extend(out_of_range(target, &motion.clip_id.clone(), patch.apply(motion), &mods));
     }
+    // After the edits, which know their clip by its index. The template has its order.
+    for (at, order) in orders {
+        if adsf.projects.is_new(at)
+            && let Some((_, project)) = adsf.projects.opened.get_index_mut(at)
+        {
+            order.sort(project);
+        }
+    }
     Ok(())
 }
 
@@ -167,8 +188,10 @@ fn parse_patch<'a>(patch: &'a OwnedAnimPatch, file: AnimFile<'_>) -> Result<Adsf
 
         // Without a mark, an indexed file is no edit, but a whole one with an id of its own. (e.g.
         // `TKDodgeRight~348.txt` of TK Dodge)
-        ParserType::AnimHeader if !has_changes(text) => Header::parse(text).map(PatchKind::AddHeader),
+        ParserType::AnimHeader if !has_changes(text) => Header::parse(text, counts).map(PatchKind::AddHeader),
         ParserType::AnimHeader => HeaderPatch::parse(text, priority).map(PatchKind::EditHeader),
+
+        ParserType::Order => Ok(PatchKind::Order(FileOrder::parse(text))),
 
         ParserType::AddAnim => Clip::parse(text, counts).map(PatchKind::AddClip),
         ParserType::IndexedAnim { name_clip } if !has_changes(text) => {
@@ -260,6 +283,32 @@ mod tests {
         assert!(errors.is_empty(), "{errors:?}");
         assert!(text.starts_with("2\nP.txt\nN.txt\n"), "{text}");
         assert!(text.ends_with("11\n1\n1\nN.hkx\n0\nFly\n1656\n1\n0\n0\n0\n\n"), "{text}");
+    }
+
+    /// As Pandora has it: `N` for `N~1`, `Fly` for `Fly~0`, and the number of lines before the header.
+    #[test]
+    fn a_new_project_of_pandora() {
+        let names = "P.txt\n<!-- MOD_CODE ~m~ OPEN -->\nN.txt\n<!-- CLOSE -->\n";
+        let (text, errors) = merged(&[
+            (0, "$header$/$header$", names),
+            (0, "N/$header$", "4\n1\n1\nN.hkx\n1\n"),
+            (0, "N/$order$", "Run.txt\nFly.txt\n1.txt\n0.txt\n"),
+            (0, "N/Fly", "Fly\n0\n1\n0\n0\n0\n"),
+            (0, "N/Run", "Run\n1\n1\n0\n0\n0\n"),
+            (0, "N/0", "0\n2\n0\n0\n"),
+            (0, "N/1", "1\n3\n0\n0\n"),
+        ]);
+        assert!(errors.is_empty(), "{errors:?}");
+        assert!(text.starts_with("2\nP.txt\nN.txt\n"), "{text}");
+        let clips = "18\n1\n1\nN.hkx\n1\nRun\n1\n1\n0\n0\n0\n\nFly\n0\n1\n0\n0\n0\n\n";
+        assert!(text.ends_with(&format!("{clips}10\n1\n3\n0\n0\n\n0\n2\n0\n0\n\n")), "{text}");
+    }
+
+    #[test]
+    fn a_clip_of_pandora_replaces_the_one_with_its_name_and_id() {
+        let (text, errors) = merged(&[(0, "P/jump", "Jump\n42\n5\n4\n4\n0\n"), (0, "P/Run", "Run\n8\n5\n4\n4\n0\n")]);
+        assert!(errors.is_empty(), "{errors:?}");
+        assert!(text.contains("Jump\n42\n5\n4\n4\n0\n\nRun\n7\n1\n0\n0\n0\n\nRun\n8\n5\n4\n4\n0\n\n"), "{text}");
     }
 
     #[test]

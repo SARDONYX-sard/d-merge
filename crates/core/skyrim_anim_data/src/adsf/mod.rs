@@ -21,12 +21,18 @@
 //!                                     .. and an empty line after each
 //! ```
 
+mod order;
 mod patch;
+
+use std::borrow::Cow;
 
 use fast_hash::{HashMap, HashSet};
 use serde::Serialize;
 
-pub use self::patch::{ClipPatch, HeaderPatch, MotionPatch};
+pub use self::{
+    order::{FileOrder, OrderDifference},
+    patch::{ClipPatch, HeaderPatch, MotionPatch},
+};
 use crate::{
     Counts, Projects, Result, Str,
     lines::{Lines, WriteLine as _},
@@ -270,6 +276,12 @@ impl<'a> Project<'a> {
         self.clips.iter().position(|clip| clip.is(name_and_id))
     }
 
+    /// The index in `clips` of the clip with the same name and id.
+    #[must_use]
+    pub fn find_same_clip(&self, clip: &Clip<'_>) -> Option<usize> {
+        self.clips.iter().position(|own| own.clip_id == clip.clip_id && own.name.eq_ignore_ascii_case(&clip.name))
+    }
+
     /// The index in `motions`.
     #[must_use]
     pub fn find_motion(&self, clip_id: &str) -> Option<usize> {
@@ -368,7 +380,34 @@ fn project_key<'n>(name: &'n str, counts: &mut HashMap<&'n str, usize>) -> Strin
     format!("{name}~{count}")
 }
 
+/// Is this the name of a movement's file, which is the id of its clip? All others are of clips.
+///
+/// e.g. `50`, but not `TurnRight` or `TurnRight~50`
+#[must_use]
+#[inline]
+pub const fn is_clip_id(stem: &str) -> bool {
+    let mut rest = stem.as_bytes();
+    while let [b'0'..=b'9', after @ ..] = rest {
+        rest = after;
+    }
+    rest.is_empty() && !stem.is_empty()
+}
+
 impl<'a> Adsf<'a> {
+    /// Opens the project of a mod's folder. See [`Projects::open`].
+    ///
+    /// Pandora syntax, not in Nemesis: the number of the first of a name can be left out, `DefaultMale` is
+    /// `DefaultMale~1`.
+    ///
+    /// # Errors
+    /// The text of the template is wrong.
+    pub fn open(&mut self, folder: &'a str) -> Result<usize> {
+        self.projects.open(match folder.contains('~') {
+            true => Cow::Borrowed(folder),
+            false => Cow::Owned(format!("{folder}~1")),
+        })
+    }
+
     /// Reads the file.
     ///
     /// # Errors
@@ -516,6 +555,20 @@ mod tests {
         let project = &written.projects.opened["P~1"];
         assert!(project.clips.iter().map(|clip| &*clip.clip_id).eq(["1657", "1658", "1657", "7", "1656"]));
         assert!(project.motions.iter().map(|motion| &*motion.clip_id).eq(["1658", "1657", "1659"]));
+    }
+
+    #[test]
+    fn a_folder_without_a_number_is_the_first_of_its_name() {
+        let mut adsf =
+            Adsf { projects: ["A~1", "A~2"].map(|key| (key.into(), Project::default())).into_iter().collect() };
+        assert_eq!([adsf.open("a").unwrap(), adsf.open("A~2").unwrap(), adsf.open("New").unwrap()], [0, 1, 2]);
+        assert!(adsf.projects.keys().eq(["A~1", "A~2", "New~1"]));
+    }
+
+    #[test]
+    fn a_file_named_by_a_number_is_a_movement() {
+        assert!(is_clip_id("0") && is_clip_id("348"));
+        assert!(!["", "Run", "Run~348", "m$0", "360Turn"].into_iter().any(is_clip_id));
     }
 
     #[test]

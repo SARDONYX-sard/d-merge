@@ -456,7 +456,7 @@ fn walk_template_side(is_adsf: bool, id: &str, lines: &[&str], parts: &[Part]) -
         match AdsfFile::of(id) {
             AdsfFile::AddAnim | AdsfFile::IndexedAnim => walk_clip(&mut walk),
             AdsfFile::AddMotion | AdsfFile::IndexedMotion => walk_motion(&mut walk),
-            AdsfFile::ProjectNamesHeader | AdsfFile::AnimHeader => None,
+            AdsfFile::ProjectNamesHeader | AdsfFile::AnimHeader | AdsfFile::Order => None,
         }
     } else {
         match AsdsfFile::of(id) {

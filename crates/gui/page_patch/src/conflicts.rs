@@ -682,6 +682,7 @@ fn adsf_change<'a>(patch: &'a adsf::PatchKind<'_>) -> AnimChange<'a> {
         PatchKind::ProjectNames(_)
         | PatchKind::AddHeader(_)
         | PatchKind::EditHeader(_)
+        | PatchKind::Order(_)
         | PatchKind::AddClip(_)
         | PatchKind::AddMotion(_) => AnimChange::Kept,
     }

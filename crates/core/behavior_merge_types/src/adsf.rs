@@ -2,14 +2,14 @@
 
 use skyrim_anim_data::{
     Str,
-    adsf::{Clip, ClipPatch, Header, HeaderPatch, Motion, MotionPatch},
+    adsf::{Clip, ClipPatch, FileOrder, Header, HeaderPatch, Motion, MotionPatch},
     patch::ListPatch,
 };
 
 /// One file of a mod.
 #[derive(serde::Serialize, Debug, Clone, PartialEq)]
 pub struct AdsfPatch<'a> {
-    /// The folder of the project. e.g. `FirstPerson~1`
+    /// The folder of the project. e.g. `FirstPerson~1`. In Pandora syntax also `FirstPerson`, which is the same.
     pub target: &'a str,
     /// The Nemesis mod ID.
     pub id: &'a str,
@@ -27,11 +27,14 @@ pub enum PatchKind<'a> {
     AddHeader(Header<'a>),
     EditHeader(HeaderPatch<'a>),
 
+    /// `$order$.txt`, the order of the files of a new project. Pandora syntax, not in Nemesis.
+    Order(FileOrder<'a>),
+
     /// A new clip, which gets its id when it is written.
     AddClip(Clip<'a>),
     /// A whole clip with an id of its own: takes the place of the one with that id, if there is one.
     PutClip {
-        /// `<name>~<clip_id>`. e.g. `Jump~42`
+        /// `<name>~<clip_id>`. e.g. `Jump~42`. In Pandora syntax only `<name>`: the id is that of `clip`.
         name_clip: &'a str,
         clip: Clip<'a>,
     },

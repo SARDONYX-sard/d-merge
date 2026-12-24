@@ -22,6 +22,7 @@ winnow_ext = { workspace = true } # `ReadableError`
 # workspace members
 array_patch = { workspace = true }
 skyrim_crc  = { workspace = true }
+stdx        = { workspace = true }
 
 [lints]
 workspace = true
