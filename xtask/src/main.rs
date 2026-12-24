@@ -10,6 +10,7 @@
 
 mod cmd;
 mod license_tree;
+mod pr;
 mod release;
 mod tag;
 mod version;
@@ -28,6 +29,7 @@ struct Task {
 
 const TASKS: &[Task] = &[
     Task { name: "release", usage: release::USAGE, help: release::HELP, run: release::run },
+    Task { name: "pr", usage: pr::USAGE, help: pr::HELP, run: pr::run },
     Task { name: "tag", usage: tag::USAGE, help: tag::HELP, run: tag::run },
     Task { name: "gen", usage: GEN_USAGE, help: GEN_HELP, run: run_gen },
     Task { name: "license-tree", usage: license_tree::USAGE, help: license_tree::HELP, run: license_tree::run },
