@@ -43,11 +43,16 @@ impl Workspace {
         for dep in &self.info.deps {
             deps.insert(&dep.code, dep.req.trim());
         }
-        for code in self.ref_mods.iter().filter_map(|dir| code_of_ref(dir)) {
+        for code in self.ref_codes() {
             deps.entry(code).or_default();
         }
         deps.remove(own_code);
         deps.into_iter().collect()
+    }
+
+    /// The mod codes of [`Self::ref_mods`]. e.g. `amco`, `bfco`
+    pub fn ref_codes(&self) -> impl Iterator<Item = &str> {
+        self.ref_mods.iter().filter_map(|dir| code_of_ref(dir))
     }
 
     /// The versions of the referenced mod `at` of [`Self::ref_mods`] this one works with, to be

@@ -12,3 +12,4 @@ pub mod preview;
 mod rename;
 pub mod resolve;
 pub mod tabs;
+pub mod used_names;

@@ -29,7 +29,7 @@ use std::sync::atomic::AtomicBool;
 use egui_widgets::notify::Notification;
 use gui_shared::{
     i18n::{I18nKey, I18nMap},
-    patch::{ResolveRequest, USER_PATCH_ID, user_patch_mod_dir},
+    patch::{ResolveRequest, USER_PATCH_ID, UserPatchAsk, user_patch_mod_dir},
     settings::{
         DataMode, LogSettings,
         pages::patch::{PatchSettings, mod_item, support_pandora::Pandora},
@@ -101,8 +101,8 @@ pub struct PatchPage {
     is_background_scan: bool,
     /// A conflict's value to keep, for the Patch Editor. See [`Self::take_resolve`].
     resolve: Option<ResolveRequest>,
-    /// See [`Self::take_user_patch_toggle`].
-    user_patch_toggle: bool,
+    /// See [`Self::take_user_patch_ask`].
+    user_patch_ask: Option<UserPatchAsk>,
     /// The mods that the user patch was made with.
     user_patch_deps: user_patch_deps::UserPatchDeps,
     /// The window of settings importer/exporter is open.
@@ -129,7 +129,7 @@ impl Default for PatchPage {
             rescan_wanted: false,
             is_background_scan: false,
             resolve: None,
-            user_patch_toggle: false,
+            user_patch_ask: None,
             user_patch_deps: Default::default(),
             settings_extra_open: false,
             pandora_import: None,
@@ -184,8 +184,8 @@ impl PatchPage {
 
     /// The user asked for the window of the user patch: the app gives that to the Patch Editor.
     #[inline]
-    pub fn take_user_patch_toggle(&mut self) -> bool {
-        std::mem::take(&mut self.user_patch_toggle)
+    pub const fn take_user_patch_ask(&mut self) -> Option<UserPatchAsk> {
+        self.user_patch_ask.take()
     }
 
     /// Changes whenever [`Self::bulk_resolutions`] may: the app asks for them again then.

@@ -177,6 +177,15 @@ pub fn user_patch_mod_dir(output_dir: &str) -> std::path::PathBuf {
     )
 }
 
+/// What the patch page asks of the user patch's window, which is the Patch Editor's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UserPatchAsk {
+    /// Open it, or close it.
+    Toggle,
+    /// Open it with the list of its problems, e.g. the events of mods that are off.
+    ShowProblems,
+}
+
 /// A conflict's value to keep, from the patch page to the Patch Editor.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolveRequest {

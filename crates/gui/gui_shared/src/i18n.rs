@@ -1764,7 +1764,7 @@ pub enum I18nKey {
     UserPatchHover,
 
     /// The user patch was made with mods that are off now. What it took from them (e.g. events) is missing then, so patching may fail.
-    /// Turn them on, or decide the conflicts again and remove them from the references of the user patch:
+    /// Click to see where they are used. Turn them on, or decide the conflicts again and remove them from the references of the user patch:
     UserPatchModsOff,
 
     /// Edits are saved automatically under the Patch page's output directory for this profile.

@@ -87,8 +87,8 @@ impl PatchEditorPage {
 
     /// Opens or closes the window of the user patch.
     #[inline]
-    pub const fn toggle_user_patch(&mut self) {
-        self.patch.toggle_user_patch();
+    pub const fn open_user_patch(&mut self, ask: gui_shared::patch::UserPatchAsk) {
+        self.patch.open_user_patch(ask);
     }
 
     /// Draws the window of the user patch, on any page.

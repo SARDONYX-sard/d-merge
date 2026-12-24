@@ -31,6 +31,7 @@ use super::{
         diagnostics,
         ids::{self, IdIndex},
         preview::Preview,
+        used_names::UsedNames,
     },
     tool::work_state::Work,
     tree::Graph,
@@ -73,6 +74,8 @@ struct Checker<'a> {
     not_linked: &'a HashSet<&'a str>,
     /// What the numbers of the behavior name.
     id_index: &'a IdIndex<'a>,
+    /// Who has the events and variables it can use.
+    used_names: &'a UsedNames<'a>,
 }
 
 /// The ids of `graph`'s new objects nothing links to.
@@ -87,7 +90,7 @@ fn is_checked(behavior: &Behavior, object: &ObjectText<'_>) -> bool {
 
 /// The problems of one object. `None`: it has none.
 fn object_problems(checker: Checker<'_>, object: &ObjectText<'_>) -> Option<ObjectProblems> {
-    let Checker { index, behavior, code, not_linked, id_index } = checker;
+    let Checker { index, behavior, code, not_linked, id_index, used_names } = checker;
     let (id, text) = (object.id, object.text);
     // Animation data only has the parser's word: see `anim_lines`.
     let mut found: Vec<Diagnostic> = if behavior.is_anim_data() {
@@ -95,6 +98,7 @@ fn object_problems(checker: Checker<'_>, object: &ObjectText<'_>) -> Option<Obje
     } else {
         let mut found = diagnostics::field_diagnostics(text, behavior, object.is_new, code);
         found.extend(ids::id_diagnostics(text, id, id_index));
+        found.extend(used_names.diagnostics(text));
         found
     };
     if not_linked.contains(id) {
@@ -125,8 +129,8 @@ fn sort(groups: &mut [ObjectProblems]) {
 
 impl Problems {
     /// Checks the whole work again if it changed as a whole (read, loaded, restored). `code`: the mod
-    /// code.
-    fn check_work(&mut self, behaviors: &[Behavior], code: &str) {
+    /// code. `off_mods`: see [`Work::off_mods`].
+    fn check_work(&mut self, behaviors: &[Behavior], code: &str, off_mods: &[String]) {
         let mut found = Vec::new();
         for (index, behavior) in behaviors.iter().enumerate() {
             // Only new objects can be not linked: no graph for a behavior without any.
@@ -135,7 +139,9 @@ impl Problems {
             let not_linked = graph.as_ref().map(not_linked_ids).unwrap_or_default();
 
             let ids = IdIndex::new(behavior);
-            let checker = Checker { index, behavior, code, not_linked: &not_linked, id_index: &ids };
+            let used_names = UsedNames::new(behavior, off_mods);
+            let checker =
+                Checker { index, behavior, code, not_linked: &not_linked, id_index: &ids, used_names: &used_names };
             found.extend(behavior_problems(checker));
         }
         sort(&mut found);
@@ -178,7 +184,7 @@ impl Problems {
         if work.job().is_some() || !work.place.is_open() || self.checked == Some(work.reloads()) {
             return;
         }
-        self.check_work(&work.workspace.behaviors, work.place.mod_code.trim());
+        self.check_work(&work.workspace.behaviors, work.place.mod_code.trim(), &work.off_mods);
         self.checked = Some(work.reloads());
     }
 
@@ -204,7 +210,15 @@ impl Problems {
         ids.dedup();
 
         let code = work.place.mod_code.trim();
-        let checker = Checker { index: active, behavior, code, not_linked: &not_linked, id_index: &index };
+        let used_names = UsedNames::new(behavior, &work.off_mods);
+        let checker = Checker {
+            index: active,
+            behavior,
+            code,
+            not_linked: &not_linked,
+            id_index: &index,
+            used_names: &used_names,
+        };
         self.refresh_objects(checker, &ids);
     }
 }
@@ -282,7 +296,15 @@ mod tests {
         let checker = |behavior: &Behavior| -> Vec<ObjectProblems> {
             let not_linked = HashSet::default();
             let ids = IdIndex::new(behavior);
-            behavior_problems(Checker { index: 0, behavior, code: "m", not_linked: &not_linked, id_index: &ids })
+            let used_names = UsedNames::new(behavior, &[]);
+            behavior_problems(Checker {
+                index: 0,
+                behavior,
+                code: "m",
+                not_linked: &not_linked,
+                id_index: &ids,
+                used_names: &used_names,
+            })
         };
 
         assert!(checker(&behavior).is_empty(), "nothing changed");

@@ -112,7 +112,7 @@ fn cstring(line: &str) -> Option<&str> {
 }
 
 /// The char columns of `part`, a slice of `line`.
-fn columns_of(line: &str, part: &str) -> Range<usize> {
+pub(super) fn columns_of(line: &str, part: &str) -> Range<usize> {
     let byte = (part.as_ptr() as usize).saturating_sub(line.as_ptr() as usize).min(line.len());
     let start = line[..byte].chars().count();
     start..start + part.chars().count()

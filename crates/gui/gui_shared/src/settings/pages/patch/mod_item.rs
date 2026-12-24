@@ -22,6 +22,21 @@ pub struct ModItem {
     pub mod_type: ModType,
 }
 
+impl ModItem {
+    /// Is it the Nemesis mod of this mod code? FNIS mods have none.
+    ///
+    /// e.g. the id `tudm` (VFS) or `D:/mods/a/Nemesis_Engine/mod/tudm` (manual) with `tudm` -> `true`
+    pub fn is_of_code(&self, code: &str) -> bool {
+        let last = std::path::Path::new(&self.id).file_name();
+        self.mod_type != ModType::Fnis && last.is_some_and(|last| last.eq_ignore_ascii_case(code))
+    }
+}
+
+/// Is the mod of this code merged? Manual mode can list a mod of one code twice: one that is on is enough.
+pub fn is_code_on(list: &[ModItem], code: &str) -> bool {
+    list.iter().any(|item| item.enabled && item.is_of_code(code))
+}
+
 /// Inherit priority/enabled from old list.
 /// New items are appended in alphabetical order.
 /// Final priorities are always normalized.

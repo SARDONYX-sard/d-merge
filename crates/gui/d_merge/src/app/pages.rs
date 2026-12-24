@@ -31,8 +31,8 @@ impl App {
         if let Some(request) = self.patch.take_resolve() {
             self.take_resolution(request);
         }
-        if self.patch.take_user_patch_toggle() {
-            self.patch_editor.toggle_user_patch();
+        if let Some(ask) = self.patch.take_user_patch_ask() {
+            self.patch_editor.open_user_patch(ask);
         }
     }
 
@@ -113,5 +113,6 @@ fn patch_paths(patch: &gui_shared::settings::pages::patch::PatchSettings) -> pag
     page_patch_editor::PatchPaths {
         patch_output_dir: patch.current_output_dir(),
         template_dir: &patch.behavior.template_dir,
+        mod_list: patch.mod_list(),
     }
 }

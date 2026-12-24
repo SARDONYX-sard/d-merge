@@ -15,7 +15,10 @@
 
 use std::rc::Rc;
 
-use gui_shared::settings::pages::patch_editor::RecentWork;
+use gui_shared::settings::pages::{
+    patch::mod_item::{ModItem, is_code_on},
+    patch_editor::RecentWork,
+};
 
 use crate::patch::{
     editor::names::{Names, NamesCache},
@@ -56,6 +59,9 @@ pub(in crate::patch) struct Work {
     pub(in crate::patch) user_patch: bool,
     /// Never export an empty workspace over a user patch that failed to load.
     pub(in crate::patch) user_patch_error: Option<String>,
+    /// The mod codes of the referenced mods that are off in the mod list. Only the user patch follows it: see
+    /// [`Self::follow_mod_list`].
+    pub(in crate::patch) off_mods: Vec<String>,
     /// What `Edit...` proposed, until it is edited. See [`Draft`].
     pub(in crate::patch) draft: Option<Draft>,
     /// The value of a conflict `Edit...` asked for, taken in on the next frame: see
@@ -122,6 +128,20 @@ impl Work {
         }
         let template = if is_adsf { self.template_projects.as_deref().unwrap_or_default() } else { &[] };
         crate::patch::anim::data::project_folders(&self.workspace.behaviors[active], template)
+    }
+
+    /// Mods may have been turned on or off in `list`: what uses the ones that are off is a problem. Returns
+    /// whether that changed, so that the problems are found again.
+    ///
+    /// Runs every frame of the window, and only compares then.
+    pub(in crate::patch) fn follow_mod_list(&mut self, list: &[ModItem]) -> bool {
+        let off = || self.workspace.ref_codes().filter(|code| !is_code_on(list, code));
+        if off().eq(self.off_mods.iter().map(String::as_str)) {
+            return false;
+        }
+        self.off_mods = off().map(str::to_owned).collect();
+        self.reset_names();
+        true
     }
 
     /// The text of object `id` changed, or it was added or deleted: `names` takes that one in.

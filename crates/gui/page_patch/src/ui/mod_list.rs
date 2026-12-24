@@ -8,6 +8,7 @@ use egui_widgets::{
 };
 use gui_shared::{
     i18n::I18nKey,
+    patch::UserPatchAsk,
     settings::{
         DataMode,
         pages::patch::{mod_item, mod_list::SortColumn},
@@ -133,7 +134,7 @@ impl PatchView<'_> {
             ui.add(egui::Spinner::new());
         }
         if ui.add(user_patch).on_hover_text(i18n.t(I18nKey::UserPatchHover)).clicked() {
-            self.page.user_patch_toggle = true;
+            self.page.user_patch_ask = Some(UserPatchAsk::Toggle);
         }
         self.user_patch_warning(ui);
         if ui.add_enabled(!busy, scan).on_hover_markdown(i18n.t(I18nKey::ConflictScanHover)).clicked() {
@@ -148,17 +149,20 @@ impl PatchView<'_> {
         self.page.user_patch_deps.off(self.ctx.settings.mod_list()).next().is_some()
     }
 
-    /// `⚠` next to the user patch while mods it was made with are off. The tooltip names them:
+    /// `⚠` next to the user patch while mods it was made with are off. A click shows where it uses them. The
+    /// tooltip names them:
     ///
     /// ```text
     /// - The Ultimate Dodge Mod (tudm)
     /// - zcbe                              <- not in the list
     /// ```
-    fn user_patch_warning(&self, ui: &mut egui::Ui) {
+    fn user_patch_warning(&mut self, ui: &mut egui::Ui) {
         if !self.user_patch_has_off_mods() {
             return;
         }
-        ui.colored_label(ui.visuals().warn_fg_color, "⚠").on_hover_ui(|ui| {
+        let mark = egui::RichText::new("⚠").color(ui.visuals().warn_fg_color);
+        let mark = ui.add(egui::Label::new(mark).sense(egui::Sense::click()));
+        let mark = mark.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_ui(|ui| {
             ui.label(self.ctx.i18n.t(I18nKey::UserPatchModsOff));
             for OffMod { code, name } in self.page.user_patch_deps.off(self.ctx.settings.mod_list()) {
                 match name {
@@ -167,6 +171,9 @@ impl PatchView<'_> {
                 };
             }
         });
+        if mark.clicked() {
+            self.page.user_patch_ask = Some(UserPatchAsk::ShowProblems);
+        }
     }
 
     /// Shows `<selected> / <total> selected`, and `<hits> hits` while searching.

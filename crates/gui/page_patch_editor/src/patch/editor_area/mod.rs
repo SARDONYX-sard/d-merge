@@ -281,6 +281,7 @@ impl EditorArea {
             code: work.place.mod_code.trim(),
             export_format: work.workspace.export_format,
             not_linked,
+            off_mods: &work.off_mods,
         };
         if self.pane.refresh_preview(&work.workspace.behaviors[active], id, settings) {
             problems.refresh_in(work, active, id);

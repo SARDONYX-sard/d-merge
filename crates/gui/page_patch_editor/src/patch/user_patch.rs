@@ -316,7 +316,7 @@ mod tests {
     use super::*;
 
     fn paths(output: &str) -> PatchPaths<'_> {
-        PatchPaths { patch_output_dir: output, template_dir: "" }
+        PatchPaths { patch_output_dir: output, template_dir: "", mod_list: &[] }
     }
 
     #[test]

@@ -9,13 +9,15 @@
 //! mod list:                   [ ] tudm  [x] zcbe   -> `tudm` is off
 //! ```
 
-use std::{path::Path, time::SystemTime};
+use std::time::SystemTime;
 
 use gui_shared::{
     patch::user_patch_mod_dir,
-    settings::pages::patch::{PatchSettings, mod_item::ModItem},
+    settings::pages::patch::{
+        PatchSettings,
+        mod_item::{ModItem, is_code_on},
+    },
 };
-use mod_info::ModType;
 
 /// `deps` of the user patch, read again only when its file or the output directory changes.
 #[derive(Debug, Default)]
@@ -48,11 +50,9 @@ impl UserPatchDeps {
 
     /// The mods that are off, or not in the list at all.
     pub(crate) fn off<'a>(&'a self, list: &'a [ModItem]) -> impl Iterator<Item = OffMod<'a>> {
-        self.codes.iter().filter_map(|code| {
-            let mut same = list.iter().filter(|item| is_of_code(item, code)).peekable();
-            let name = same.peek().map(|item| item.name.as_str());
-            // Manual mode can list a mod of one code twice: one that is on is enough.
-            (!same.any(|item| item.enabled)).then_some(OffMod { code, name })
+        self.codes.iter().filter(|code| !is_code_on(list, code)).map(|code| {
+            let name = list.iter().find(|item| item.is_of_code(code)).map(|item| item.name.as_str());
+            OffMod { code, name }
         })
     }
 }
@@ -66,14 +66,10 @@ pub(crate) struct OffMod<'a> {
     pub(crate) name: Option<&'a str>,
 }
 
-/// e.g. the id `tudm` (VFS) or `D:/mods/a/Nemesis_Engine/mod/tudm` (manual) with `tudm` -> `true`
-fn is_of_code(item: &ModItem, code: &str) -> bool {
-    item.mod_type != ModType::Fnis
-        && Path::new(&item.id).file_name().is_some_and(|name| name.eq_ignore_ascii_case(code))
-}
-
 #[cfg(test)]
 mod tests {
+    use mod_info::ModType;
+
     use super::*;
 
     fn item(id: &str, enabled: bool) -> ModItem {

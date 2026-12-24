@@ -42,9 +42,12 @@ use egui_code_editor::EditorCommand;
 use egui_widgets::{Modal, notify::Notification};
 use gui_shared::{
     i18n::{I18nKey, I18nMap},
-    patch::ResolveRequest,
+    patch::{ResolveRequest, UserPatchAsk},
     settings::{
-        pages::patch_editor::{PatchEditorSettings, RecentWork, WorkspaceView},
+        pages::{
+            patch::mod_item::ModItem,
+            patch_editor::{PatchEditorSettings, RecentWork, WorkspaceView},
+        },
         ui::editor::LspOptions,
     },
 };
@@ -79,6 +82,8 @@ pub struct PatchPaths<'a> {
     pub patch_output_dir: &'a str,
     /// `settings.behavior.template_dir` (absolute or relative).
     pub template_dir: &'a str,
+    /// The patch page's mods: the user patch can use what mods that are off now add.
+    pub mod_list: &'a [ModItem],
 }
 
 /// See the module docs.
@@ -108,6 +113,8 @@ struct UserPatchView {
     open: bool,
     /// Comes above what it was opened from, on the next frame.
     to_top: bool,
+    /// The Problems panel is to show, on the next frame.
+    show_problems: bool,
     /// Its editor, from the first time it is needed.
     tool: Option<Box<PatchTool>>,
     /// What can be decided at once, offered above its editor.
@@ -504,9 +511,11 @@ impl PatchTool {
     }
 
     /// Opens or closes the window of the user patch.
-    pub(crate) const fn toggle_user_patch(&mut self) {
-        self.user_patch.open = !self.user_patch.open;
+    pub(crate) const fn open_user_patch(&mut self, ask: UserPatchAsk) {
+        let show_problems = matches!(ask, UserPatchAsk::ShowProblems);
+        self.user_patch.open = show_problems || !self.user_patch.open;
         self.user_patch.to_top = self.user_patch.open;
+        self.user_patch.show_problems = show_problems;
     }
 
     /// The user patch's editor, read: for what takes a value in at once (`Use this`). Its read is
@@ -642,10 +651,18 @@ impl PatchTool {
             return;
         }
         let to_top = std::mem::take(&mut self.user_patch.to_top);
+        let show_problems = std::mem::take(&mut self.user_patch.show_problems);
         let has_output = !paths.patch_output_dir.trim().is_empty();
         let mut bulk = std::mem::take(&mut self.user_patch.bulk);
         // Not waited for: its read goes on while the window shows how far it is.
         let mut tool = has_output.then(|| self.user_patch_tool_now(paths, notify, i18n));
+
+        if let Some(tool) = &mut tool {
+            tool.problems.open |= show_problems;
+            if tool.work.follow_mod_list(paths.mod_list) {
+                tool.editor.reload();
+            }
+        }
 
         let mut open = true;
         let mut bulk_written = false;
@@ -867,7 +884,7 @@ mod work_tests {
         assert!(main.user_patch.tool.is_none());
 
         let output = dir.display().to_string();
-        let paths = PatchPaths { patch_output_dir: &output, template_dir: "" };
+        let paths = PatchPaths { patch_output_dir: &output, template_dir: "", mod_list: &[] };
         let settings = PatchEditorSettings {
             mod_code: "upatch".into(),
             recent: vec![RecentWork { mod_code: " UPATCH ".into(), output: output.clone() }],
@@ -876,7 +893,7 @@ mod work_tests {
         main.restore_settings(&settings, &mut notify, &i18n);
         assert!(!main.work.place.is_open());
         assert!(main.work.recent.is_empty());
-        main.toggle_user_patch();
+        main.open_user_patch(UserPatchAsk::Toggle);
         assert!(!main.work.place.is_open());
         let tool = main.user_patch_tool(paths, &mut notify, &i18n);
         assert_eq!(Path::new(&tool.work.place.mod_dir), root);
@@ -1144,7 +1161,7 @@ mod user_patch_tests {
     use super::*;
 
     fn paths(output: &str) -> PatchPaths<'_> {
-        PatchPaths { patch_output_dir: output, template_dir: "" }
+        PatchPaths { patch_output_dir: output, template_dir: "", mod_list: &[] }
     }
 
     #[test]
@@ -1283,7 +1300,7 @@ mod user_patch_tests {
         let (mut notify, i18n) = (Notification::default(), I18nMap::new());
         let mut main = PatchTool::default();
         let mut editor = LspOptions::default();
-        main.toggle_user_patch();
+        main.open_user_patch(UserPatchAsk::Toggle);
 
         let ctx = egui::Context::default();
         for _ in 0..3 {
@@ -1308,5 +1325,33 @@ mod user_patch_tests {
 
         assert!(kept);
         assert!(written, "the conflict check follows");
+    }
+
+    /// A check mark taken off in the mod list: the user patch's problems have it once its window is open.
+    #[test]
+    fn mods_turned_off_are_followed_by_the_window() {
+        let dir = std::env::temp_dir().join(format!("d_merge_follow_mods_{}", std::process::id()));
+        let (mut main, _, _) = proposed(&dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+        let work = &mut main.user_patch.tool.as_mut().unwrap().work;
+        let mut list = [ModItem { id: "a".into(), enabled: true, ..ModItem::default() }];
+        assert!(!work.follow_mod_list(&list));
+
+        list[0].enabled = false;
+        let before = work.reloads();
+        assert!(work.follow_mod_list(&list));
+        assert_eq!(work.off_mods, ["a"]);
+        assert_ne!(work.reloads(), before, "the problems are found again");
+        assert!(!work.follow_mod_list(&list), "nothing new");
+    }
+
+    #[test]
+    fn the_problems_show_in_an_open_window_too() {
+        let mut main = PatchTool::default();
+        main.open_user_patch(UserPatchAsk::ShowProblems);
+        main.open_user_patch(UserPatchAsk::ShowProblems);
+        assert!(main.user_patch.open && main.user_patch.show_problems);
+        main.open_user_patch(UserPatchAsk::Toggle);
+        assert!(!main.user_patch.open);
     }
 }

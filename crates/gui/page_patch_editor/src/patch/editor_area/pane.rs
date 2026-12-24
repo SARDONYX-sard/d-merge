@@ -31,6 +31,8 @@ pub(super) struct PreviewSettings<'a> {
     pub(super) export_format: ExportFormat,
     /// The object is a new one nothing links to: see [`editor::diagnostics::not_linked`].
     pub(super) not_linked: bool,
+    /// The mod codes of the referenced mods that are off: see [`editor::used_names`].
+    pub(super) off_mods: &'a [String],
 }
 
 /// The editor of the open object, and what is shown beside it.
@@ -181,7 +183,7 @@ impl EditorPane {
         self.state_choices = None; // the states may have changed
         let patch = behavior.patch(settings.code, id);
         let check = patch.as_deref().map_or(Ok(()), |patch| behavior.validate(id, patch));
-        self.problems = self.field_problems(behavior, id, settings.code);
+        self.problems = self.field_problems(behavior, id, (settings.code, settings.off_mods));
         if settings.not_linked {
             self.problems.insert(0, editor::diagnostics::not_linked(&self.text));
         }
@@ -234,7 +236,12 @@ impl EditorPane {
     }
 
     /// The underlines of the text itself (the parser's come after).
-    fn field_problems(&mut self, behavior: &Behavior, id: &str, code: &str) -> Vec<egui_code_editor::Diagnostic> {
+    fn field_problems(
+        &mut self,
+        behavior: &Behavior,
+        id: &str,
+        (code, off_mods): (&str, &[String]),
+    ) -> Vec<egui_code_editor::Diagnostic> {
         if id == PANDORA_DOC {
             editor::pandora::diagnostics(&self.text, behavior)
         } else if behavior.is_anim_data() {
@@ -247,6 +254,7 @@ impl EditorPane {
             let mut problems = editor::diagnostics::field_diagnostics(&self.text, behavior, is_new, code);
             let index = editor::ids::IdIndex::new(behavior);
             problems.extend(editor::ids::id_diagnostics(&self.text, id, &index));
+            problems.extend(editor::used_names::UsedNames::new(behavior, off_mods).diagnostics(&self.text));
             problems
         }
     }
@@ -344,7 +352,8 @@ New.txt
             .to_owned(),
         );
         let mut pane = EditorPane::default();
-        let settings = PreviewSettings { code: "m", export_format: ExportFormat::default(), not_linked: false };
+        let settings =
+            PreviewSettings { code: "m", export_format: ExportFormat::default(), not_linked: false, off_mods: &[] };
         pane.refresh_preview(&adsf, header, settings);
 
         let rows = pane.preview_view.as_ref().map_or(0, |view| view.lines().len());
