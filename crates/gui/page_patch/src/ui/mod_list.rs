@@ -19,7 +19,10 @@ use super::{
     PatchView,
     table_body::{Links, RowConflicts, TableBody, paint_links},
 };
-use crate::visible_mods::{self, is_dnd_allowed};
+use crate::{
+    user_patch_deps::OffMod,
+    visible_mods::{self, is_dnd_allowed},
+};
 
 impl PatchView<'_> {
     /// The central panel with the toolbar and the table.
@@ -33,6 +36,7 @@ impl PatchView<'_> {
             self.page.conflicts.refresh_marks(settings.mod_list(), user_patch, settings.behavior.apply_user_patch);
         }
         self.page.conflicts.refresh_relations();
+        self.page.user_patch_deps.refresh(self.ctx.settings);
 
         egui::CentralPanel::default().frame(self.ctx.panel_frame).show(ui, |ui| {
             ui.add_space(10.0);
@@ -108,6 +112,9 @@ impl PatchView<'_> {
             if self.page.conflicts.is_scanning() || self.page.conflicts.is_stale() {
                 required += ui.spacing().interact_size.x;
             }
+            if self.user_patch_has_off_mods() {
+                required += ui.spacing().interact_size.x;
+            }
             if ui.available_size_before_wrap().x < required {
                 ui.end_row();
                 ui.set_row_height(36.0);
@@ -128,12 +135,38 @@ impl PatchView<'_> {
         if ui.add(user_patch).on_hover_text(i18n.t(I18nKey::UserPatchHover)).clicked() {
             self.page.user_patch_toggle = true;
         }
+        self.user_patch_warning(ui);
         if ui.add_enabled(!busy, scan).on_hover_markdown(i18n.t(I18nKey::ConflictScanHover)).clicked() {
             self.page.scan_conflicts(ui.ctx(), self.ctx.settings, self.ctx.runtime);
         }
         if self.page.conflicts.is_stale() {
             ui.colored_label(ui.visuals().warn_fg_color, "⚠").on_hover_text(i18n.t(I18nKey::ConflictStale));
         }
+    }
+
+    fn user_patch_has_off_mods(&self) -> bool {
+        self.page.user_patch_deps.off(self.ctx.settings.mod_list()).next().is_some()
+    }
+
+    /// `⚠` next to the user patch while mods it was made with are off. The tooltip names them:
+    ///
+    /// ```text
+    /// - The Ultimate Dodge Mod (tudm)
+    /// - zcbe                              <- not in the list
+    /// ```
+    fn user_patch_warning(&self, ui: &mut egui::Ui) {
+        if !self.user_patch_has_off_mods() {
+            return;
+        }
+        ui.colored_label(ui.visuals().warn_fg_color, "⚠").on_hover_ui(|ui| {
+            ui.label(self.ctx.i18n.t(I18nKey::UserPatchModsOff));
+            for OffMod { code, name } in self.page.user_patch_deps.off(self.ctx.settings.mod_list()) {
+                match name {
+                    Some(name) => ui.label(format!("- {name} ({code})")),
+                    None => ui.label(format!("- {code}")),
+                };
+            }
+        });
     }
 
     /// Shows `<selected> / <total> selected`, and `<hits> hits` while searching.

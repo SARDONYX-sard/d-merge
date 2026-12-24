@@ -1763,6 +1763,10 @@ pub enum I18nKey {
     /// All that the user patch has: the values chosen in conflicts and what was edited by hand.
     UserPatchHover,
 
+    /// The user patch was made with mods that are off now. What it took from them (e.g. events) is missing then, so patching may fail.
+    /// Turn them on, or decide the conflicts again and remove them from the references of the user patch:
+    UserPatchModsOff,
+
     /// Edits are saved automatically under the Patch page's output directory for this profile.
     /// Click Export to choose a format and save a copy in another directory.
     UserPatchOutputHover,

@@ -104,6 +104,15 @@ fn get_all_nemesis_ext(skyrim_data_dir: &str, is_vfs: bool) -> Result<Vec<ModInf
     Ok(mods)
 }
 
+/// The mod codes that the mod at `dir` (its patch directory) depends on, see [`ModInfo::deps`]. Empty if it
+/// has no `info.ini`.
+///
+/// e.g. `D:/mods/a/Nemesis_EngineExt/mod/amco` -> `bfco`
+#[must_use]
+pub fn read_deps(dir: &Path) -> Vec<String> {
+    read_mod_info(&dir.join("info.ini"), String::new()).map(|info| info.deps).unwrap_or_default()
+}
+
 fn read_mod_info(path: &Path, id: String) -> Option<ModInfo> {
     let contents = fs::read_to_string(path).ok()?;
     let mut mod_info: ModInfo = serde_ini::from_str(&contents).ok()?;
