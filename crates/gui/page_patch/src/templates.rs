@@ -5,7 +5,7 @@
 //! ```text
 //! Unchecked ─> Working ─> Ready                 they are there, or were made from a Skyrim that was found
 //!                ^ ^ └──> NeedsGame             none was found: the window asks for one
-//!                | └──────────┘ picked
+//!                | └──────────┘ picked, or typed as the data directory of the VFS mode
 //!                └── Ready                      made again, from the window that the user opened
 //! ```
 //! A merge that is asked for before that waits: see [`Templates::is_ready_to_merge`].
@@ -33,6 +33,10 @@ pub(crate) struct Templates {
     /// `dir`, as the page shows it. e.g. `./assets/templates` -> `D:\\d_merge\\assets\\templates`
     shown_dir: String,
     state: State,
+    /// They are made without asking: `dir` is that of the first start, not one that the user chose later.
+    is_automatic: bool,
+    /// `vfs.skyrim_data_dir` of the settings that was looked at last. See [`Self::is_given_a_game`].
+    seen_data_dir: String,
     pub(crate) window: Window,
     /// The user (or `auto_run`) asked for a merge meanwhile.
     merge_wanted: bool,
@@ -98,7 +102,12 @@ impl Templates {
         if is_start || self.dir != *settings.behavior.template_dir {
             self.set_dir(&settings.behavior.template_dir);
             self.window.template_dir.clone_from(&self.dir);
+            self.is_automatic = is_start;
+            self.seen_data_dir.clone_from(&settings.vfs.skyrim_data_dir);
             self.start(if is_start { Candidates::of(settings) } else { Candidates::None }, Wanted::Missing);
+        } else if self.is_given_a_game(&settings.vfs.skyrim_data_dir) {
+            self.window.is_open = false;
+            self.start(Candidates::of(settings), Wanted::Missing);
         }
 
         let State::Working(job) = &self.state else { return false };
@@ -109,6 +118,18 @@ impl Templates {
         }
         self.finish(notify, i18n);
         matches!(self.state, State::Ready) && std::mem::take(&mut self.merge_wanted)
+    }
+
+    /// No Skyrim was found, and now the user has entered the data directory of one for the VFS mode.
+    ///
+    /// Looks at the disk only if `data_dir` is another than last time.
+    fn is_given_a_game(&mut self, data_dir: &str) -> bool {
+        let is_waiting = self.is_automatic && matches!(self.state, State::NeedsGame);
+        if !is_waiting || self.seen_data_dir == data_dir {
+            return false;
+        }
+        data_dir.clone_into(&mut self.seen_data_dir);
+        game_templates::is_data_dir(Path::new(data_dir.trim()))
     }
 
     /// Can a merge start? If not, it is remembered, and the window is shown if that waits for the user.
@@ -215,7 +236,7 @@ fn show_progress(job: &Job<Result<Outcome, Failure>>, notify: &mut Notification,
 /// Where a Skyrim may be.
 #[derive(Debug)]
 enum Candidates {
-    /// The installed ones, and the directory in the settings, if any.
+    /// The installed ones, and the data directory of the VFS mode (`data_dir`), if any.
     Found {
         data_dir: String,
         target: Runtime,
@@ -239,7 +260,7 @@ impl Candidates {
             Self::Picked(dir) => vec![dir],
             Self::Found { data_dir, target } => {
                 let (skyrim, others) = search_order(target);
-                let given = Some(data_dir).filter(|dir| !dir.trim().is_empty()).map(PathBuf::from);
+                let given = Some(data_dir.trim()).filter(|dir| !dir.is_empty()).map(PathBuf::from);
                 skyrim.iter().filter_map(installed).chain(given).chain(others.iter().filter_map(installed)).collect()
             }
         }
@@ -362,6 +383,34 @@ mod tests {
         assert!(failure.error.contains("Skyrim - Animations.bsa"), "{failure:?}");
         assert!(failure.has_templates, "a merge still works");
         assert_eq!(kept, b"old");
+    }
+
+    /// The registry can know no Skyrim: the directory of the VFS mode is then the last hope.
+    #[test]
+    fn the_data_directory_of_the_vfs_mode_is_looked_at() {
+        let dirs = |data_dir: &str| Candidates::Found { data_dir: data_dir.to_owned(), target: Runtime::Se }.dirs();
+        assert!(dirs(" D:/no_such_skyrim/Data ").contains(&PathBuf::from("D:/no_such_skyrim/Data")));
+        assert!(!dirs(" ").iter().any(|dir| dir.as_os_str().is_empty()));
+    }
+
+    #[test]
+    fn a_data_directory_entered_later_is_enough() {
+        let dir = std::env::temp_dir().join(format!("d_merge_entered_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("Skyrim - Animations.bsa"), "").unwrap();
+        let entered = dir.display().to_string();
+        let waiting = || Templates { state: State::NeedsGame, is_automatic: true, ..Templates::default() };
+
+        let mut templates = waiting();
+        assert!(!templates.is_given_a_game(&entered[..entered.len() - 1]), "still being typed");
+        assert!(templates.is_given_a_game(&entered));
+        assert!(!templates.is_given_a_game(&entered), "once");
+
+        let mut chosen = Templates { is_automatic: false, ..waiting() };
+        assert!(!chosen.is_given_a_game(&entered), "the user says when to make them there");
+        let mut ready = Templates { state: State::Ready, ..waiting() };
+        assert!(!ready.is_given_a_game(&entered));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
