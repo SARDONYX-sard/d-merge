@@ -1,4 +1,4 @@
-//! The log window: the last lines of the log in a read-only code editor, to select, copy and search
+//! The log window: the whole log in a read-only code editor, to select, copy and search
 //! (`Ctrl+F`, Vim's `/`) as in any other, with the key bindings of the settings.
 
 use std::{ops::Range, sync::Arc};
@@ -11,7 +11,11 @@ use gui_shared::{
 };
 
 use crate::{
-    app::{App, log::LogText, update_window_geometry},
+    app::{
+        App,
+        log::{LogText, POLL_INTERVAL},
+        update_window_geometry,
+    },
     ui::glass::Button,
 };
 
@@ -97,6 +101,7 @@ impl App {
 
                     let labels = EditorLabels::from_texts(editor_labels.each_ref().map(String::as_str));
                     log_view(ui, &mut log_text.lock(), (&mut log_editor.lock(), keymap), labels);
+                    ui.ctx().request_repaint_after(POLL_INTERVAL); // new lines show without the mouse moving
                 });
 
                 // eframe applies viewport commands after presenting the frame.
@@ -143,7 +148,9 @@ fn log_view(
 
     let scroll = egui::ScrollArea::both().id_salt("log_viewer_scroll").auto_shrink(false).stick_to_bottom(true);
     scroll.show(ui, |ui| {
+        let version = log.version();
         CodeEditor::new(EDITOR_SALT, log.as_buffer())
+            .text_version(version)
             .read_only(true)
             .language(&LogLanguage)
             .features(FEATURES)
@@ -253,7 +260,8 @@ mod tests {
         (log, editor, keymap): (&mut LogText, &mut LogEditor, Keymap),
         events: Vec<egui::Event>,
     ) -> String {
-        let input = egui::RawInput { events, ..Default::default() };
+        let screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 700.0)));
+        let input = egui::RawInput { events, screen_rect, ..Default::default() };
         let mut output = ctx.run_ui(input, |ui| log_view(ui, log, (editor, keymap), EditorLabels::default()));
         output.textures_delta.clear(); // nothing is painted
         let copied = output.platform_output.commands.into_iter().find_map(|command| match command {

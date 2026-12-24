@@ -17,6 +17,9 @@ use snafu::prelude::*;
 
 static LOG_DIR_CHANGED: AtomicBool = AtomicBool::new(false);
 
+/// How often the log file is looked at for new lines, and the log window drawn with them.
+pub(crate) const POLL_INTERVAL: Duration = Duration::from_secs(1);
+
 /// Written by the thread that follows the log file, shown by the log window.
 pub(crate) type SharedLog = Arc<Mutex<LogText>>;
 
@@ -92,8 +95,7 @@ fn tail_loop(log_path: PathBuf, log_text: SharedLog) -> std::result::Result<(), 
 
             log_text.lock().push_line(&buf);
         }
-        // NOTE: Pausing for 1 second prevents the process from freezing due to an excessively high refresh rate
-        thread::sleep(Duration::from_secs(1));
+        thread::sleep(POLL_INTERVAL);
 
         pos = reader.stream_position().context(IoSnafu)?;
     }
@@ -103,45 +105,64 @@ fn open_file(path: &Path) -> std::result::Result<std::fs::File, LogError> {
     OpenOptions::new().read(true).open(path).context(OpenSnafu { path: path.to_path_buf() })
 }
 
-/// The log as the log window shows it: one text, so that any part of it can be selected and copied.
-#[derive(Debug, Default)]
+/// The log as the log window shows it: all of it as one text, so that any part can be selected, searched and
+/// copied. Only a log of more than [`Self::MAX_BYTES`] loses its oldest lines, to not fill the memory.
+#[derive(Debug)]
 pub(crate) struct LogText {
     /// The lines, without a line break after the last one.
     text: String,
-    lines: usize,
+    max_bytes: usize,
+    /// Goes up when the text did more than grow: the editor reads all of it again then.
+    version: u64,
     /// How many chars were dropped from the start since [`Self::take_dropped`].
     dropped: usize,
 }
 
-impl LogText {
-    /// How many lines are kept when old ones are dropped.
-    const KEPT_LINES: usize = 600;
-    /// How many more there may be before that: dropping moves the whole text, so not at every line.
-    const SLACK_LINES: usize = 100;
+impl Default for LogText {
+    fn default() -> Self {
+        Self::with_max_bytes(Self::MAX_BYTES)
+    }
+}
 
-    /// Adds `line` (without its line break), and drops the oldest lines once there are too many.
+impl LogText {
+    /// The most text kept. A line has some 120 bytes: 800,000 lines or more.
+    const MAX_BYTES: usize = 100 << 20;
+
+    const fn with_max_bytes(max_bytes: usize) -> Self {
+        Self { text: String::new(), max_bytes, version: 0, dropped: 0 }
+    }
+
+    /// Adds `line` (without its line break), and drops the oldest lines once the text is too long.
     pub(crate) fn push_line(&mut self, line: &str) {
-        if self.lines > 0 {
+        if !self.text.is_empty() {
             self.text.push('\n');
         }
         self.text.push_str(line);
-        self.lines += 1;
 
-        if self.lines > Self::KEPT_LINES + Self::SLACK_LINES {
-            self.drop_lines(self.lines - Self::KEPT_LINES);
+        if self.text.len() > self.max_bytes {
+            self.drop_oldest();
         }
     }
 
-    /// Drops the `count` oldest lines.
-    fn drop_lines(&mut self, count: usize) {
-        let last_break = count.checked_sub(1).and_then(|nth| self.text.match_indices('\n').nth(nth));
-        let Some((at, _)) = last_break else { return };
-        self.dropped += self.text.drain(..=at).count();
-        self.lines -= count;
+    /// Drops a fifth of the text, up to a line break: dropping moves the whole text, so not at every line.
+    fn drop_oldest(&mut self) {
+        let at_least = self.max_bytes / 5;
+        let line_break = self.text.as_bytes().iter().skip(at_least).position(|byte| *byte == b'\n');
+        let Some(at) = line_break.map(|after| at_least.saturating_add(after)) else { return };
+
+        self.dropped = self.dropped.saturating_add(self.text.drain(..=at).count());
+        self.version = self.version.saturating_add(1);
     }
 
     pub(crate) fn clear(&mut self) {
-        *self = Self::default();
+        self.text = String::new(); // (Gives the memory back too.)
+        (self.version, self.dropped) = (self.version.saturating_add(1), 0);
+    }
+
+    /// See [`egui_code_editor::CodeEditor::text_version`].
+    #[inline]
+    pub(crate) const fn version(&self) -> u64 {
+        self.version
     }
 
     #[inline]
@@ -177,18 +198,19 @@ mod tests {
 
     #[test]
     fn the_oldest_lines_are_dropped() {
-        const MAX: usize = LogText::KEPT_LINES + LogText::SLACK_LINES;
-        let mut log = LogText::default();
-        (0..MAX).for_each(|at| log.push_line(&format!("あ{at}")));
-        assert!(log.as_str().starts_with("あ0\nあ1\n"));
+        let mut log = LogText::with_max_bytes(50);
+        for line in ["あ1", "あ2", "あ3", "あ4", "あ5", "あ6", "あ7", "あ8", "あ9", "日"] {
+            log.push_line(line);
+        }
+        assert!(log.as_str().starts_with("あ1\nあ2\n"));
+        assert_eq!((log.as_str().len(), log.version(), log.take_dropped()), (48, 0, 0));
+
+        log.push_line("last");
+        assert!(log.as_str().starts_with("あ4\n") && log.as_str().ends_with("\n日\nlast"), "{}", log.as_str());
+        assert_eq!((log.version(), log.take_dropped()), (1, "あ1\nあ2\nあ3\n".chars().count()));
         assert_eq!(log.take_dropped(), 0);
 
-        let before = log.as_str().chars().count();
-        log.push_line("last");
-        assert_eq!(log.as_str().lines().count(), LogText::KEPT_LINES);
-        assert!(log.as_str().starts_with("あ101\n") && log.as_str().ends_with("\nlast"));
-        let after = log.as_str().chars().count();
-        assert_eq!(log.take_dropped(), before + "\nlast".len() - after);
-        assert_eq!(log.take_dropped(), 0);
+        log.clear();
+        assert_eq!((log.as_str(), log.version()), ("", 2));
     }
 }
