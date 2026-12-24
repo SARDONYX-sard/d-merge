@@ -8,7 +8,7 @@ use std::{
 };
 
 use gui_shared::settings::pages::patch::behavior::ParserMode;
-use nemesis_diff::{View, normalize, object_patch, resolve};
+use nemesis_diff::{View, laid_out_like, normalize, object_patch, resolve};
 use skyrim_anim_data::packed::Packed;
 
 use super::{
@@ -450,6 +450,12 @@ impl Behavior {
     #[inline]
     pub fn template_object(&self, id: &str) -> Option<TemplateObject<'_>> {
         self.template.get(id)
+    }
+
+    /// The template's text of `id`, to be compared with `text` line by line: its pointer arrays are written as
+    /// those of `text`, so that only the pointers that differ do.
+    pub fn template_text_like(&self, id: &str, text: &str) -> Option<Cow<'_, str>> {
+        self.template_object(id).map(|template| laid_out_like(template.text, text))
     }
 
     /// The current text of `id`: its edit, a new object, or the template object.

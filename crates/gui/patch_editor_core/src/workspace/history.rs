@@ -27,6 +27,7 @@
 use std::collections::BTreeMap;
 
 use fast_hash::HashMap;
+use nemesis_diff::normalize;
 
 use super::{Behavior, Workspace};
 
@@ -283,15 +284,18 @@ impl History {
     /// the template's, if it has the object). See the module docs.
     ///
     /// e.g. template `a`, `b`; #1 makes `b` `B`; the work adds `c` -> `Template`, `Revision(1)`, `Working`
+    ///
+    /// The lines are those of the [`normalize`]d `now`: one pointer per line, in whatever way a text writes them.
     pub fn blame(&self, key: ObjectKey<'_>, template: Option<&str>, now: &str) -> Vec<Origin> {
-        let mut text = template.unwrap_or_default();
+        let mut text = normalize(template.unwrap_or_default());
         let mut origins = vec![Origin::Template; text.lines().count()];
 
         let committed = self.of_object(key).into_iter().rev();
         let committed = committed
             .map(|(revision, change)| (Origin::Revision(revision.number), change.text.as_deref().unwrap_or_default()));
         for (origin, next) in committed.chain([(Origin::Working, now)]) {
-            origins = carry_origins(text, next, &origins, origin);
+            let next = normalize(next);
+            origins = carry_origins(&text, &next, &origins, origin);
             text = next;
         }
         origins

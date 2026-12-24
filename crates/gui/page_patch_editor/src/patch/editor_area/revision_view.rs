@@ -16,6 +16,7 @@
 use egui_code_editor::{DiffView, EditorCommand, Keymap, languages::Xml};
 use egui_widgets::preview_tabs::PreviewTabs;
 use gui_shared::i18n::{I18nKey, I18nMap};
+use nemesis_diff::normalize;
 
 use crate::patch::{
     editor_area::EditorArea,
@@ -83,20 +84,23 @@ impl Views {
 
 /// The text of object `id` of behavior `behavior` at revision `number` (`None`: in the work now).
 /// An object no revision changed is the template's.
+///
+/// Of these views, every text has one pointer per line: the template and the revisions may write their arrays
+/// in different ways, and only what differs in them is a change.
 fn object_text_at(workspace: &Workspace, behavior: usize, id: &str, number: Option<u32>) -> String {
     let Some(of) = workspace.behaviors.get(behavior) else { return String::new() };
     let changed = match number {
         None => of.text(id),
         Some(number) => workspace.history.text_at(number, (&of.meshes_path, id)),
     };
-    changed.or_else(|| of.template_object(id).map(|object| object.text)).unwrap_or_default().to_owned()
+    changed.or_else(|| of.template_object(id).map(|object| object.text)).map(normalize).unwrap_or_default().into_owned()
 }
 
 /// Object `id` of behavior `behavior` as the work has it now, and the revision that last changed
 /// each of its lines, as GitLens says it: `3 days ago  #2 fix the speed`.
 fn blame_of(workspace: &Workspace, behavior: usize, id: &str) -> Option<(String, Vec<String>)> {
     let of = workspace.behaviors.get(behavior)?;
-    let now = of.text(id).unwrap_or_default();
+    let now = normalize(of.text(id).unwrap_or_default());
     let template = of.template_object(id).map(|object| object.text);
 
     let history = &workspace.history;
@@ -109,8 +113,8 @@ fn blame_of(workspace: &Workspace, behavior: usize, id: &str) -> Option<(String,
             |revision| format!("{}  #{number} {}", stdx::time::ago(at, revision.time), revision.message),
         ),
     };
-    let notes = history.blame((&of.meshes_path, id), template, now).into_iter().map(label).collect();
-    Some((now.to_owned(), notes))
+    let notes = history.blame((&of.meshes_path, id), template, &now).into_iter().map(label).collect();
+    Some((now.into_owned(), notes))
 }
 
 /// What the view shown asked for.

@@ -28,6 +28,7 @@ mod format;
 mod hunks;
 pub mod ids;
 mod kept_array;
+mod layout;
 mod rewrite;
 pub mod schema;
 pub mod vars;
@@ -41,6 +42,7 @@ pub use self::{
     format::format_object,
     hunks::{Hunk, line_changes},
     kept_array::{is_in_kept_array, open_kept_arrays},
+    layout::laid_out_like,
 };
 use self::{
     hunks::{Lines, Side},
@@ -113,22 +115,29 @@ pub fn normalize(text: &str) -> Cow<'_, str> {
             continue;
         }
 
-        let mut content_end = start + content.len();
-        if has_several_pointers(trimmed) {
-            let indent = &content[..content.len() - trimmed.len()];
-            let mut pointers = trimmed.split_whitespace().map(|pointer| (offset_in(text, pointer), pointer.len()));
-            content_end = pointers.next().map_or(content_end, |(at, len)| at + len);
-            for (at, len) in pointers {
-                out.replace(content_end..at, "\n");
-                out.insert(at, indent);
-                content_end = at + len;
-            }
-        }
+        let content_end =
+            if has_several_pointers(trimmed) { split_pointers(&mut out, start, line) } else { start + content.len() };
         if &text[content_end..end] != "\n" {
             out.replace(content_end..end, "\n");
         }
     }
     out.finish()
+}
+
+/// Puts each pointer of `line`, which starts at byte `start`, on a line of its own. Returns the byte the last one
+/// ends at: what is behind it stays.
+fn split_pointers(out: &mut Rewrite<'_>, start: usize, line: &str) -> usize {
+    let indent = &line[..line.len() - line.trim_start().len()];
+    let mut end = start;
+    for (nth, pointer) in line.split_whitespace().enumerate() {
+        let at = start + offset_in(line, pointer);
+        if nth > 0 {
+            out.replace(end..at, "\n");
+            out.insert(at, indent);
+        }
+        end = at + pointer.len();
+    }
+    end
 }
 
 /// The byte `part` (a slice of `whole`) starts at in it.

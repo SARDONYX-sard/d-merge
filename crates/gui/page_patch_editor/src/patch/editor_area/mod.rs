@@ -433,8 +433,9 @@ impl EditorArea {
 
     /// `↶` in the inline diff: puts a changed place of object `id` back to the template.
     fn revert_inline(&mut self, (work, active): (&mut Work, usize), id: &str, index: usize) {
-        let Some(template) = work.workspace.behaviors[active].template_object(id) else { return };
-        let text = InlineDiff::revert(template.text, &self.pane.text, index);
+        let behavior = &work.workspace.behaviors[active];
+        let Some(template) = behavior.template_text_like(id, &self.pane.text) else { return };
+        let text = InlineDiff::revert(&template, &self.pane.text, index);
         self.replace_object_text((work, active), id, text);
     }
 
