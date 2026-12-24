@@ -276,17 +276,6 @@ pub(crate) fn user_patch_priority(mods: &[ModItem]) -> usize {
     mods.iter().map(|item| item.priority).max().map_or(0, |last| last + 1)
 }
 
-/// The directory `behavior_merge` reads a mod's patches from. `None`: FNIS, generated from elsewhere.
-pub(crate) fn dir_of_mod(skyrim_data_dir: &str, is_vfs: bool, item: &ModItem) -> Option<String> {
-    let id = &item.id;
-    match item.mod_type {
-        ModType::Nemesis if is_vfs => Some(format!("{skyrim_data_dir}/Nemesis_Engine/mod/{id}")),
-        ModType::NemesisExt if is_vfs => Some(format!("{skyrim_data_dir}/Nemesis_EngineExt/mod/{id}")),
-        ModType::Nemesis | ModType::NemesisExt => Some(id.clone()),
-        ModType::Fnis => None,
-    }
-}
-
 /// Converts the enabled mods into `behavior_merge`'s input.
 ///
 /// IDs become what `behavior_merge` expects:

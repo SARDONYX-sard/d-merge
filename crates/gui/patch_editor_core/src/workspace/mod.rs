@@ -250,6 +250,10 @@ pub struct Workspace {
     /// their events. Those are read as they are, can be looked at and pointed to, and are not edited
     /// or exported: they come with that mod when merging.
     pub ref_mods: Vec<String>,
+    /// The mod codes of the references picked by hand. e.g. `amco`
+    pub pinned_refs: std::collections::BTreeSet<String>,
+    /// Of the user patch: a reference stays though nothing uses it any more. See [`Self::remove_unused_refs`].
+    pub keep_unused_refs: bool,
     /// The version each of [`Self::ref_mods`] says, read with them. See [`Self::ref_check`].
     ///
     /// e.g. `1.2.0`; empty: it says none
@@ -304,6 +308,8 @@ struct WorkspaceFile<'a> {
     /// `None`: a work kept before there was a choice, see [`TemplateScope::of`].
     template_scope: Option<TemplateScope>,
     ref_mods: Cow<'a, [String]>,
+    pinned_refs: Cow<'a, std::collections::BTreeSet<String>>,
+    keep_unused_refs: bool,
     session: Cow<'a, Session>,
     owned: Cow<'a, std::collections::BTreeSet<String>>,
 }
@@ -314,6 +320,8 @@ impl<'a> WorkspaceFile<'a> {
             export_format: Some(workspace.export_format),
             template_scope: Some(workspace.scope),
             ref_mods: Cow::Borrowed(&workspace.ref_mods),
+            pinned_refs: Cow::Borrowed(&workspace.pinned_refs),
+            keep_unused_refs: workspace.keep_unused_refs,
             session: Cow::Borrowed(&workspace.session),
             owned: Cow::Borrowed(&workspace.owned),
         }
@@ -430,6 +438,8 @@ impl Workspace {
         }
         workspace.scope = file.template_scope.unwrap_or_else(|| TemplateScope::of(&workspace));
         workspace.ref_mods = file.ref_mods.into_owned();
+        workspace.pinned_refs = file.pinned_refs.into_owned();
+        workspace.keep_unused_refs = file.keep_unused_refs;
         workspace.session = file.session.into_owned();
         workspace.view =
             std::fs::read_to_string(dir.join(VIEW_FILE)).ok().and_then(|text| sonic_rs::from_str(&text).ok());

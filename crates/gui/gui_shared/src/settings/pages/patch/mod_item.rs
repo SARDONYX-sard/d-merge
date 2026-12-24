@@ -1,4 +1,5 @@
-use mod_info::{ModInfo, ModType};
+use mod_info::ModInfo;
+pub use mod_info::ModType;
 use rayon::{iter::Either, prelude::*};
 
 /// Represents a single mod entry.
@@ -29,6 +30,20 @@ impl ModItem {
     pub fn is_of_code(&self, code: &str) -> bool {
         let last = std::path::Path::new(&self.id).file_name();
         self.mod_type != ModType::Fnis && last.is_some_and(|last| last.eq_ignore_ascii_case(code))
+    }
+
+    /// The directory of its patches. `None`: FNIS, generated from elsewhere. `vfs_data_dir`: the Skyrim data
+    /// directory, in VFS mode.
+    ///
+    /// e.g. the id `aaaa` in `D:/Data` -> `D:/Data/Nemesis_Engine/mod/aaaa`; in manual mode, the id is the directory
+    pub fn patch_dir(&self, vfs_data_dir: Option<&str>) -> Option<String> {
+        let engine = match self.mod_type {
+            ModType::Nemesis => "Nemesis_Engine",
+            ModType::NemesisExt => "Nemesis_EngineExt",
+            ModType::Fnis => return None,
+        };
+        let id = &self.id;
+        Some(vfs_data_dir.map_or_else(|| id.clone(), |data_dir| format!("{data_dir}/{engine}/mod/{id}")))
     }
 }
 
@@ -86,8 +101,6 @@ pub fn inherit_reorder_cast(old: &[ModItem], new: Vec<ModInfo>) -> Vec<ModItem> 
 /// 2. Sort mods alphabetically within each type.
 /// 3. Reassign priorities sequentially starting from `0`.
 pub fn reorder_mods_priorities(mods: &mut [ModItem]) {
-    use mod_info::ModType;
-
     const fn mod_type_rank(mod_type: &ModType) -> u8 {
         match mod_type {
             ModType::Nemesis => 0,

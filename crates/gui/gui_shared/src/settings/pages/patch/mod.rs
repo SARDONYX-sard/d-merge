@@ -49,6 +49,12 @@ impl PatchSettings {
         &self.current_mod_list_settings().skyrim_data_dir
     }
 
+    /// Skyrim data directory in VFS mode, where the ids of the mods are relative to it: see [`ModItem::patch_dir`].
+    #[inline]
+    pub fn vfs_data_dir(&self) -> Option<&str> {
+        matches!(self.behavior.mode, DataMode::Vfs).then(|| self.current_skyrim_data_dir())
+    }
+
     /// Mutable Skyrim data directory for the active mode.
     #[inline]
     pub const fn current_skyrim_data_dir_mut(&mut self) -> &mut String {

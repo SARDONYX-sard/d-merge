@@ -16,7 +16,7 @@ use egui_widgets::{
 use gui_shared::i18n::{I18nKey, I18nMap};
 
 use super::top_bar::BarAsk;
-use crate::patch::{tool::work_state::Work, ui::panels::Panels};
+use crate::patch::{ModChoices, tool::work_state::Work, ui::panels::Panels};
 
 /// Where it goes, which is not for the user to change, and deleting all of it. Returns what was
 /// asked: see [`super::top_bar::apply`].
@@ -24,6 +24,7 @@ pub(in crate::patch) fn user_patch_bar(
     ui: &mut egui::Ui,
     i18n: &I18nMap,
     (work, panels): (&mut Work, &mut Panels),
+    mods: ModChoices<'_>,
 ) -> Vec<BarAsk> {
     let mut asks = Vec::new();
 
@@ -48,7 +49,7 @@ pub(in crate::patch) fn user_patch_bar(
         });
     });
     // What it depends on: the mods its values were taken from, whose objects and names it uses.
-    asks.extend(super::ref_mods::ref_mods_row(ui, i18n, work.with_unused_refs()));
+    asks.extend(super::ref_mods::ref_mods_row(ui, i18n, work.with_unused_refs(), Some(mods)));
     asks
 }
 

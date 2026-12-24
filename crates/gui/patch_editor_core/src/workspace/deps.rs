@@ -41,6 +41,43 @@ fn code_of_ref(dir: &str) -> Option<&str> {
 }
 
 impl Workspace {
+    /// Is the referenced mod `at` of [`Self::ref_mods`] to go by itself? `unused`: [`Self::unused_refs`].
+    ///
+    /// Not one picked or given versions by hand, which may be used later.
+    pub fn is_ref_going(&self, at: usize, unused: &BTreeSet<impl std::borrow::Borrow<str> + Ord>) -> bool {
+        let Some(code) = self.ref_mods.get(at).and_then(|dir| code_of_ref(dir)) else { return false };
+        let has_req =
+            self.info.deps.iter().any(|dep| dep.code.eq_ignore_ascii_case(code) && !dep.req.trim().is_empty());
+        !self.keep_unused_refs && unused.contains(code) && !self.pinned_refs.contains(code) && !has_req
+    }
+
+    /// Removes the references nothing uses, see [`Self::is_ref_going`]. Returns whether there were any.
+    ///
+    /// The behaviors still have what was read of them: reading all the others again would take long.
+    pub fn remove_unused_refs(&mut self) -> bool {
+        let going: Vec<String> = {
+            let unused = self.unused_refs();
+            let going = (0..self.ref_mods.len()).filter(|&at| self.is_ref_going(at, &unused));
+            going.map(|at| self.ref_mods[at].clone()).collect()
+        };
+        for dir in &going {
+            let Some(at) = self.ref_mods.iter().position(|known| known == dir) else { continue };
+            self.ref_mods.remove(at);
+            if at < self.ref_versions.len() {
+                self.ref_versions.remove(at);
+            }
+            if let Some(code) = code_of_ref(dir) {
+                self.info.deps.retain(|dep| !dep.code.eq_ignore_ascii_case(code));
+            }
+        }
+        !going.is_empty()
+    }
+
+    /// The reference at `dir` was picked by hand: it stays though nothing uses it yet.
+    pub fn pin_ref(&mut self, dir: &Path) {
+        self.pinned_refs.extend(dir.to_str().and_then(code_of_ref).map(str::to_owned));
+    }
+
     /// What `deps` says, each mod once by its code: what it said when it was read, and the mods it
     /// refers to, with the versions of them it works with (empty: any). `own_code`, this mod, is left
     /// out.
@@ -117,6 +154,7 @@ impl Workspace {
         }
         let dir = self.ref_mods.remove(at);
         if let Some(code) = code_of_ref(&dir) {
+            self.pinned_refs.remove(code);
             self.info.deps.retain(|dep| !dep.code.eq_ignore_ascii_case(code));
         }
         self.reload_refs();
@@ -181,6 +219,15 @@ mod tests {
         assert_eq!(workspace.unused_refs(), BTreeSet::from(["amco", "colis"]));
         assert_eq!(workspace.deps(USER_PATCH_CODE), [("BFCO", ""), ("colis", ">=1"), ("gone", "")]);
         assert_eq!(workspace.deps("mine").len(), 4, "a mod depends on all of them");
+
+        workspace.pin_ref(Path::new(&dirs[0]));
+        assert!(!workspace.remove_unused_refs(), "picked, used, given versions, not known");
+        workspace.pinned_refs.clear();
+        workspace.keep_unused_refs = true;
+        assert!(!workspace.remove_unused_refs());
+        workspace.keep_unused_refs = false;
+        assert!(workspace.remove_unused_refs());
+        assert_eq!(workspace.ref_mods, dirs[1..]);
 
         workspace.behaviors.clear();
         assert_eq!(workspace.deps(USER_PATCH_CODE), [("colis", ">=1"), ("gone", "")], "taken back");

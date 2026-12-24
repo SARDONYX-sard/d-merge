@@ -6,69 +6,92 @@
 //!
 //! ```text
 //! ▸ References: 7  Flinching (flinch), Precision (colis), …  ⚠ 1   [+]   <- folded: cut to fit
-//! ▾ References: 7                                                 [+]
+//! ▾ References: 7  [x] Remove unused                [Add a mod... ▼]   <- the user patch
 //!   │ Flinching (flinch)  [>=1.2.0] 1.1.0: Not of the versions…  ✖ │  <- open: one per line,
 //!   │ Precision (colis)   [       ]                              ✖ │     scrolled past its height
 //! ```
 //!
-//! A mod nothing of the user patch uses is faint: it can be removed.
+//! The user patch is merged with the mods of the mod list only, so it picks from those, and a mod can be anywhere.
+//!
+//! A mod nothing of the user patch uses is not listed, and is removed once the window closes. Without the check mark,
+//! or if it was picked by hand, it stays, faint.
 //!
 //! What it tells is only told: patching does not stop. See `patch_editor_core::workspace::deps`.
 
-use std::{collections::BTreeSet, path::Path};
+use std::{
+    collections::BTreeSet,
+    path::{Path, PathBuf},
+};
 
 use egui_widgets::{
     HoverMarkdown as _,
-    glass::{Button, Icon, TextEdit},
+    glass::{Button, Checkbox, ComboBox, Icon, TextEdit},
 };
-use gui_shared::i18n::{I18nKey, I18nMap};
+use gui_shared::{
+    i18n::{I18nKey, I18nMap},
+    settings::pages::patch::mod_item::{ModItem, ModType},
+};
 
 use super::top_bar::BarAsk;
-use crate::patch::workspace::{VersionCheck, Workspace};
+use crate::patch::{
+    ModChoices,
+    workspace::{VersionCheck, Workspace},
+};
 
 /// The width of the field of the versions.
 const REQ_WIDTH: f32 = 70.0;
+/// The width of the box of the mods to add.
+const ADD_WIDTH: f32 = 180.0;
+/// The height of that box: of the row's small buttons.
+const ADD_HEIGHT: f32 = 22.0;
 /// The height the open list takes at most: past it, it scrolls.
 const LIST_HEIGHT: f32 = 160.0;
 
 /// The referenced mods (`Workspace::ref_mods`), folded or open (see the module docs), and `[+]` to
 /// add one. Returns what was asked. `unused`: the codes of those nothing uses, see `Work::with_unused_refs`.
+/// `choices`: of the user patch, what can be added.
 pub(in crate::patch) fn ref_mods_row(
     ui: &mut egui::Ui,
     i18n: &I18nMap,
     (workspace, unused): (&mut Workspace, &BTreeSet<String>),
+    choices: Option<ModChoices<'_>>,
 ) -> Vec<BarAsk> {
     let mut asks = Vec::new();
+    let listed: Vec<usize> = (0..workspace.ref_mods.len()).filter(|&at| !workspace.is_ref_going(at, unused)).collect();
+    let hover = i18n.t(if choices.is_some() { I18nKey::RefModsUserPatchHover } else { I18nKey::RefModsHover });
     let id = ui.make_persistent_id("ref_mods_open");
     let mut open = ui.data_mut(|data| *data.get_persisted_mut_or_default::<bool>(id));
 
     ui.horizontal(|ui| {
-        let count = workspace.ref_mods.len();
+        let count = listed.len();
         let chevron = if open { Icon::ChevronDown } else { Icon::ChevronRight };
         if count > 0 && ui.add(Button::new("").glyph(chevron).small()).clicked() {
             open = !open;
             ui.data_mut(|data| data.insert_persisted(id, open));
         }
-        ui.label(format!("{} {count}", i18n.t(I18nKey::RefModsLabel))).on_hover_markdown(i18n.t(I18nKey::RefModsHover));
+        ui.label(format!("{} {count}", i18n.t(I18nKey::RefModsLabel))).on_hover_markdown(hover);
+        if choices.is_some() && remove_unused_box(ui, i18n, workspace) {
+            asks.push(BarAsk::Edited);
+        }
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let add =
-                ui.add(Button::new("").glyph(Icon::Plus).small()).on_hover_markdown(i18n.t(I18nKey::RefModsHover));
-            if add.clicked()
-                && let Some(dir) = gui_shared::rfd::FileDialog::new().pick_folder()
-            {
-                asks.push(BarAsk::AddRef(dir));
-            }
+            let added = if let Some(choices) = choices {
+                pick_from_mods(ui, i18n, choices, (workspace, &listed))
+            } else {
+                let add = ui.add(Button::new("").glyph(Icon::Plus).small()).on_hover_markdown(hover);
+                add.clicked().then(|| gui_shared::rfd::FileDialog::new().pick_folder()).flatten()
+            };
+            asks.extend(added.map(BarAsk::AddRef));
             if !open {
-                folded_summary(ui, i18n, workspace);
+                folded_summary(ui, i18n, (workspace, &listed));
             }
         });
     });
 
-    if open && !workspace.ref_mods.is_empty() {
+    if open && !listed.is_empty() {
         egui::Frame::group(ui.style()).show(ui, |ui| {
             egui::ScrollArea::vertical().max_height(LIST_HEIGHT).auto_shrink([false, true]).show(ui, |ui| {
-                for at in 0..workspace.ref_mods.len() {
+                for &at in &listed {
                     ui.horizontal(|ui| asks.extend(ref_mod(ui, i18n, (workspace, unused), at)));
                 }
             });
@@ -77,11 +100,53 @@ pub(in crate::patch) fn ref_mods_row(
     asks
 }
 
+/// `[x] Remove unused`. Returns whether it was changed.
+fn remove_unused_box(ui: &mut egui::Ui, i18n: &I18nMap, workspace: &mut Workspace) -> bool {
+    let mut removes = !workspace.keep_unused_refs;
+    let label = Checkbox::new(&mut removes, i18n.t(I18nKey::RefModsRemoveUnused));
+    let changed = ui.add(label).on_hover_markdown(i18n.t(I18nKey::RefModsRemoveUnusedHover)).changed();
+    workspace.keep_unused_refs = !removes;
+    changed
+}
+
+/// `[Add a mod... ▼]`: the mods of the mod list that are not `listed` as references yet, faint if they are off.
+/// Returns the directory of the one picked.
+fn pick_from_mods(
+    ui: &mut egui::Ui,
+    i18n: &I18nMap,
+    choices: ModChoices<'_>,
+    (workspace, listed): (&Workspace, &[usize]),
+) -> Option<PathBuf> {
+    let mods = addable(choices.list, workspace, listed);
+    let name = |at: usize| {
+        let item = mods[at];
+        let code = Path::new(&item.id).file_name().unwrap_or_default().to_string_lossy();
+        let name = egui::RichText::new(format!("{} ({code})", item.name));
+        if item.enabled { name } else { name.weak() }
+    };
+
+    let mut picked = usize::MAX;
+    let select = ComboBox::from_id_salt("ref_mods_add").width(ADD_WIDTH).trigger_height(ADD_HEIGHT);
+    let select = select.placeholder(i18n.t(I18nKey::RefModsAdd)).search_hint(i18n.t(I18nKey::SearchLabel));
+    ui.add_enabled_ui(!mods.is_empty(), |ui| select.show_index(ui, &mut picked, mods.len(), name));
+    mods.get(picked)?.patch_dir(choices.vfs_data_dir).map(PathBuf::from)
+}
+
+/// The mods of `list` with patches that are not `listed` as references yet.
+fn addable<'l>(list: &'l [ModItem], workspace: &Workspace, listed: &[usize]) -> Vec<&'l ModItem> {
+    let is_listed = |item: &ModItem| {
+        let mut codes = listed.iter().filter_map(|&at| Path::new(&workspace.ref_mods[at]).file_name()?.to_str());
+        codes.any(|code| item.is_of_code(code))
+    };
+    list.iter().filter(|item| item.mod_type != ModType::Fnis && !is_listed(item)).collect()
+}
+
 /// `Flinching (flinch), Precision (colis), …  ⚠ 1`, right to left: how many have a problem, then the
 /// names cut to the room left (all of them on hover).
-fn folded_summary(ui: &mut egui::Ui, i18n: &I18nMap, workspace: &Workspace) {
-    let problems: Vec<String> = (0..workspace.ref_mods.len())
-        .filter_map(|at| {
+fn folded_summary(ui: &mut egui::Ui, i18n: &I18nMap, (workspace, listed): (&Workspace, &[usize])) {
+    let problems: Vec<String> = listed
+        .iter()
+        .filter_map(|&at| {
             let (check, version) = workspace.ref_check(at)?;
             let problem = version_problem(i18n, check, version)?;
             Some(format!("{}: {problem}", ref_mod_name(&workspace.ref_mods[at])))
@@ -92,7 +157,7 @@ fn folded_summary(ui: &mut egui::Ui, i18n: &I18nMap, workspace: &Workspace) {
         mark.on_hover_text(problems.join("\n"));
     }
 
-    let names: Vec<String> = workspace.ref_mods.iter().map(|dir| ref_mod_name(dir)).collect();
+    let names: Vec<String> = listed.iter().map(|&at| ref_mod_name(&workspace.ref_mods[at])).collect();
     let names = names.join(", ");
     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
         ui.add(egui::Label::new(egui::RichText::new(&names).weak()).truncate()).on_hover_text(&names);
@@ -165,12 +230,28 @@ fn ref_mod_name(dir: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::ref_mod_name;
+    use super::*;
 
     /// The function docs' examples.
     #[test]
     fn a_referenced_mod_shows_its_mod_s_name_and_code() {
         assert_eq!(ref_mod_name("D:/MO2/mods/Flinching/Nemesis_Engine/mod/flinch"), "Flinching (flinch)");
         assert_eq!(ref_mod_name("flinch"), "flinch");
+    }
+
+    /// Of the mod list, on or off: not FNIS, which has nothing to refer to, nor what is listed already.
+    #[test]
+    fn only_mods_of_the_list_not_listed_yet_can_be_added() {
+        let item = |id: &str, mod_type| ModItem { id: id.to_owned(), mod_type, ..ModItem::default() };
+        let list = [item("amco", ModType::Nemesis), item("fnis", ModType::Fnis), item("bfco", ModType::NemesisExt)];
+        let mut workspace = Workspace::default();
+        workspace.ref_mods.push("D:/Data/Nemesis_Engine/mod/amco".to_owned());
+
+        let ids = |listed: &[usize]| -> Vec<&str> {
+            addable(&list, &workspace, listed).into_iter().map(|item| item.id.as_str()).collect()
+        };
+        assert_eq!(ids(&[0]), ["bfco"]);
+        assert_eq!(ids(&[]), ["amco", "bfco"], "one that is going can be picked to stay");
+        assert_eq!(list[2].patch_dir(Some("D:/Data")).unwrap(), "D:/Data/Nemesis_EngineExt/mod/bfco");
     }
 }

@@ -113,6 +113,6 @@ fn patch_paths(patch: &gui_shared::settings::pages::patch::PatchSettings) -> pag
     page_patch_editor::PatchPaths {
         patch_output_dir: patch.current_output_dir(),
         template_dir: &patch.behavior.template_dir,
-        mod_list: patch.mod_list(),
+        mods: page_patch_editor::ModChoices { list: patch.mod_list(), vfs_data_dir: patch.vfs_data_dir() },
     }
 }

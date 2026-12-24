@@ -249,13 +249,12 @@ impl PatchPage {
             return;
         }
         self.rescan_wanted = false;
-        let is_vfs = settings.behavior.mode == DataMode::Vfs;
-        let data_dir = settings.current_skyrim_data_dir();
+        let vfs_data_dir = settings.vfs_data_dir();
         let mods = settings.mod_list().iter().filter(|item| item.enabled).map(|item| ScannedMod {
             id: item.id.clone(),
             name: item.name.clone(),
             priority: item.priority,
-            dir: run::dir_of_mod(data_dir, is_vfs, item),
+            dir: item.patch_dir(vfs_data_dir),
         });
         let mut mods: Vec<ScannedMod> = mods.collect();
         if run::uses_user_patch(settings) {

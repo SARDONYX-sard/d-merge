@@ -161,6 +161,19 @@ impl Work {
         (&mut self.workspace, unused)
     }
 
+    /// The references of the user patch that nothing uses go, if that is wanted. Returns whether there were any.
+    ///
+    /// Only once its window closes: until then an undo can bring back what uses them. What was read of them stays in
+    /// the behaviors, so the work is to be read again.
+    pub(in crate::patch) fn remove_unused_refs(&mut self) -> bool {
+        let is_read = self.job.is_none() && self.user_patch_error.is_none() && self.place.loaded_for.is_some();
+        let removed = self.user_patch && is_read && self.workspace.remove_unused_refs();
+        if removed {
+            self.mark_dirty();
+        }
+        removed
+    }
+
     /// The text of object `id` changed, or it was added or deleted: `names` takes that one in.
     pub(in crate::patch) fn object_changed(&mut self, id: &str) {
         self.names.changed(id);

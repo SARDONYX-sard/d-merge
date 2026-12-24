@@ -82,8 +82,16 @@ pub struct PatchPaths<'a> {
     pub patch_output_dir: &'a str,
     /// `settings.behavior.template_dir` (absolute or relative).
     pub template_dir: &'a str,
-    /// The patch page's mods: the user patch can use what mods that are off now add.
-    pub mod_list: &'a [ModItem],
+    /// The user patch is merged with these only, so it references no others.
+    pub mods: ModChoices<'a>,
+}
+
+/// The patch page's mods, on or off.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ModChoices<'a> {
+    pub list: &'a [ModItem],
+    /// See [`ModItem::patch_dir`].
+    pub vfs_data_dir: Option<&'a str>,
 }
 
 /// See the module docs.
@@ -210,7 +218,7 @@ impl PatchTool {
         // The user patch window, above the page, has the keys while it is open.
         let keys = (!self.user_patch.open).then_some(keys);
         self.take_key_commands(ui.ctx(), keys, i18n, notify);
-        self.draw(ui, i18n, notify);
+        self.draw(ui, i18n, notify, ModChoices::default());
 
         self.editor.write_options(editor);
         self.save_view(notify, i18n);
@@ -358,7 +366,8 @@ impl PatchTool {
     }
 
     /// The bar, the side bar and the editor; or the start screen, or how far a job is.
-    fn draw(&mut self, ui: &mut egui::Ui, i18n: &I18nMap, notify: &mut Notification) {
+    /// `mods`: what the user patch can reference.
+    fn draw(&mut self, ui: &mut egui::Ui, i18n: &I18nMap, notify: &mut Notification, mods: ModChoices<'_>) {
         // The work is on another thread: only how far it is.
         if let Some(job) = self.work.job() {
             ui::job_progress(ui, i18n, job);
@@ -374,7 +383,7 @@ impl PatchTool {
         let start = !user_patch && !self.work.place.is_open();
         let parts = (&mut self.work, &mut self.panels);
         let asks = if user_patch {
-            ui::user_patch::user_patch_bar(ui, i18n, parts)
+            ui::user_patch::user_patch_bar(ui, i18n, parts, mods)
         } else if start {
             ui::start_screen::start_screen(ui, i18n, (&*parts.0, parts.1), notify)
         } else {
@@ -620,19 +629,22 @@ impl PatchTool {
 
     /// The user patch's tool is left (closed, or another one): what `Edit...` proposed goes unless
     /// edited, and the rest is saved.
-    fn leave_user_patch(&mut self, notify: &mut Notification, i18n: &I18nMap) {
+    /// Returns whether references nothing uses were removed: the work has to be read again then.
+    fn leave_user_patch(&mut self, notify: &mut Notification, i18n: &I18nMap) -> bool {
         user_patch::undo_unedited_draft((&mut self.work, &mut self.editor, &mut self.sel));
+        let removed = self.work.remove_unused_refs();
         let shown = self.editor.shown(&self.sel);
         self.work.save_now(shown, notify, i18n);
+        removed
     }
 
     /// The window was closed: what it wrote is for the conflict check to see now, not at each pause.
     fn close_user_patch(&mut self, notify: &mut Notification, i18n: &I18nMap) {
         let Some(tool) = &mut self.user_patch.tool else { return };
-        tool.leave_user_patch(notify, i18n);
+        let removed_refs = tool.leave_user_patch(notify, i18n);
         self.work.user_patch_written |= std::mem::take(&mut tool.work.mod_written);
-        if tool.work.user_patch_error.is_some() {
-            self.user_patch.tool = None; // retry from disk on the next open
+        if removed_refs || tool.work.user_patch_error.is_some() {
+            self.user_patch.tool = None; // read from disk on the next open
         }
     }
 
@@ -659,7 +671,7 @@ impl PatchTool {
 
         if let Some(tool) = &mut tool {
             tool.problems.open |= show_problems;
-            if tool.work.follow_mod_list(paths.mod_list) {
+            if tool.work.follow_mod_list(paths.mods.list) {
                 tool.editor.reload();
             }
         }
@@ -684,7 +696,7 @@ impl PatchTool {
                             bulk.mark_resolved(resolved.iter().map(|&at| &requests[at]));
                             bulk_written = true;
                         }
-                        tool.user_patch_ui(ui, i18n, notify, editor, keys);
+                        tool.user_patch_ui(ui, (i18n, paths.mods), notify, editor, keys);
                     }
                     None => {
                         ui.colored_label(ui.visuals().warn_fg_color, i18n.t(I18nKey::WorkNeedPatchOutput));
@@ -709,7 +721,7 @@ impl PatchTool {
     fn user_patch_ui(
         &mut self,
         ui: &mut egui::Ui,
-        i18n: &I18nMap,
+        (i18n, mods): (&I18nMap, ModChoices<'_>),
         notify: &mut Notification,
         editor: &mut LspOptions,
         keys: &mut keybinding::Keybindings,
@@ -727,7 +739,7 @@ impl PatchTool {
         }
         self.problems.diagnose(&self.work);
         self.take_key_commands(ui.ctx(), Some(keys), i18n, notify);
-        self.draw(ui, i18n, notify);
+        self.draw(ui, i18n, notify, mods);
         self.editor.write_options(editor);
         self.save_view(notify, i18n);
     }
@@ -845,7 +857,7 @@ mod tests {
             for id in ids {
                 println!("{active} {id}");
                 tool.sel.selected = Some(id.as_str().into());
-                egui::__run_test_ui(|ui| tool.draw(ui, &i18n, &mut Notification::default()));
+                egui::__run_test_ui(|ui| tool.draw(ui, &i18n, &mut Notification::default(), ModChoices::default()));
                 if tool.work.workspace.behaviors[active].is_anim_data() {
                     continue; // listed per actor, not in the tree
                 }
@@ -884,7 +896,7 @@ mod work_tests {
         assert!(main.user_patch.tool.is_none());
 
         let output = dir.display().to_string();
-        let paths = PatchPaths { patch_output_dir: &output, template_dir: "", mod_list: &[] };
+        let paths = PatchPaths { patch_output_dir: &output, template_dir: "", mods: ModChoices::default() };
         let settings = PatchEditorSettings {
             mod_code: "upatch".into(),
             recent: vec![RecentWork { mod_code: " UPATCH ".into(), output: output.clone() }],
@@ -1161,7 +1173,7 @@ mod user_patch_tests {
     use super::*;
 
     fn paths(output: &str) -> PatchPaths<'_> {
-        PatchPaths { patch_output_dir: output, template_dir: "", mod_list: &[] }
+        PatchPaths { patch_output_dir: output, template_dir: "", mods: ModChoices::default() }
     }
 
     #[test]
@@ -1257,8 +1269,11 @@ mod user_patch_tests {
         tool.work.mark_dirty();
 
         main.close_user_patch(&mut notify, &i18n);
-        let tool = main.user_patch.tool.as_ref().unwrap();
-        let text = tool.work.workspace.behaviors[0].text("D~1/Idle~m$0.txt").map(str::to_owned);
+        assert!(main.user_patch.tool.is_none(), "read again without the mod, of which only the value was taken");
+        let tool = main.user_patch_tool(paths(&dir.join("out").display().to_string()), &mut notify, &i18n);
+        let workspace = &tool.work.workspace;
+        let text = workspace.behaviors[0].text("D~1/Idle~m$0.txt").map(str::to_owned);
+        assert!(workspace.ref_mods.is_empty());
         let wrote = main.take_user_patch_written();
         let exported =
             dir.join("out/.d_merge/user_patch/Nemesis_EngineExt/mod/upatch/animationdatasinglefile/D~1/Idle~m$0.txt");

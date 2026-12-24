@@ -157,7 +157,7 @@ fn project_form(
     }
 
     asks.extend(source_row(ui, i18n, work.place.mod_dir.trim(), notify));
-    asks.extend(super::ref_mods::ref_mods_row(ui, i18n, work.with_unused_refs()));
+    asks.extend(super::ref_mods::ref_mods_row(ui, i18n, work.with_unused_refs(), None));
 
     ui.horizontal_wrapped(|ui| {
         // It is in the ids of the new objects and the names of the folders: renamed, not typed over.
@@ -238,6 +238,7 @@ pub(in crate::patch) fn apply(
         BarAsk::AddRef(dir) => {
             let code = work.place.mod_code.trim().to_owned();
             work.workspace.add_ref(&dir, &code);
+            work.workspace.pin_ref(&dir);
             return Some(refs_changed(work));
         }
 

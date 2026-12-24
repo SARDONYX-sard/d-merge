@@ -1502,6 +1502,9 @@ pub enum I18nKey {
     /// Not of the versions this mod works with
     RefModVersionUnmet,
 
+    /// Add a mod...
+    RefModsAdd,
+
     /// The mods this one depends on: an add-on's base, or the mods a user patch takes values from. `+` adds one: its root, or its patch directory.
     ///
     /// # Notes
@@ -1511,6 +1514,22 @@ pub enum I18nKey {
 
     /// References:
     RefModsLabel,
+
+    /// Remove unused
+    RefModsRemoveUnused,
+
+    /// Removes the references that nothing in the user patch uses, e.g. after a change was taken back.
+    ///
+    /// # Notes
+    /// - They leave the list at once, and are removed when this window closes: until then, an undo brings them back
+    /// - Those added from the list or given versions by hand stay
+    RefModsRemoveUnusedHover,
+
+    /// The mods whose objects, events and variables the user patch can use. A mod of a conflict you decided is added by itself, others from the list on the right (faint: off in the mod list).
+    ///
+    /// # Notes
+    /// - They are not edited or written: they come with those mods when merging
+    RefModsUserPatchHover,
 
     /// Read only: an object of a referenced mod.
     RefReadOnly,

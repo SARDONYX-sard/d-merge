@@ -15,7 +15,7 @@ use gui_shared::{
     settings::{pages, ui},
 };
 
-pub use self::patch::PatchPaths;
+pub use self::patch::{ModChoices, PatchPaths};
 use self::{crc::CrcTool, patch::PatchTool};
 
 /// What the page borrows from the app for one frame.

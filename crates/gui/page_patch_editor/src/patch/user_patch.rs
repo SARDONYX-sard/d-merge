@@ -199,6 +199,7 @@ impl Work {
         self.draft = None;
         self.workspace.behaviors.clear();
         self.workspace.ref_mods.clear();
+        self.workspace.pinned_refs.clear();
         self.workspace.own_all(Path::new(&self.place.output), USER_PATCH_CODE);
         self.reset_names();
         match self.write_user_patch() {
@@ -317,7 +318,7 @@ mod tests {
     use super::*;
 
     fn paths(output: &str) -> PatchPaths<'_> {
-        PatchPaths { patch_output_dir: output, template_dir: "", mod_list: &[] }
+        PatchPaths { patch_output_dir: output, template_dir: "", mods: crate::patch::ModChoices::default() }
     }
 
     #[test]
