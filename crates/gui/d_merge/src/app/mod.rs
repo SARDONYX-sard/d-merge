@@ -20,6 +20,7 @@ use page_patch::{PatchPage, PatchPollCtx};
 use page_patch_editor::PatchEditorPage;
 use parking_lot::RwLock;
 
+pub(crate) use self::background_image::paint_other_windows;
 use crate::{
     app::log::LogQueueLock,
     ui::{notify::Notification, theme::ThemeManager},
