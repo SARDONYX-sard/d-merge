@@ -1189,7 +1189,7 @@ dependencies = [
 [[package]]
 name = "egui_code_editor"
 version = "0.1.0"
-source = "git+https://github.com/SARDONYX-sard/egui_widgets?rev=f7688b7ce79f0cd556353e3044870111cc3dd546#f7688b7ce79f0cd556353e3044870111cc3dd546"
+source = "git+https://github.com/SARDONYX-sard/egui_widgets?rev=008528d71d7be7e0d79214932b659d6fcc78aa4f#008528d71d7be7e0d79214932b659d6fcc78aa4f"
 dependencies = [
  "egui",
  "egui_widgets",
@@ -1212,7 +1212,7 @@ dependencies = [
 [[package]]
 name = "egui_dock_area"
 version = "0.1.0"
-source = "git+https://github.com/SARDONYX-sard/egui_widgets?rev=f7688b7ce79f0cd556353e3044870111cc3dd546#f7688b7ce79f0cd556353e3044870111cc3dd546"
+source = "git+https://github.com/SARDONYX-sard/egui_widgets?rev=008528d71d7be7e0d79214932b659d6fcc78aa4f#008528d71d7be7e0d79214932b659d6fcc78aa4f"
 dependencies = [
  "egui",
 ]
@@ -1235,7 +1235,7 @@ dependencies = [
 [[package]]
 name = "egui_glass"
 version = "0.1.0"
-source = "git+https://github.com/SARDONYX-sard/egui_widgets?rev=f7688b7ce79f0cd556353e3044870111cc3dd546#f7688b7ce79f0cd556353e3044870111cc3dd546"
+source = "git+https://github.com/SARDONYX-sard/egui_widgets?rev=008528d71d7be7e0d79214932b659d6fcc78aa4f#008528d71d7be7e0d79214932b659d6fcc78aa4f"
 dependencies = [
  "egui",
  "raw-window-handle",
@@ -1285,7 +1285,7 @@ dependencies = [
 [[package]]
 name = "egui_tree"
 version = "0.1.0"
-source = "git+https://github.com/SARDONYX-sard/egui_widgets?rev=f7688b7ce79f0cd556353e3044870111cc3dd546#f7688b7ce79f0cd556353e3044870111cc3dd546"
+source = "git+https://github.com/SARDONYX-sard/egui_widgets?rev=008528d71d7be7e0d79214932b659d6fcc78aa4f#008528d71d7be7e0d79214932b659d6fcc78aa4f"
 dependencies = [
  "egui",
 ]
@@ -1293,7 +1293,7 @@ dependencies = [
 [[package]]
 name = "egui_widgets"
 version = "0.1.0"
-source = "git+https://github.com/SARDONYX-sard/egui_widgets?rev=f7688b7ce79f0cd556353e3044870111cc3dd546#f7688b7ce79f0cd556353e3044870111cc3dd546"
+source = "git+https://github.com/SARDONYX-sard/egui_widgets?rev=008528d71d7be7e0d79214932b659d6fcc78aa4f#008528d71d7be7e0d79214932b659d6fcc78aa4f"
 dependencies = [
  "egui",
  "egui_glass",
