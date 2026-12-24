@@ -28,7 +28,7 @@ pub struct TemplateObject<'a> {
 }
 
 /// See the module docs.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Template {
     text: String,
     objects: Vec<Spans>,

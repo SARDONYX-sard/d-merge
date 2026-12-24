@@ -27,6 +27,7 @@ mod locations;
 mod mod_info;
 pub mod pandora;
 pub mod rename;
+mod shared;
 pub mod template;
 
 use std::{

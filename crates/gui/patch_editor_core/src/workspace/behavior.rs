@@ -4,6 +4,7 @@ use std::{
     borrow::Cow,
     collections::BTreeMap,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 use gui_shared::settings::pages::patch::behavior::ParserMode;
@@ -13,7 +14,7 @@ use skyrim_anim_data::packed::Packed;
 use super::{
     ExportFormat,
     locations::{file_name_of, file_stem, joined, meshes_path, nemesis_folder},
-    read_dir, read_text,
+    read_dir, read_text, shared,
     template::{Template, TemplateObject},
 };
 
@@ -37,7 +38,8 @@ pub struct Behavior {
     pub meshes_path: String,
     /// The Nemesis folder, if Nemesis supports this template.
     pub nemesis: Option<(String, bool)>,
-    pub template: Template,
+    /// Shared by the works that have it open: see [`shared`].
+    pub template: Arc<Template>,
     /// Edited template objects: id -> object text.
     pub edits: BTreeMap<String, String>,
     /// New objects: `#code$N` -> object text.
@@ -116,70 +118,64 @@ fn with_lf(bytes: Vec<u8>) -> String {
     if text.contains('\r') { text.replace("\r\n", "\n") } else { text }
 }
 
+/// The sets of the anim set data.
+fn read_anim_sets(path: &Path) -> Result<Template, String> {
+    let error = |e: String| format!("{}: {e}", path.display());
+    let bytes = std::fs::read(path).map_err(|e| error(e.to_string()))?;
+    let text = Packed::read(&bytes).map_err(|e| error(e.to_string()))?.to_text();
+
+    let mut template = Template::default();
+    for set in nemesis_diff::asdsf::anim_sets(&text).map_err(error)? {
+        let (id, class, name) = (&set.id(), &set.project, &set.file);
+        template.push(TemplateObject { id, class, name, text: &set.text });
+    }
+    template.shrink_to_fit();
+    Ok(template)
+}
+
+/// The objects of a behavior.
+fn read_objects(path: &Path) -> Result<Template, String> {
+    let error = |e: String| format!("{}: {e}", path.display());
+    let bytes = std::fs::read(path).map_err(|e| error(e.to_string()))?;
+
+    let is_extension = |other: &str| path.extension().is_some_and(|e| e.eq_ignore_ascii_case(other));
+    let xml = if is_extension("hkx") {
+        hkx_io::template_xml(&bytes, path).map_err(|e| e.to_string())?
+    } else if is_extension("xml") {
+        with_lf(bytes)
+    } else {
+        // Without its objects, every edit would look like a new object, and every link broken.
+        return Err(error("a template is a .hkx or .xml file".to_owned()));
+    };
+    Ok(Template::from_xml(xml))
+}
+
 impl Behavior {
-    /// Reads and indexes the template (behavior xml, or the anim set data).
+    /// Reads and indexes the template (behavior xml, or the anim set data), unless another work has it open.
     /// A `.hkx` (d-merge's shipped template) is converted to XML first, with the ids of hkxcmd.
     ///
     /// # Errors
     /// The template could not be read or parsed.
     pub fn open(template_path: &Path) -> Result<Self, String> {
-        if template_path.file_stem().is_some_and(|s| s.eq_ignore_ascii_case(ADSF)) {
-            return Ok(Self {
-                name: ADSF.to_string(),
-                template_path: template_path.to_path_buf(),
-                meshes_path: format!("meshes/{ADSF}.bin"),
-                nemesis: Some((ADSF.to_string(), false)),
-                template: Template::default(),
-                edits: BTreeMap::new(),
-                added: BTreeMap::new(),
-                asdsf: false,
-                adsf: true,
-                refs: BTreeMap::new(),
-                ref_events: Vec::new(),
-                ref_variables: Vec::new(),
-                pandora_doc: None,
-                pandora_file: None,
-                pandora_doc_ids: Vec::new(),
-            });
+        let is_stem = |other: &str| template_path.file_stem().is_some_and(|stem| stem.eq_ignore_ascii_case(other));
+        if is_stem(ADSF) {
+            let mut adsf = Self::new(template_path, Arc::default());
+            (adsf.adsf, adsf.meshes_path) = (true, format!("meshes/{ADSF}.bin"));
+            (adsf.name, adsf.nemesis) = (ADSF.to_owned(), Some((ADSF.to_owned(), false)));
+            return Ok(adsf);
         }
-        let asdsf = template_path.file_stem().is_some_and(|s| s.eq_ignore_ascii_case(ASDSF));
-        let error = |e: String| format!("{}: {e}", template_path.display());
-        let bytes = std::fs::read(template_path).map_err(|e| error(e.to_string()))?;
-        if asdsf {
-            let text = Packed::read(&bytes).map_err(|e| error(e.to_string()))?.to_text();
-            let mut template = Template::default();
-            for set in nemesis_diff::asdsf::anim_sets(&text).map_err(error)? {
-                let (id, class, name) = (&set.id(), &set.project, &set.file);
-                template.push(TemplateObject { id, class, name, text: &set.text });
-            }
-            template.shrink_to_fit();
-            return Ok(Self {
-                name: ASDSF.to_string(),
-                template_path: template_path.to_path_buf(),
-                meshes_path: meshes_path(template_path),
-                nemesis: Some((ASDSF.to_string(), false)),
-                template,
-                edits: BTreeMap::new(),
-                added: BTreeMap::new(),
-                asdsf: true,
-                adsf: false,
-                refs: BTreeMap::new(),
-                ref_events: Vec::new(),
-                ref_variables: Vec::new(),
-                pandora_doc: None,
-                pandora_file: None,
-                pandora_doc_ids: Vec::new(),
-            });
+        if is_stem(ASDSF) {
+            let mut asdsf =
+                Self::new(template_path, shared::template(template_path, || read_anim_sets(template_path))?);
+            asdsf.asdsf = true;
+            (asdsf.name, asdsf.nemesis) = (ASDSF.to_owned(), Some((ASDSF.to_owned(), false)));
+            return Ok(asdsf);
         }
-        let is_extension = |other: &str| template_path.extension().is_some_and(|e| e.eq_ignore_ascii_case(other));
-        let xml = if is_extension("hkx") {
-            hkx_io::template_xml(&bytes, template_path).map_err(|e| e.to_string())?
-        } else if is_extension("xml") {
-            with_lf(bytes)
-        } else {
-            // Without its objects, every edit would look like a new object, and every link broken.
-            return Err(error("a template is a .hkx or .xml file".to_owned()));
-        };
+        Ok(Self::new(template_path, shared::template(template_path, || read_objects(template_path))?))
+    }
+
+    /// Nothing is changed yet. Named as the template of a behavior.
+    fn new(template_path: &Path, template: Arc<Template>) -> Self {
         let meshes_path = meshes_path(template_path);
         let nemesis = nemesis_folder(&meshes_path);
         let stem = template_path.file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
@@ -187,12 +183,12 @@ impl Behavior {
             Some((_, true)) => format!("_1stperson/{stem}"),
             _ => stem,
         };
-        Ok(Self {
+        Self {
             name,
             template_path: template_path.to_path_buf(),
             meshes_path,
             nemesis,
-            template: Template::from_xml(xml),
+            template,
             edits: BTreeMap::new(),
             added: BTreeMap::new(),
             asdsf: false,
@@ -203,7 +199,7 @@ impl Behavior {
             pandora_doc: None,
             pandora_file: None,
             pandora_doc_ids: Vec::new(),
-        })
+        }
     }
 
     /// Not a behavior but animation data: plain text, no objects with pointers, no new objects.
@@ -309,7 +305,7 @@ impl Behavior {
             return;
         }
         let original = resolve(text, View::Original);
-        self.template.push(TemplateObject { id: &id, class: "", name: "", text: &original });
+        Arc::make_mut(&mut self.template).push(TemplateObject { id: &id, class: "", name: "", text: &original });
         self.set_text(&id, &edited);
     }
 
