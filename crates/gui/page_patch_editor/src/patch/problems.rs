@@ -19,6 +19,9 @@
 //! other objects: an edit of `#0106` that adds `#mymod$0` links it. So an edit also checks again the
 //! objects that were or are not linked.
 //!
+//! Deleting an object leaves the pointers to it dangling, so what links to the edited object is checked
+//! again too: `` `#mymod$0` does not exist ``.
+//!
 //! The ids named by number ([`ids`]) depend on the others too: an edit of a state checks again the
 //! states and transitions of its state machine.
 
@@ -189,13 +192,15 @@ impl Problems {
     }
 
     /// The object `id` of behavior `active` changed: it is checked again, and so are the objects that
-    /// were or are not linked (see the module docs). See [`Self::refresh_objects`].
+    /// were or are not linked, and the ones linking to it (see the module docs). See [`Self::refresh_objects`].
     pub(super) fn refresh_in(&mut self, work: &mut Work, active: usize, id: &str) {
         if active >= work.workspace.behaviors.len() {
             return;
         }
         let names = work.names(active);
-        let not_linked = not_linked_ids(&names.graph);
+        let graph = &names.graph;
+        let not_linked = not_linked_ids(graph);
+        let linking = graph.mentioned(id).map_or(&[][..], |node| graph.parents(node));
 
         // (Owned: the list they are read from is changed after.)
         let was_warned = self.warned_not_linked(active);
@@ -205,6 +210,7 @@ impl Problems {
             .chain(not_linked.iter().copied())
             .chain(was_warned.iter().map(String::as_str))
             .chain(index.related(id))
+            .chain(linking.iter().map(|&node| graph.id(node)))
             .collect();
         ids.sort_unstable();
         ids.dedup();
@@ -353,5 +359,42 @@ mod tests {
         work.object_changed("#0100");
         problems.refresh_in(&mut work, 0, "#0100");
         assert!(!is_warned(&problems), "{:?}", problems.list);
+    }
+
+    /// An object is deleted: what points to it is an error at once, though it was not edited.
+    #[test]
+    fn a_pointer_to_a_deleted_object_is_found() {
+        let dir = std::env::temp_dir().join(format!("d_merge_dangling_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let template = dir.join("x.xml");
+        let object = |id: &str, class: &str, field: &str, value: &str| {
+            format!(
+                "\t\t<hkobject name=\"{id}\" class=\"{class}\" signature=\"0x0\">\n\t\t\t<hkparam name=\"{field}\">{value}</hkparam>\n\t\t</hkobject>\n"
+            )
+        };
+        let root = |pointer: &str| object("#0100", "hkbModifierList", "variableBindingSet", pointer);
+        std::fs::write(&template, format!("<hkpackfile>\n{}</hkpackfile>\n", root("null"))).unwrap();
+        let mut behavior = Behavior::open(&template).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        behavior.set_text("#0100", &root("#m$0"));
+        let new = object("#m$0", "hkbVariableBindingSet", "indexOfBindingToEnable", "-1");
+        behavior.added.insert("#m$0".to_owned(), new);
+
+        let mut work = Work::default();
+        work.workspace.behaviors.push(behavior);
+        work.place.mod_code = "m".to_owned();
+        work.place.loaded_for = Some("m".to_owned());
+        work.reset_names();
+        let mut problems = Problems::default();
+        let is_dangling = |problems: &Problems| {
+            let groups = problems.list.iter().flatten().filter(|group| group.id == "#0100");
+            groups.flat_map(|group| &group.problems).any(|problem| problem.message.contains("`#m$0` does not exist"))
+        };
+        problems.diagnose(&work);
+        assert!(!is_dangling(&problems), "{:?}", problems.list);
+
+        assert!(work.revert_or_delete(0, "#m$0"));
+        problems.refresh_in(&mut work, 0, "#m$0");
+        assert!(is_dangling(&problems), "{:?}", problems.list);
     }
 }
