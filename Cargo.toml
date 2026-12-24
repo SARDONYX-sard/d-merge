@@ -116,6 +116,15 @@ tracing_rotation  = { path = "./crates/gui/tracing_rotation" }
 
 
 # NOTE: Set this to lto because there is a part of CI that assumes release dir, and use lto only when the tag is typed.
+# Debug information was most of `target/debug` (`.pdb` and `.rlib`), and old builds of it are never removed.
+[profile.dev]
+# Backtraces still have the file and the line. For the values of variables in a debugger, set it to `true`.
+debug = "line-tables-only"
+
+# The dependencies: nobody steps through them.
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
 # NOTE: Optimizing to the limit reduces the size of the binary, but for some reason,
 # the second async fn cannot be executed, resulting in an error, so it is turned off.
