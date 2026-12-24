@@ -118,10 +118,11 @@ fn read_cached_behavior(entry: &Path, done: &AtomicUsize) -> Result<Option<Behav
     let mut behavior = Behavior::open(&kept_template(Path::new(template.trim())))?;
     done.fetch_add(1, Ordering::Relaxed);
     behavior.pandora_file = std::fs::read_to_string(entry.join("pandora_file")).ok();
-    for file in read_dir(entry)?.filter(|p| p.extension().is_some_and(|e| e == "xml")) {
-        done.fetch_add(1, Ordering::Relaxed);
-        let id = file_stem(&file).replace("%2F", "/");
-        let text = read_text(&file)?;
+
+    let files: Vec<_> = read_dir(entry)?.filter(|p| p.extension().is_some_and(|e| e == "xml")).collect();
+    for (file, text) in files.iter().zip(read_texts(&files, done)) {
+        let id = file_stem(file).replace("%2F", "/");
+        let text = text?;
         if id == PANDORA_DOC {
             behavior.pandora_doc_ids = pandora_patch::doc::doc_object_ids(&text);
             behavior.pandora_doc = Some(text);
@@ -411,7 +412,7 @@ impl Workspace {
         workspace.info = std::fs::read_to_string(dir.join("info.ini")).map(|s| parse_info(&s)).unwrap_or_default();
 
         // Each one reads and indexes a whole template: at the same time, in the order of the directory.
-        let entries: Vec<PathBuf> = read_dir(&dir)?.filter(|p| p.is_dir()).collect();
+        let entries: Vec<PathBuf> = dirs_in(&dir)?.collect();
         let behaviors: Vec<Option<Behavior>> =
             entries.par_iter().map(|entry| read_cached_behavior(entry, done)).collect::<Result<_, String>>()?;
         workspace.behaviors = behaviors.into_iter().flatten().collect();
@@ -536,8 +537,31 @@ impl Workspace {
 }
 
 fn read_dir(dir: &Path) -> Result<impl Iterator<Item = PathBuf> + use<>, String> {
+    Ok(entries_of(dir)?.map(|entry| entry.path()))
+}
+
+/// The directories in `dir`.
+fn dirs_in(dir: &Path) -> Result<impl Iterator<Item = PathBuf> + use<>, String> {
+    Ok(entries_of(dir)?.filter(is_dir).map(|entry| entry.path()))
+}
+
+/// The files in `dir`.
+fn files_in(dir: &Path) -> Result<impl Iterator<Item = PathBuf> + use<>, String> {
+    Ok(entries_of(dir)?.filter(|entry| !is_dir(entry)).map(|entry| entry.path()))
+}
+
+fn entries_of(dir: &Path) -> Result<impl Iterator<Item = std::fs::DirEntry> + use<>, String> {
     let entries = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    Ok(entries.flatten().map(|e| e.path()))
+    Ok(entries.flatten())
+}
+
+/// The listing says it, except for a link: `Path::is_dir` asks the disk for each file, which took half of the time of
+/// importing a mod with thousands of them.
+pub(crate) fn is_dir(entry: &std::fs::DirEntry) -> bool {
+    match entry.file_type() {
+        Ok(kind) if !kind.is_symlink() => kind.is_dir(),
+        _ => entry.path().is_dir(),
+    }
 }
 
 /// UTF-8 (lossy) without `\r`.
@@ -546,7 +570,26 @@ fn read_dir(dir: &Path) -> Result<impl Iterator<Item = PathBuf> + use<>, String>
 /// The file could not be read.
 pub fn read_text(path: &Path) -> Result<String, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok(String::from_utf8_lossy(&bytes).replace("\r\n", "\n"))
+    Ok(with_lf(bytes))
+}
+
+/// [`read_text`] of each of `files`, in their order, counted in `done`.
+///
+/// They are read at the same time: a mod has thousands of small files, and opening one takes longer than reading it.
+/// e.g. the 2,584 of the animation data of Beyond Skyrim one after the other took 0.35 s.
+fn read_texts(files: &[PathBuf], done: &AtomicUsize) -> Vec<Result<String, String>> {
+    let read = |file: &PathBuf| {
+        let text = read_text(file);
+        done.fetch_add(1, Ordering::Relaxed);
+        text
+    };
+    files.par_iter().map(read).collect()
+}
+
+/// The text of a file, with `\n` only. It is copied only if it has another line end, or is not UTF-8.
+fn with_lf(bytes: Vec<u8>) -> String {
+    let text = String::from_utf8(bytes).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned());
+    if text.contains('\r') { text.replace("\r\n", "\n") } else { text }
 }
 
 fn write(path: &Path, text: &str) -> Result<(), String> {

@@ -152,7 +152,7 @@ pub fn anim_hkx_files(mod_root: &Path) -> Vec<String> {
         let Ok(entries) = std::fs::read_dir(&folder) else { continue };
         for entry in entries.flatten() {
             let path = entry.path();
-            if path.is_dir() {
+            if crate::workspace::is_dir(&entry) {
                 folders.push(path);
             } else if let Some(hkx) = path.strip_prefix(mod_root).ok().and_then(anim_hkx_path) {
                 found.push(hkx);

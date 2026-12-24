@@ -89,8 +89,9 @@ pub fn stand_ins(mod_root: &std::path::Path, original: &str) -> Vec<std::path::P
         [Replacer::Dar, Replacer::Oar].map(|r| animations_dir.join(r.folder())).into();
     while let Some(dir) = dirs.pop() {
         let Ok(entries) = std::fs::read_dir(&dir) else { continue };
-        for path in entries.flatten().map(|entry| entry.path()) {
-            if path.is_dir() {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if crate::workspace::is_dir(&entry) {
                 dirs.push(path);
                 continue;
             }

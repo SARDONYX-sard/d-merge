@@ -5,9 +5,8 @@ use std::path::{Path, PathBuf};
 pub use stdx::path::joined;
 
 use super::{
-    ExportFormat,
+    ExportFormat, dirs_in, entries_of, is_dir,
     mod_info::{pandora_info, parse_info},
-    read_dir,
 };
 
 /// The directories of a mod's root that hold Nemesis patches, in `<engine>/mod/<code>`.
@@ -35,8 +34,7 @@ fn mods_dir(selected: &Path, engine: &str) -> PathBuf {
 /// e.g. `mods/Paraglider` containing `Nemesis_Engine/mod/para/` -> itself;
 /// `mods/Paraglider/Nemesis_Engine/mod/para` -> `mods/Paraglider`.
 pub fn mod_root_of(selected: &Path) -> Option<PathBuf> {
-    let has_code =
-        |engine: &str| read_dir(&mods_dir(selected, engine)).is_ok_and(|mut codes| codes.any(|path| path.is_dir()));
+    let has_code = |engine: &str| dirs_in(&mods_dir(selected, engine)).is_ok_and(|mut codes| codes.next().is_some());
     if SOURCES.iter().any(|engine| has_code(engine)) {
         return Some(selected.to_path_buf());
     }
@@ -79,8 +77,8 @@ pub fn mod_codes_of_root(selected: &Path) -> Vec<ModCode> {
     let mut codes: Vec<ModCode> = Vec::new();
     for engine in SOURCES {
         let mods = mods_dir(selected, engine);
-        let Ok(entries) = read_dir(&mods) else { continue };
-        for dir in entries.filter(|path| path.is_dir()) {
+        let Ok(dirs) = dirs_in(&mods) else { continue };
+        for dir in dirs {
             let code = file_name_of(&dir);
             if !codes.iter().any(|known| known.code.eq_ignore_ascii_case(&code)) {
                 let name = std::fs::read_to_string(dir.join("info.ini")).map_or_else(
@@ -108,10 +106,7 @@ pub fn code_of(selected: &Path) -> String {
 ///
 /// The root is also where a later anim set generator finds `meshes/**/animations/*.hkx`.
 pub(crate) fn mod_dir_of(selected: &Path) -> std::borrow::Cow<'_, Path> {
-    let code_dir = SOURCES.iter().find_map(|engine| {
-        let entries = std::fs::read_dir(mods_dir(selected, engine)).ok()?;
-        entries.flatten().map(|entry| entry.path()).filter(|path| path.is_dir()).min()
-    });
+    let code_dir = SOURCES.iter().find_map(|engine| dirs_in(&mods_dir(selected, engine)).ok()?.min());
     code_dir.map_or(std::borrow::Cow::Borrowed(selected), std::borrow::Cow::Owned)
 }
 
@@ -121,8 +116,8 @@ pub(crate) fn mod_dir_of(selected: &Path) -> std::borrow::Cow<'_, Path> {
 pub(crate) fn patch_dirs_of(selected: &Path) -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     for engine in ENGINES {
-        if let Ok(codes) = read_dir(&mods_dir(selected, engine)) {
-            dirs.extend(codes.filter(|path| path.is_dir()));
+        if let Ok(codes) = dirs_in(&mods_dir(selected, engine)) {
+            dirs.extend(codes);
         }
     }
     if dirs.is_empty() { vec![selected.to_path_buf()] } else { dirs }
@@ -171,12 +166,14 @@ pub(crate) fn patch_folders(mod_dir: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     let mut stack = vec![mod_dir.to_path_buf()];
     while let Some(dir) = stack.pop() {
-        let Ok(entries) = read_dir(&dir) else { continue };
+        let Ok(entries) = entries_of(&dir) else { continue };
         let mut has_patch = false;
-        for path in entries {
-            if path.is_dir() {
+        for entry in entries {
+            let path = entry.path();
+            if is_dir(&entry) {
                 stack.push(path);
-            } else if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("txt"))
+            } else if !has_patch
+                && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("txt"))
                 && file_stem(&path).starts_with('#')
             {
                 has_patch = true;

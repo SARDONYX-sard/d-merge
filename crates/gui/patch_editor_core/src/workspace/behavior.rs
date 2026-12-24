@@ -14,8 +14,9 @@ use skyrim_anim_data::packed::Packed;
 use super::{
     ExportFormat,
     locations::{file_name_of, file_stem, joined, meshes_path, nemesis_folder},
-    read_dir, read_text, shared,
+    read_dir, read_texts, shared,
     template::{Template, TemplateObject},
+    with_lf,
 };
 
 /// Where a behavior's patches go.
@@ -110,12 +111,6 @@ pub const ADSF: &str = "animationdatasinglefile";
 /// Cache file name of an id: `/` (anim set ids) can not be in a file name.
 pub fn cache_file(id: &str) -> String {
     format!("{}.xml", id.replace('/', "%2F"))
-}
-
-/// The text of a file, with `\n` only. It is copied only if it has another line end, or is not UTF-8.
-fn with_lf(bytes: Vec<u8>) -> String {
-    let text = String::from_utf8(bytes).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned());
-    if text.contains('\r') { text.replace("\r\n", "\n") } else { text }
 }
 
 /// The sets of the anim set data.
@@ -339,17 +334,18 @@ impl Behavior {
             return;
         }
         let code = file_name_of(mod_dir);
-        let files: Vec<PathBuf> = self
-            .patch_folders_in(mod_dir)
-            .iter()
-            .filter_map(|folder| read_dir(folder).ok())
-            .flatten()
-            .filter(|path| file_stem(path).starts_with('#'))
-            .collect();
-        for file in files {
-            done.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            let Ok(text) = read_text(&file) else { continue };
-            let id = file_stem(&file);
+        // An edit of the template is most of a mod, and not even read.
+        let is_used = |path: &PathBuf| {
+            let id = file_stem(path);
+            id.starts_with('#') && self.template_object(&id).is_none_or(|object| object.class == STRING_DATA)
+        };
+        let folders = self.patch_folders_in(mod_dir);
+        let files: Vec<PathBuf> =
+            folders.iter().filter_map(|folder| read_dir(folder).ok()).flatten().filter(is_used).collect();
+
+        for (file, text) in files.iter().zip(read_texts(&files, done)) {
+            let Ok(text) = text else { continue };
+            let id = file_stem(file);
             if self.template_object(&id).is_some_and(|object| object.class == STRING_DATA) {
                 let names = resolve(&text, View::Mod);
                 self.read_ref_names(&names);
