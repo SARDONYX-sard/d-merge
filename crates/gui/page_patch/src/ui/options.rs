@@ -3,7 +3,7 @@
 use egui::Label;
 use egui_widgets::{
     HoverMarkdown as _, PathActions, PathRow,
-    glass::{ComboBox, Switch},
+    glass::{Checkbox, ComboBox},
 };
 use gui_shared::{
     i18n::I18nKey,
@@ -13,7 +13,7 @@ use gui_shared::{
 use super::PatchView;
 
 impl PatchView<'_> {
-    /// Renders the execution-mode buttons and option switches.
+    /// Renders the execution-mode buttons and option check boxes.
     ///
     /// Contains: VFS / Manual mode, target runtime combo, debug output,
     /// auto-remove meshes, generate FNIS ESP, auto-run, transparent.
@@ -115,6 +115,8 @@ impl PatchView<'_> {
     }
 
     /// debug output, auto-remove meshes, generate FNIS ESP, auto-run,
+    ///
+    /// Check boxes, not switches: all options fit in one row, which leaves the height to the mod list.
     fn ui_behavior_options(&mut self, ui: &mut egui::Ui) {
         for (value, label, hover) in [
             (&mut self.ctx.settings.behavior.enable_debug_output, I18nKey::DebugOutput, I18nKey::DebugOutputHover),
@@ -132,7 +134,7 @@ impl PatchView<'_> {
             (&mut self.ctx.settings.behavior.apply_user_patch, I18nKey::UserPatchApply, I18nKey::UserPatchApplyHover),
             (&mut self.ctx.settings.behavior.auto_run, I18nKey::AutoRun, I18nKey::AutoRunHover),
         ] {
-            ui.add(Switch::new(value, self.ctx.i18n.t(label))).on_hover_markdown(self.ctx.i18n.t(hover));
+            ui.add(Checkbox::new(value, self.ctx.i18n.t(label))).on_hover_markdown(self.ctx.i18n.t(hover));
         }
     }
 
