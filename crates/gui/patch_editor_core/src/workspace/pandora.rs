@@ -95,17 +95,17 @@ impl Behavior {
             self.added.remove(id);
         }
         for (id, text) in applied.edited {
-            self.pandora_doc_ids.push(id.clone());
-            self.edits.insert(id, text);
+            self.pandora_doc_ids.push(id.to_owned());
+            self.edits.insert(id.to_owned(), text);
         }
         for (id, text) in applied.added {
-            self.pandora_doc_ids.push(id.clone());
-            self.added.insert(id, text);
+            self.pandora_doc_ids.push(id.to_owned());
+            self.added.insert(id.to_owned(), text);
         }
         changed.extend(self.pandora_doc_ids.iter().cloned());
         changed.sort_unstable();
         changed.dedup();
-        (changed, applied.failed)
+        (changed, applied.failed.into_iter().map(str::to_owned).collect())
     }
 
     /// An object was edited: its part of the Pandora patch file is written anew, and only that.

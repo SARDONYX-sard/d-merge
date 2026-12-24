@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 
 use crate::{
     diff::{Op, OpKind},
-    tree::Element,
+    tree::{Element, push_words},
 };
 
 /// A patch file: the new objects, then the operations.
@@ -41,7 +41,9 @@ pub(crate) fn write_op(out: &mut String, op: &Op<'_>) {
     let path = &op.path;
     if !op.words.is_empty() {
         // e.g. `<Append path="#0340/states">` / `#dmco$0` / `</Append>`, as the Pandora mods write it.
-        let _ = writeln!(out, "\t<{tag} path=\"{path}\">\n\t\t{}\n\t</{tag}>", op.words.join(" "));
+        let _ = write!(out, "\t<{tag} path=\"{path}\">\n\t\t");
+        push_words(out, &op.words);
+        let _ = writeln!(out, "\n\t</{tag}>");
         return;
     }
     if op.kind == OpKind::Remove || op.elements.is_empty() {

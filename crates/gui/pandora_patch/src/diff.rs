@@ -90,8 +90,8 @@ pub fn object_ops<'a>(template: &'a str, edited: &'a str) -> Result<Vec<Op<'a>>,
     if template.tag != edited.tag || template.attributes != edited.attributes || !has_its_fields(&template, &edited) {
         return Err(ObjectProblem::ChangedAsAWhole);
     }
-    let mut ops = Ops::default();
-    ops.fields(id, &template, &edited);
+    let mut ops = Ops { path: id.to_owned(), ..Ops::default() };
+    ops.fields(&template, edited);
     Ok(ops.finish())
 }
 
@@ -112,6 +112,8 @@ fn has_its_fields(template: &Element<'_>, edited: &Element<'_>) -> bool {
 /// that were there, and is appended to after that.
 #[derive(Debug, Default)]
 struct Ops<'a> {
+    /// Of what is compared now. Copied only for an operation, as most fields are the same.
+    path: String,
     replaces: Vec<Op<'a>>,
     removes: Vec<Op<'a>>,
     appends: Vec<Op<'a>>,
@@ -124,30 +126,41 @@ impl<'a> Ops<'a> {
         self.replaces
     }
 
-    fn replace(&mut self, path: String, element: &Element<'a>) {
-        self.replaces.push(Op { kind: OpKind::Replace, path, elements: vec![element.clone()], words: Vec::new() });
+    /// Does `compare` with `key` at the end of the path. e.g. `#0001` + `states` -> `#0001/states`
+    fn at(&mut self, key: std::fmt::Arguments<'_>, compare: impl FnOnce(&mut Self)) {
+        let parent = self.path.len();
+        let _ = write!(self.path, "/{key}");
+        compare(self);
+        self.path.truncate(parent);
+    }
+
+    /// An operation at the path.
+    fn op(&self, kind: OpKind, elements: Vec<Element<'a>>, words: Vec<&'a str>) -> Op<'a> {
+        Op { kind, path: self.path.clone(), elements, words }
+    }
+
+    fn replace(&mut self, element: Element<'a>) {
+        self.replaces.push(self.op(OpKind::Replace, vec![element], Vec::new()));
     }
 
     /// What differs in each field `edited` has. See [`has_its_fields`].
-    fn fields(&mut self, path: &str, template: &Element<'a>, edited: &Element<'a>) {
-        for new in &edited.children {
+    fn fields(&mut self, template: &Element<'a>, edited: Element<'a>) {
+        for new in edited.children {
             let Some(old) = template.children.iter().find(|old| old.name() == new.name()) else { continue };
-            let mut field_path = String::with_capacity(path.len() + 16);
-            let _ = write!(field_path, "{path}/{}", old.name().unwrap_or_default());
-            self.field(field_path, old, new);
+            self.at(format_args!("{}", old.name().unwrap_or_default()), |ops| ops.field(old, new));
         }
     }
 
     /// One `hkparam`.
-    fn field(&mut self, path: String, old: &Element<'a>, new: &Element<'a>) {
+    fn field(&mut self, old: &Element<'a>, mut new: Element<'a>) {
         let holds_elements = |element: &Element<'_>| element.words.is_empty();
         let is_list = |element: &Element<'_>| element.attribute("numelements").is_some();
         if !old.children.is_empty() || !new.children.is_empty() {
             let same_kind = old.children.iter().chain(&new.children).all(|child| child.name().is_none());
-            if same_kind && holds_elements(old) && holds_elements(new) && is_list(old) == is_list(new) {
-                self.elements(&path, old, new);
+            if same_kind && holds_elements(old) && holds_elements(&new) && is_list(old) == is_list(&new) {
+                self.elements(old, new);
             } else {
-                self.replace(path, new);
+                self.replace(new);
             }
             return;
         }
@@ -156,53 +169,42 @@ impl<'a> Ops<'a> {
         }
         // Pointers pushed to a list that has some: see the module docs.
         let pushed = is_list(old)
-            && is_list(new)
+            && is_list(&new)
             && !old.words.is_empty()
             && new.words.len() > old.words.len()
             && new.words.starts_with(&old.words);
         if pushed {
-            let words = new.words[old.words.len()..].to_vec();
-            self.appends.push(Op { kind: OpKind::Append, path, elements: Vec::new(), words });
+            new.words.drain(..old.words.len());
+            self.appends.push(self.op(OpKind::Append, Vec::new(), new.words));
         } else {
-            self.replace(path, new);
+            self.replace(new);
         }
     }
 
     /// `<hkobject>`s or `<hkcstring>`s, compared by their positions.
-    fn elements(&mut self, path: &str, old: &Element<'a>, new: &Element<'a>) {
+    fn elements(&mut self, old: &Element<'a>, new: Element<'a>) {
         let common = old.children.len().min(new.children.len());
-        for (index, (old_child, new_child)) in old.children.iter().zip(&new.children).enumerate() {
-            let element_path = format!("{path}/Element{index}");
-            if old_child.tag == new_child.tag
-                && old_child.attributes == new_child.attributes
-                && has_its_fields(old_child, new_child)
-            {
-                if old_child.children.is_empty() {
-                    if old_child.words != new_child.words {
-                        self.replace(element_path, new_child);
-                    }
-                } else {
-                    self.fields(&element_path, old_child, new_child);
-                }
-            } else {
-                self.replace(element_path, new_child);
-            }
+        let mut new_children = new.children.into_iter();
+        for (index, (old_child, new_child)) in old.children.iter().zip(new_children.by_ref()).enumerate() {
+            self.at(format_args!("Element{index}"), |ops| ops.element(old_child, new_child));
         }
         for index in (common..old.children.len()).rev() {
-            self.removes.push(Op {
-                kind: OpKind::Remove,
-                path: format!("{path}/Element{index}"),
-                elements: Vec::new(),
-                words: Vec::new(),
+            self.at(format_args!("Element{index}"), |ops| {
+                ops.removes.push(ops.op(OpKind::Remove, Vec::new(), Vec::new()));
             });
         }
-        if new.children.len() > common {
-            self.appends.push(Op {
-                kind: OpKind::Append,
-                path: path.to_owned(),
-                elements: new.children[common..].to_vec(),
-                words: Vec::new(),
-            });
+        if new_children.len() > 0 {
+            self.appends.push(self.op(OpKind::Append, new_children.collect(), Vec::new()));
+        }
+    }
+
+    /// One of [`Self::elements`].
+    fn element(&mut self, old: &Element<'a>, new: Element<'a>) {
+        let same_fields = old.tag == new.tag && old.attributes == new.attributes && has_its_fields(old, &new);
+        if same_fields && !old.children.is_empty() {
+            self.fields(old, new);
+        } else if !same_fields || old.words != new.words {
+            self.replace(new);
         }
     }
 }
