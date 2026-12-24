@@ -1,10 +1,10 @@
 //! The log window: the last lines of the log in a read-only code editor, to select, copy and search
-//! (`Ctrl+F`) as in any other.
+//! (`Ctrl+F`, Vim's `/`) as in any other, with the key bindings of the settings.
 
 use std::{ops::Range, sync::Arc};
 
 use egui::{Color32, text::CCursor};
-use egui_code_editor::{CodeEditor, CodeEditorState, EditorFeatures, EditorLabels, Language};
+use egui_code_editor::{CodeEditor, CodeEditorState, EditorFeatures, EditorLabels, Keymap, Language};
 use gui_shared::i18n::{I18nKey, editor_label_texts};
 
 use crate::{
@@ -43,6 +43,7 @@ impl App {
         let copy_button_name = self.i18n.t(I18nKey::EditorCopy).to_string();
         let clear_button_name = self.i18n.t(I18nKey::ClearButton).to_string();
         let editor_labels = editor_label_texts(&self.i18n).map(str::to_owned);
+        let keymap = Keymap::from_vim(self.settings.ui.lsp.editor_mode.is_vim());
         let frame = Self::panel_frame();
 
         ctx.show_viewport_deferred(
@@ -78,7 +79,7 @@ impl App {
                     });
 
                     let labels = EditorLabels::from_texts(editor_labels.each_ref().map(String::as_str));
-                    log_view(ui, &mut log_text.lock(), &mut log_editor.lock(), labels);
+                    log_view(ui, &mut log_text.lock(), (&mut log_editor.lock(), keymap), labels);
                 });
 
                 // eframe applies viewport commands after presenting the frame.
@@ -95,8 +96,14 @@ impl App {
     }
 }
 
-/// The log in its editor, which follows new lines while it is scrolled to the end.
-fn log_view(ui: &mut egui::Ui, log: &mut LogText, editor: &mut CodeEditorState, labels: EditorLabels<'_>) {
+/// The log in its editor, which follows new lines while it is scrolled to the end. Under it, the status bar: Vim's mode
+/// and what is typed of a command.
+fn log_view(
+    ui: &mut egui::Ui,
+    log: &mut LogText,
+    (editor, keymap): (&mut CodeEditorState, Keymap),
+    labels: EditorLabels<'_>,
+) {
     const EDITOR_SALT: &str = "log_viewer";
     const FEATURES: EditorFeatures = EditorFeatures {
         completion: false,
@@ -107,6 +114,9 @@ fn log_view(ui: &mut egui::Ui, log: &mut LogText, editor: &mut CodeEditorState, 
         signature_help: false,
     };
 
+    egui::Panel::bottom("log_viewer_status").show(ui, |ui| {
+        egui_code_editor::status_line(ui, editor, keymap, log.as_str());
+    });
     move_selection_back(ui.ctx(), egui_code_editor::editor_id(EDITOR_SALT), log.take_dropped());
 
     let scroll = egui::ScrollArea::both().id_salt("log_viewer_scroll").auto_shrink(false).stick_to_bottom(true);
@@ -115,7 +125,9 @@ fn log_view(ui: &mut egui::Ui, log: &mut LogText, editor: &mut CodeEditorState, 
             .read_only(true)
             .language(&LogLanguage)
             .features(FEATURES)
+            .keymap(keymap)
             .labels(labels)
+            .minimap(true)
             .line_numbers(false)
             .whitespace(false)
             .show(ui, editor);
@@ -214,10 +226,13 @@ mod tests {
     }
 
     /// Draws a frame of the log with `events`. Returns what was copied.
-    fn frame(ctx: &egui::Context, state: (&mut LogText, &mut CodeEditorState), events: Vec<egui::Event>) -> String {
-        let (log, editor) = state;
+    fn frame(
+        ctx: &egui::Context,
+        (log, editor, keymap): (&mut LogText, &mut CodeEditorState, Keymap),
+        events: Vec<egui::Event>,
+    ) -> String {
         let input = egui::RawInput { events, ..Default::default() };
-        let mut output = ctx.run_ui(input, |ui| log_view(ui, log, editor, EditorLabels::default()));
+        let mut output = ctx.run_ui(input, |ui| log_view(ui, log, (editor, keymap), EditorLabels::default()));
         output.textures_delta.clear(); // nothing is painted
         let copied = output.platform_output.commands.into_iter().find_map(|command| match command {
             egui::OutputCommand::CopyText(text) => Some(text),
@@ -232,7 +247,7 @@ mod tests {
         log.push_line("2026-12-24T18:32:12Z ERROR failed");
         log.push_line("the object `#upatch$0` does not exist");
         let text = log.as_str().to_owned();
-        frame(&ctx, (&mut log, &mut editor), Vec::new());
+        frame(&ctx, (&mut log, &mut editor, Keymap::Normal), Vec::new());
 
         let id = egui_code_editor::editor_id("log_viewer");
         let mut state = egui::TextEdit::load_state(&ctx, id).unwrap_or_default();
@@ -240,10 +255,27 @@ mod tests {
         state.cursor.set_char_range(Some(egui::text::CCursorRange::two(CCursor::new(start), CCursor::new(start + 9))));
         state.store(&ctx, id);
         ctx.memory_mut(|memory| memory.request_focus(id));
-        frame(&ctx, (&mut log, &mut editor), Vec::new());
+        frame(&ctx, (&mut log, &mut editor, Keymap::Normal), Vec::new());
 
-        assert_eq!(frame(&ctx, (&mut log, &mut editor), vec![egui::Event::Copy]), "#upatch$0");
-        frame(&ctx, (&mut log, &mut editor), vec![egui::Event::Text("typed".to_owned())]);
+        assert_eq!(frame(&ctx, (&mut log, &mut editor, Keymap::Normal), vec![egui::Event::Copy]), "#upatch$0");
+        frame(&ctx, (&mut log, &mut editor, Keymap::Normal), vec![egui::Event::Text("typed".to_owned())]);
         assert_eq!(log.as_str(), text);
+    }
+
+    #[test]
+    fn vim_keys_work_if_the_settings_say_so() {
+        let (ctx, mut log, mut editor) = (egui::Context::default(), LogText::default(), CodeEditorState::default());
+        log.push_line("first");
+        log.push_line("second");
+        frame(&ctx, (&mut log, &mut editor, Keymap::Vim), Vec::new());
+        egui_code_editor::set_cursor(&ctx, egui_code_editor::editor_id("log_viewer"), 0);
+        frame(&ctx, (&mut log, &mut editor, Keymap::Vim), Vec::new());
+
+        let keys = |keys: &str| keys.chars().map(|key| egui::Event::Text(key.to_string())).collect();
+        frame(&ctx, (&mut log, &mut editor, Keymap::Vim), keys("j"));
+        let copied = frame(&ctx, (&mut log, &mut editor, Keymap::Vim), keys("yy"));
+        assert_eq!(copied.trim_end(), "second");
+        frame(&ctx, (&mut log, &mut editor, Keymap::Vim), keys("dd"));
+        assert_eq!(log.as_str(), "first\nsecond", "read only");
     }
 }
