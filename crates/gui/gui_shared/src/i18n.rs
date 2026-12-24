@@ -1774,6 +1774,9 @@ pub enum I18nKey {
     /// Edit or export the user patch from the Patch page.
     UserPatchReserved,
 
+    /// The user patch had files on disk that the editor did not know of. They were read, and are shown now. Delete them if they are not needed:
+    UserPatchTakenIn,
+
     /// User Patch
     UserPatchTitle,
 

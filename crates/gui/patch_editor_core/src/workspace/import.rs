@@ -192,7 +192,7 @@ impl Workspace {
 
     /// Reads a `Nemesis_Engine/mod/<code>`-like directory into the work. `root`: the mod's root, what
     /// [`Self::owned`] is relative to.
-    fn read_patch_dir(
+    pub(super) fn read_patch_dir(
         &mut self,
         mod_dir: &Path,
         root: Option<&Path>,

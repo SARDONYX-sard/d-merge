@@ -27,7 +27,7 @@ use super::{
     session::{Reshow, Shown},
     work_state::Work,
 };
-use crate::patch::workspace::Workspace;
+use crate::patch::workspace::{TakenIn, Workspace};
 
 /// What a reload keeps of the work: it is not in the mod. See `Work::reload_from_mod`.
 #[derive(Debug)]
@@ -45,7 +45,8 @@ pub(super) enum Done {
     /// A mod read: `(work, code, folders without a template)`. `source`: the mod's root.
     Read { read: ReadMod, source: String, kept: Option<Kept> },
     /// The work of `code` loaded from its cache.
-    Loaded { loaded: Result<Workspace, String>, code: String },
+    /// `TakenIn`: what of the user patch it did not know of.
+    Loaded { loaded: Result<(Workspace, TakenIn), String>, code: String },
     /// The work with its code renamed from `old` to `new`.
     Renamed { work: Workspace, old: String, new: String },
 }

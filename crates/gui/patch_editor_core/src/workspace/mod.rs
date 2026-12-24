@@ -29,6 +29,7 @@ pub mod pandora;
 pub mod rename;
 mod shared;
 pub mod template;
+mod unowned;
 
 use std::{
     borrow::Cow,
@@ -46,6 +47,7 @@ pub use self::{
     catalog::{TemplateEntry, catalog},
     locations::{ModCode, code_of, joined, mod_codes_of_root, mod_root_of, nemesis_folder, patch_dir_of_code},
     mod_info::{DepEntry, ModInfo},
+    unowned::TakenIn,
 };
 use self::{
     cache::{HISTORY_FILE, RESOLUTIONS_FILE, SavedFiles, VIEW_FILE, WORKSPACE_FILE},

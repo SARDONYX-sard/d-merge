@@ -199,6 +199,7 @@ impl Work {
         self.draft = None;
         self.workspace.behaviors.clear();
         self.workspace.ref_mods.clear();
+        self.workspace.own_all(Path::new(&self.place.output), USER_PATCH_CODE);
         self.reset_names();
         match self.write_user_patch() {
             Ok(_) => self.mod_written = true,

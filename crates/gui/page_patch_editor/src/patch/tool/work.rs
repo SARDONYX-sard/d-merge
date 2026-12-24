@@ -26,7 +26,7 @@ use crate::patch::{
     tool::selection::Selection,
     ui::code_choice::ModCodeChoice,
     workspace,
-    workspace::{Behavior, Workspace},
+    workspace::{Behavior, TakenIn, Workspace},
 };
 
 impl Work {
@@ -83,8 +83,9 @@ impl Work {
                 None
             };
             let templates = PathBuf::from(&self.place.template_dir);
-            self.job = Some(Job::spawn(I18nKey::WorkReading, code.clone(), 0, move |done| Done::Loaded {
-                loaded: match source {
+            let user_patch_root = self.user_patch.then(|| PathBuf::from(&self.place.output));
+            self.job = Some(Job::spawn(I18nKey::WorkReading, code.clone(), 0, move |done| {
+                let loaded = match source {
                     Some(dir) => {
                         Workspace::import_counted(&dir, &templates, done).and_then(|(mut work, _, skipped)| {
                             if !skipped.is_empty() {
@@ -95,8 +96,14 @@ impl Work {
                         })
                     }
                     None => Workspace::load_counted(&root, &code, done),
-                },
-                code,
+                };
+                let loaded = loaded.and_then(|mut work| {
+                    let Some(root) = user_patch_root else { return Ok((work, TakenIn::default())) };
+                    work.use_user_patch_format();
+                    let taken = work.take_in_unowned(&root, &code, &templates)?;
+                    Ok((work, taken))
+                });
+                Done::Loaded { loaded, code }
             }));
             return;
         }
@@ -113,18 +120,16 @@ impl Work {
     /// The work of `code` is loaded: see [`Self::sync_workspace`]. It shows what it had open.
     pub(super) fn finish_load(
         &mut self,
-        loaded: Result<Workspace, String>,
+        loaded: Result<(Workspace, TakenIn), String>,
         code: String,
         notify: &mut Notification,
         i18n: &I18nMap,
     ) -> Reshow {
         match loaded {
-            Ok(workspace) => {
+            Ok((workspace, taken)) => {
                 self.workspace = workspace;
-                if self.user_patch {
-                    self.workspace.use_user_patch_format();
-                }
                 self.reset_names();
+                self.tell_taken_in(&taken, notify, i18n);
             }
             Err(err) if self.user_patch => {
                 let message = format!("{}: {err}", i18n.t(I18nKey::LoadFailedMessage));
@@ -199,6 +204,17 @@ impl Work {
         self.take_restored_place((restored.mod_dir, restored.output));
         self.autosave.seen_at(restored.active, restored.selected.as_ref());
         (restored.active, restored.selected)
+    }
+
+    /// Files of the user patch the work did not know of were read: they are kept with it from now on.
+    fn tell_taken_in(&mut self, taken: &TakenIn, notify: &mut Notification, i18n: &I18nMap) {
+        if !taken.skipped.is_empty() {
+            notify.warn(format!("{}: {}", i18n.t(I18nKey::TemplateNotFound), taken.skipped.join(", ")));
+        }
+        if !taken.objects.is_empty() {
+            notify.warn(format!("{}\n{}", i18n.t(I18nKey::UserPatchTakenIn), taken.objects.join("\n")));
+            self.mark_dirty();
+        }
     }
 
     /// What a session restored says of the work's place: where it was read from and exported to.
