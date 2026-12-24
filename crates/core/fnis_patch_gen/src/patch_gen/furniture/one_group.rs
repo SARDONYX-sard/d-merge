@@ -7,11 +7,12 @@ use crate::{
     collect::owned::OwnedFnisInjection,
     patch_gen::{
         Patches, array_of,
-        classes::{ModifierGenerator, StateInfo, StateMachine, new_anim_object, new_variable_binding_set},
-        furniture::one_anim::{FurniturePhase, new_furniture_one_anim_patches},
+        classes::{
+            ModifierGenerator, StateInfo, StateMachine, new_anim_object, new_blend_transition, new_variable_binding_set,
+        },
+        furniture::one_anim::{AnimClasses, FurniturePhase, new_furniture_one_anim_patches},
         global::mt_behavior::{
-            FNIS_AA_MT_AUTO_GEN_5220, FNIS_AA_MT_AUTO_GEN_5221, FNIS_AA_MT_AUTO_GEN_5232, FNIS_AA_MT_AUTO_GEN_5235,
-            FNIS_FU_MT_5216, FNIS_GLOBAL_FU_MT_STATE_ID,
+            FNIS_AA_MT_AUTO_GEN_5220, FNIS_AA_MT_AUTO_GEN_5221, FNIS_FU_MT_5216, FNIS_GLOBAL_FU_MT_STATE_ID,
         },
         kill_move::calculate_hash,
         new_class_patch, new_seq_push,
@@ -36,8 +37,14 @@ pub(crate) fn new_furniture_one_group_patches<'a>(
     // Furniture seq iter
     let total = furniture.animations.len();
 
-    let all_class_indexes: Vec<[&'a str; 9]> =
-        furniture.animations.iter().map(|_| core::array::from_fn(|_| owned_data.next_class_name_attribute())).collect();
+    let all_classes: Vec<AnimClasses<'a>> = furniture
+        .animations
+        .iter()
+        .map(|animation| AnimClasses {
+            indexes: core::array::from_fn(|_| owned_data.next_class_name_attribute()),
+            blend: new_blend_transition(animation.flag_set.blend_time, owned_data, &mut one_patches),
+        })
+        .collect();
 
     // Why need this?
     // Analysis of the FNIS output reveals that the stateId for each $RI+3$ index in the Furniture sequence must be set to the sequence's final stateId.
@@ -45,7 +52,7 @@ pub(crate) fn new_furniture_one_group_patches<'a>(
 
     let has_any_anim_obj = furniture.animations.iter().any(|anim| !anim.anim_objects.is_empty());
 
-    for (i, (animation, class_indexes)) in furniture.animations.iter().zip(&all_class_indexes).enumerate() {
+    for (i, (animation, classes)) in furniture.animations.iter().zip(&all_classes).enumerate() {
         let phase = match i {
             0 => FurniturePhase::Start,
             n if n == total.saturating_sub(1) => FurniturePhase::End(total.saturating_sub(1)),
@@ -59,7 +66,7 @@ pub(crate) fn new_furniture_one_group_patches<'a>(
             owned_data,
             has_any_anim_obj,
             phase,
-            class_indexes,
+            classes,
             end_anim_state_id,
             next_event_name,
         );
@@ -82,7 +89,7 @@ pub(crate) fn new_furniture_one_group_patches<'a>(
     let first_animation_flags = first_animation.flag_set.flags;
     let first_animation_vars = first_animation.flag_set.anim_vars.as_slice();
     // furniture seq hkbStateMachineStateInfo indexes
-    let all_state_infos_indexes: Vec<&'a str> = all_class_indexes.iter().map(|indexes| indexes[0]).collect();
+    let all_state_infos_indexes: Vec<&'a str> = all_classes.iter().map(|classes| classes.indexes[0]).collect();
 
     // Push the first animation for furniture seq
     seq_patches.push({
@@ -197,12 +204,12 @@ pub(crate) fn new_furniture_one_group_patches<'a>(
         one_patches.push({
             let bindings: Vec<_> = first_animation_vars
                 .par_iter()
-                .take(5) // FIXME?: Is this correct?: The `BSIsActiveModifier` field up to 0..=4
+                .take(5) // `BSIsActiveModifier` has `bIsActive0` to `bIsActive4`
                 .enumerate()
                 .map(|(i, var)| {
                     hkx_value!({
                         "memberPath": format!("bIsActive{i}"),
-                        "variableIndex": format!("$variableID{}$", var.name),  // $&AVI$
+                        "variableIndex": format!("$variableID[{}]$", var.name),  // $&AVI$
                         "bitIndex": -1,
                         "bindingType": "BINDING_TYPE_VARIABLE"
                     })
@@ -229,10 +236,9 @@ pub(crate) fn new_furniture_one_group_patches<'a>(
     // #$RI+5$ hkbStateMachineTransitionInfoArray
     one_patches.push({
         let transitions: Vec<_> = (1_i32..)
-            .zip(&furniture.animations)
-            .map(|(state_id, anim)| {
+            .zip(furniture.animations.iter().zip(&all_classes))
+            .map(|(state_id, (anim, classes))| {
                 let event_id = format!("$eventID[{}]$", anim.anim_event); // use Nemesis variable
-                let blend_class_index = if state_id == 1 { FNIS_AA_MT_AUTO_GEN_5235 } else { FNIS_AA_MT_AUTO_GEN_5232 };
 
                 hkx_value!({
                     "triggerInterval": {
@@ -247,7 +253,7 @@ pub(crate) fn new_furniture_one_group_patches<'a>(
                         "enterTime": 0.0,
                         "exitTime": 0.0,
                     },
-                    "transition": blend_class_index, // #$:BlendTransition+&bl$
+                    "transition": classes.blend, // #$:BlendTransition+&bl$
                     "condition": "#0000",
                     "eventId": event_id, // $AE1fu+%fu$
                     "toStateId": state_id, // $1/1$

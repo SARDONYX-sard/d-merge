@@ -82,7 +82,8 @@ pub(super) fn new_kill_patches<'a>(
         "#0789",
         "#0111",
         [player_event, npc_event],
-        [player_root_state_name, npc_root_state_name],
+        // Crosswise, as in `pa`: the plain event is sent to the NPC. See `new_push_transitions_seq_patch`.
+        [npc_root_state_name, player_root_state_name],
         priority,
     ));
     // Push and register the Root `hkbStateMachineStateInfo` for both Player and NPC.
@@ -169,7 +170,7 @@ fn player_patches<'a>(paired: &PairedAnimation<'a, '_>, one_patches: &mut Patche
         StateMachine {
             index: class_indexes[2],
             variable_binding_set: class_indexes[3],
-            name: format!("Player_FNISkm{class_index_0_id}$_Behavior").into(), // FIXME? $1/1$
+            name: format!("Player_FNISkm{class_index_0_id}_Behavior").into(), // $1/1$
             states: vec![class_indexes[4]],
             ..Default::default()
         }
@@ -374,7 +375,7 @@ fn npc_patches<'a>(paired: &PairedAnimation<'a, '_>, one_patches: &mut Patches<'
         priority,
         hkx_value!([
             {
-                "memberPath": "bIsActive0",
+                "memberPath": "isActive", // `hkbStateMachine` has no `bIsActive0`
                 "variableIndex": 51, // bIsSynced
                 "bitIndex": -1,
                 "bindingType": "BINDING_TYPE_VARIABLE"
@@ -735,7 +736,7 @@ pub(super) fn calculate_hash<T: std::hash::Hash + ?Sized>(t: &T) -> i32 {
 /// - `events`: the actual event names
 ///   - e.g. `["back_grab", "pa_back_grab"]`
 /// - `root_events`:
-///   - e.g. `["Player_FNISkm{}", "NPC_FNISkm{}"]`
+///   - e.g. `["NPC_FNISkm{}", "Player_FNISkm{}"]`
 ///
 /// # Why is this needed?
 /// The array `hkbStateMachineTransitionInfoArray.transitions` links
@@ -747,8 +748,10 @@ pub(super) fn calculate_hash<T: std::hash::Hash + ?Sized>(t: &T) -> i32 {
 /// ## Mapping
 /// | Role   | Example `eventId`       | Example `toStateId` (root state) |
 /// |--------|-------------------------|----------------------------------|
-/// | Player | `back_grab`             | `Player_FNISkm{}`                |
-/// | NPC    | `pa_back_grab`          | `NPC_FNISkm{}`                   |
+/// | NPC    | `back_grab`             | `NPC_FNISkm{}`                   |
+/// | Player | `pa_back_grab`          | `Player_FNISkm{}`                |
+///
+/// This is what FNIS writes, for `pa` as well: `pa_` is the player's.
 ///
 /// ## Flow
 /// ```text
@@ -770,7 +773,7 @@ pub(super) fn calculate_hash<T: std::hash::Hash + ?Sized>(t: &T) -> i32 {
 /// at the moment the animation is played.
 pub(super) fn new_push_transitions_seq_patch<'a, const N: usize>(
     index: &'static str,
-    transition_index: &'static str,
+    transition_index: &'a str,
     events: [&str; N],
     root_state_names: [&str; N],
     priority: usize,

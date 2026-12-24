@@ -21,10 +21,9 @@ use crate::{
     patch_gen::{
         Patch, Patches, array_of,
         classes::{
-            ClipGenerator, ModifierGenerator, StateInfo, new_anim_object, new_clip_trigger_array, new_event_array,
-            new_variable_binding_set,
+            ClipGenerator, ModifierGenerator, StateInfo, anim_object_events, new_anim_object, new_clip_trigger_array,
+            new_event_array, new_variable_binding_set,
         },
-        global::mt_behavior::FNIS_AA_MT_AUTO_GEN_5235,
         kill_move::calculate_hash,
         new_class_patch, new_push_events_seq_patch, new_seq_push,
     },
@@ -55,6 +54,14 @@ pub(super) enum FurniturePhase {
     End(usize),
 }
 
+/// The classes of one animation of a sequence.
+pub(super) struct AnimClasses<'a> {
+    /// The new classes, in the order the `$RI+n` comments count them.
+    pub indexes: [&'a str; 9],
+    /// The blend into this animation. See `new_blend_transition`.
+    pub blend: &'a str,
+}
+
 /// Creates JSON patches for a single Furniture animation, depending on its phase.
 ///
 /// - `has_any_anim_obj`: Whether any furniture sequence contains an animation object
@@ -66,7 +73,7 @@ pub(super) fn new_furniture_one_anim_patches<'a>(
     owned_data: &'a OwnedFnisInjection,
     has_any_anim_obj: bool,
     current_phase: FurniturePhase,
-    class_indexes: &[&'a str; 9],
+    &AnimClasses { indexes: class_indexes, blend }: &AnimClasses<'a>,
     end_anim_state_id: i32,
     next_event_name: Option<&'a str>,
 ) -> (Patches<'a>, Patches<'a>) {
@@ -175,7 +182,7 @@ pub(super) fn new_furniture_one_anim_patches<'a>(
     });
     one_patches.push({
         // #$:AnimObj+&ao$
-        new_event_property_array_ri1(flags, anim_object_indexes.first().copied(), class_indexes[1], priority)
+        new_event_property_array_ri1(flags, &anim_object_indexes, class_indexes[1], priority)
     });
     one_patches.push(new_event_property_array_ri2(flags, has_any_anim_obj, current_phase, class_indexes[2], priority));
 
@@ -199,7 +206,7 @@ pub(super) fn new_furniture_one_anim_patches<'a>(
                         "enterTime": 0.0,
                         "exitTime": 0.0,
                     },
-                    "transition": FNIS_AA_MT_AUTO_GEN_5235, // #$:BlendTransition+&bl$
+                    "transition": blend, // #$:BlendTransition+&bl$
                     "condition": "#0000",
                     "eventId": 152, // IdleChairExitStart
 
@@ -261,11 +268,12 @@ pub(super) fn new_furniture_one_anim_patches<'a>(
                 .flag_set
                 .anim_vars
                 .iter()
+                .take(5) // `BSIsActiveModifier` has `bIsActive0` to `bIsActive4`
                 .enumerate()
                 .map(|(i, var)| {
                     hkx_value!({
-                        "memberPath": format!("bIsActive{i}"), // FIXME ?: Is this correct?
-                        "variableIndex": format!("$variableID{}$", var.name),  // $&AVI$
+                        "memberPath": format!("bIsActive{i}"),
+                        "variableIndex": format!("$variableID[{}]$", var.name),  // $&AVI$
                         "bitIndex": -1,
                         "bindingType": "BINDING_TYPE_VARIABLE"
                     })
@@ -328,22 +336,12 @@ pub(super) fn new_furniture_one_anim_patches<'a>(
 #[must_use]
 fn new_event_property_array_ri1<'a>(
     flags: FNISAnimFlags,
-    anim_object_index: Option<&'a str>,
+    anim_object_indexes: &[&'a str],
     class_index: &'a str,
     priority: usize,
 ) -> Patch<'a> {
-    let mut events = Vec::new();
-
     // AnimObjects block (ao)
-    if let Some(anim_obj_index) = anim_object_index {
-        // 393: AnimObjLoad / 394: AnimObjDraw
-        for id in [393, 394] {
-            events.push(hkx_value!({
-                "id": id,
-                "payload": anim_obj_index
-            }));
-        }
-    }
+    let mut events: Vec<_> = anim_object_events(anim_object_indexes).collect();
 
     // HeadTracking OFF block (h-)
     events.push(hkx_value!({
@@ -530,7 +528,7 @@ pub(crate) fn new_push_values_seq_patch<'a>(
                                 "role": "ROLE_DEFAULT",
                                 "flags": "0"
                             },
-                            "type": "VARIABLE_TYPE_INT32"
+                            "type": "VARIABLE_TYPE_BOOL"
                         })
                     })
                     .collect::<Vec<_>>()

@@ -416,7 +416,7 @@ one #Sample$83
   priority=7 hkbStateMachine {
     variableBindingSet: #Sample$84
     userData: 0
-    name: Player_FNISkm2060850113$_Behavior
+    name: Player_FNISkm2060850113_Behavior
     eventToSendWhenStateOrTransitionChanges: {id: -1, payload: null}
     startStateChooser: null
     startStateId: 0
@@ -593,7 +593,7 @@ one #Sample$97
   }
 one #Sample$98
   priority=7 hkbVariableBindingSet {
-    bindings: [{memberPath: bIsActive0, variableIndex: 51, bitIndex: -1, bindingType: BINDING_TYPE_VARIABLE}]
+    bindings: [{memberPath: isActive, variableIndex: 51, bitIndex: -1, bindingType: BINDING_TYPE_VARIABLE}]
     indexOfBindingToEnable: -1
   }
 one #Sample$99
@@ -674,8 +674,8 @@ seq #0788/hkbStateMachine/states
   ]
 seq #0789/hkbStateMachineTransitionInfoArray/transitions
   priority=7 push [
-    {triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #0111, condition: null, eventId: $eventID[sample_kill]$, toStateId: 382386428, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION}
-    {triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #0111, condition: null, eventId: $eventID[pa_sample_kill]$, toStateId: 849204295, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION}
+    {triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #0111, condition: null, eventId: $eventID[sample_kill]$, toStateId: 849204295, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION}
+    {triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #0111, condition: null, eventId: $eventID[pa_sample_kill]$, toStateId: 382386428, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION}
   ]
 # template meshes/actors/character/behaviors/mt_behavior.bin
 one #FNIS_aa_global_auto_gen5218
@@ -697,19 +697,6 @@ one #FNIS_aa_global_auto_gen5221
 one #FNIS_aa_global_auto_gen5222
   priority=0 hkbClipTriggerArray {
     triggers: [{localTime: -0.200000, event: {id: 91, payload: null}, relativeToEndOfClip: true, acyclic: false, isAnnotation: false}, {localTime: 1.000000, event: {id: 20, payload: null}, relativeToEndOfClip: false, acyclic: false, isAnnotation: false}, {localTime: -1.000000, event: {id: 18, payload: null}, relativeToEndOfClip: false, acyclic: false, isAnnotation: false}]
-  }
-one #FNIS_aa_global_auto_gen5232
-  priority=0 hkbBlendingTransitionEffect {
-    variableBindingSet: null
-    userData: 0
-    name: FNIS_BlendTransition2
-    selfTransitionMode: SELF_TRANSITION_MODE_CONTINUE_IF_CYCLIC_BLEND_IF_ACYCLIC
-    eventMode: EVENT_MODE_PROCESS_ALL
-    duration: 1.200000
-    toGeneratorStartTimeFraction: 0.000000
-    flags: FLAG_IGNORE_FROM_WORLD_FROM_MODEL
-    endMode: END_MODE_NONE
-    blendCurve: BLEND_CURVE_SMOOTH
   }
 one #FNIS_aa_global_auto_gen5235
   priority=0 hkbBlendingTransitionEffect {
@@ -1343,7 +1330,7 @@ one #Sample$57
   }
 one #Sample$58
   priority=7 hkbStateMachineTransitionInfoArray {
-    transitions: [{triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #FNIS_aa_global_auto_gen5235, condition: null, eventId: $eventID[sample_enter]$, toStateId: 1, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION}, {triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #FNIS_aa_global_auto_gen5232, condition: null, eventId: $eventID[sample_loop]$, toStateId: 2, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION}, {triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #FNIS_aa_global_auto_gen5232, condition: null, eventId: $eventID[sample_exit]$, toStateId: 3, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION}]
+    transitions: [{triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #FNIS_aa_global_auto_gen5235, condition: null, eventId: $eventID[sample_enter]$, toStateId: 1, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION}, {triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #FNIS_aa_global_auto_gen5235, condition: null, eventId: $eventID[sample_loop]$, toStateId: 2, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION}, {triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #FNIS_aa_global_auto_gen5235, condition: null, eventId: $eventID[sample_exit]$, toStateId: 3, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION}]
   }
 one #Sample$6
   priority=7 hkbStringEventPayload {
@@ -1439,6 +1426,13 @@ seq #4038/hkbStateMachineTransitionInfoArray/transitions
 seq #5138/hkbStateMachine/states
   priority=7 push [
     #Sample$1
+  ]
+seq #5141/hkbStateMachineTransitionInfoArray/transitions
+  priority=7 push [
+    {triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #FNIS_aa_global_auto_gen5235, condition: null, eventId: $eventID[sample_drink]$, toStateId: 66720258, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION}
+  ]
+seq #5183/hkbStateMachine/states
+  priority=7 push [
     #Sample$3
   ]
 seq #5195/hkbStateMachine/states

@@ -42,7 +42,7 @@ pub(super) fn new_push_anim_vars_patch<'a>(
                                 }
                             }
                             Value::Int32(v) => v,
-                            Value::Real(v) => v as i32,
+                            Value::Real(v) => v.to_bits().cast_signed(), // A word: e.g. 1.5 -> 0x3FC00000
                         };
 
                         hkx_value!({
