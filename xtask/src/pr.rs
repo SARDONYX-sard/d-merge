@@ -1,7 +1,8 @@
 //! `cargo xtask pr`: the commits of `main` that are not pushed yet, as one merged pull request.
 //!
-//! The changelog of a release has a line per commit of `main`. Merged as one, any number of small commits is
-//! one line of it, and the pull request on GitHub keeps them:
+//! The changelog of a release has a line per pull request, under the heading of its label
+//! (`.github/release.yml`). Any number of small commits is one line of it, and the pull request on GitHub keeps
+//! them:
 //!
 //! ```text
 //! local main:   o──a──b──c        cargo xtask pr "feat(log): show the whole log"
@@ -23,11 +24,26 @@ Makes a pull request of the commits of main that are not pushed yet, merges it a
 no wait for CI), and moves the local main to it. Uncommitted changes stay.
   <title>    `type(scope): what changed`, the line of the changelog. e.g. \"feat(log): show the whole log\"
              (default, if there is only one commit: its subject)
+             feat, fix and perf are in the changelog; refactor, docs, style, test, build, ci, chore and revert
+             are not
   --dry-run  only show what would be merged";
 
-/// The types of a title, as the changelog knows them.
-const TYPES: [&str; 11] =
-    ["feat", "fix", "perf", "refactor", "docs", "style", "test", "build", "ci", "chore", "revert"];
+/// The label of a pull request that users of the app do not notice: the changelog leaves it out.
+const IGNORED: &str = "ignore-for-release";
+/// The types of a title, each with its label, which is its place in the changelog.
+const TYPES: [(&str, &str); 11] = [
+    ("feat", "enhancement"),
+    ("fix", "bug"),
+    ("perf", "performance"),
+    ("refactor", IGNORED),
+    ("docs", IGNORED),
+    ("style", IGNORED),
+    ("test", IGNORED),
+    ("build", IGNORED),
+    ("ci", IGNORED),
+    ("chore", IGNORED),
+    ("revert", IGNORED),
+];
 
 /// How often a merge is tried: right after it was made, GitHub may not know yet whether a pull request can be.
 const MERGE_TRIES: usize = 5;
@@ -40,8 +56,8 @@ pub(crate) fn run(args: &[String]) -> Result {
     }
 
     let commits = unpushed()?;
-    let title = title_of(&titles, &commits)?;
-    println!("{title}");
+    let (title, label) = title_of(&titles, &commits)?;
+    println!("{title}  [{label}]");
     for subject in &commits {
         println!("  - {subject}");
     }
@@ -49,7 +65,7 @@ pub(crate) fn run(args: &[String]) -> Result {
         return Ok(());
     }
 
-    merge(title, &commits)?;
+    merge((title, label), &commits)?;
     move_main()
 }
 
@@ -71,43 +87,50 @@ fn unpushed() -> Result<Vec<String>> {
     Ok(subjects.lines().map(str::to_owned).collect())
 }
 
-/// The title given, or the subject of the only commit.
-fn title_of<'a>(titles: &[&'a str], commits: &'a [String]) -> Result<&'a str> {
+/// The title given, or the subject of the only commit, and the label of its type.
+fn title_of<'a>(titles: &[&'a str], commits: &'a [String]) -> Result<(&'a str, &'static str)> {
     let title = match (titles, commits) {
         ([title], _) => *title,
         ([], [only]) => only.as_str(),
         ([], _) => return Err(format!("{} commits: give the title that stands for them", commits.len()).into()),
         _ => return Err("more than one title: put it in quotes".into()),
     };
-    if !is_conventional(title) {
-        return Err(format!("`{title}`: a title is `type(scope): what changed`, of {}", TYPES.join(", ")).into());
-    }
-    Ok(title)
+    let label = label_of(title).ok_or_else(|| {
+        let types = TYPES.map(|(kind, _)| kind).join(", ");
+        format!("`{title}`: a title is `type(scope): what changed`, of {types}")
+    })?;
+    Ok((title, label))
 }
 
-/// e.g. `feat: x`, `fix(log): x`, `perf(core)!: x`; not `Update log`
-fn is_conventional(title: &str) -> bool {
-    let Some((head, text)) = title.split_once(": ") else { return false };
+/// e.g. `feat: x` and `feat(log)!: x` -> `enhancement`; `Update log` -> `None`: not such a title
+fn label_of(title: &str) -> Option<&'static str> {
+    let (head, text) = title.split_once(": ")?;
     let head = head.strip_suffix('!').unwrap_or(head);
     let kind = match head.split_once('(') {
         Some((kind, scope)) if scope.len() > 1 && scope.ends_with(')') => kind,
-        Some(_) => return false,
+        Some(_) => return None,
         None => head,
     };
-    TYPES.contains(&kind) && !text.trim().is_empty()
+    let (_, label) = TYPES.iter().find(|(known, _)| *known == kind && !text.trim().is_empty())?;
+    Some(label)
 }
 
 /// Pushes the commits as a branch, and merges it to one commit of `origin/main`.
-fn merge(title: &str, commits: &[String]) -> Result {
+fn merge((title, label): (&str, &str), commits: &[String]) -> Result {
     let branch = format!("pr/{}", git(&["rev-parse", "--short", "HEAD"])?);
     git(&["push", "origin", &format!("HEAD:refs/heads/{branch}")])?;
 
     let body: String = commits.iter().map(|subject| format!("- {subject}\n")).collect();
-    let url =
-        cmd::output("gh", &["pr", "create", "--base", "main", "--head", &branch, "--title", title, "--body", &body])?;
+    // (`--force`: it may be there already.)
+    if [IGNORED, "performance"].contains(&label) {
+        cmd::output("gh", &["label", "create", label, "--force", "--description", "See .github/release.yml"])?;
+    }
+    let mut create = vec!["pr", "create", "--base", "main", "--head", &branch];
+    create.extend(["--title", title, "--body", &body, "--label", label]);
+    let url = cmd::output("gh", &create)?;
     println!("{url}");
 
-    // e.g. `https://github.com/o/r/pull/12` -> `feat: x (#12)`, which the changelog links.
+    // e.g. `https://github.com/o/r/pull/12` -> `feat: x (#12)`, as GitHub names it.
     let number = url.rsplit('/').next().unwrap_or_default();
     let subject = format!("{title} (#{number})");
     for left in (0..MERGE_TRIES).rev() {
@@ -137,19 +160,19 @@ mod tests {
 
     #[test]
     fn a_title_is_a_line_of_the_changelog() {
-        for title in ["feat: x", "fix(log): x", "perf(core)!: x", "feat!: a: b"] {
-            assert!(is_conventional(title), "{title}");
-        }
+        let labels = ["feat: x", "fix(log): x", "perf(core)!: x", "feat!: a: b", "ci: x"].map(label_of);
+        let expected = ["enhancement", "bug", "performance", "enhancement", IGNORED];
+        assert_eq!(labels, expected.map(Some));
         for title in ["", "Update log", "feat:x", "feat: ", "feature: x", "fix(): x", "fix(log: x"] {
-            assert!(!is_conventional(title), "{title}");
+            assert_eq!(label_of(title), None, "{title}");
         }
     }
 
     #[test]
     fn one_commit_needs_no_title() {
         let commits = ["fix: a", "feat: b"].map(str::to_owned);
-        assert_eq!(title_of(&[], &commits[..1]).unwrap(), "fix: a");
-        assert_eq!(title_of(&["feat: c"], &commits).unwrap(), "feat: c");
+        assert_eq!(title_of(&[], &commits[..1]).unwrap(), ("fix: a", "bug"));
+        assert_eq!(title_of(&["feat: c"], &commits).unwrap(), ("feat: c", "enhancement"));
         assert!(title_of(&[], &commits).is_err());
         assert!(title_of(&["feat:", "c"], &commits).is_err(), "not quoted");
     }
