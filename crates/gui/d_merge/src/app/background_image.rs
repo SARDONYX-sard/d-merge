@@ -120,16 +120,15 @@ pub(super) fn paint_background(pictures: Option<&Pictures>, ctx: &egui::Context,
         ctx,
         &chrome::Surface { backdrop, transparent, custom_frame: false, image: pictures.map(|p| (&p.original, 1.0)) },
     );
-    // With no wallpaper to sample, the fallback panel would cover the desktop.
-    if transparent {
+    // Only a picture needs more to keep the text readable. The painted wallpaper is soft by itself, and a darker pane
+    // over it would take the color out of the glass.
+    if pictures.is_none() {
         return;
     }
     // All page panels share one continuous pane, including the navigation and status bars.
     let painter = ctx.layer_painter(egui::LayerId::background());
     frost::paint_surface(&painter, rect, egui::CornerRadius::ZERO);
-    if pictures.is_some() {
-        painter.rect_filled(rect, egui::CornerRadius::ZERO, ctx.global_style().visuals.panel_fill);
-    }
+    painter.rect_filled(rect, egui::CornerRadius::ZERO, ctx.global_style().visuals.panel_fill);
 }
 
 #[cfg(test)]
@@ -182,6 +181,24 @@ mod tests {
                 .any(|p| matches!(&p.primitive, egui::epaint::Primitive::Mesh(mesh) if mesh.texture_id == menu));
         }
         assert!(found);
+    }
+
+    #[test]
+    fn the_painted_wallpaper_has_only_the_glass_over_it() {
+        let ctx = egui::Context::default();
+        let palette = crate::theme::dark_palette();
+        Palette::install(&ctx, palette, palette, 1.0);
+        let mut output = ctx.run_ui(egui::RawInput::default(), |_| paint_background(None, &ctx, Backdrop::Wallpaper));
+        output.textures_delta.clear();
+        let fills: Vec<_> = output
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::Rect(rect) => Some(rect.fill),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(fills, [egui::Color32::WHITE, palette.glass]);
     }
 
     #[test]
