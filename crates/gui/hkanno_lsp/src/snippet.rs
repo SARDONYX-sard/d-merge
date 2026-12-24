@@ -26,14 +26,14 @@ pub struct Expanded {
 /// Replaces every `${N:placeholder}` with `placeholder`.
 pub fn expand(snippet: &str) -> Expanded {
     let mut text = String::with_capacity(snippet.len());
-    let mut text_chars = 0; // `text.chars().count()`, tracked incrementally.
+    let mut text_chars = 0_usize; // `text.chars().count()`, tracked incrementally.
     let mut first: Option<(u32, Range<usize>)> = None;
 
     let mut rest = snippet;
     while let Some(open) = rest.find("${") {
-        let (before, after_open) = (&rest[..open], &rest[open + 2..]);
+        let (before, after_open) = (&rest[..open], &rest[open.saturating_add(2)..]);
         text.push_str(before);
-        text_chars += before.chars().count();
+        text_chars = text_chars.saturating_add(before.chars().count());
 
         // `N:placeholder}`
         let Some(close) = after_open.find('}') else {
@@ -47,14 +47,14 @@ pub fn expand(snippet: &str) -> Expanded {
 
         let start = text_chars;
         text.push_str(placeholder);
-        text_chars += placeholder.chars().count();
+        text_chars = text_chars.saturating_add(placeholder.chars().count());
 
         // Prefer `${1:...}`, otherwise the smallest number.
         if first.as_ref().is_none_or(|(n, _)| number < *n) {
             first = Some((number, start..text_chars));
         }
 
-        rest = &after_open[close + 1..];
+        rest = &after_open[close.saturating_add(1)..];
     }
     text.push_str(rest);
 

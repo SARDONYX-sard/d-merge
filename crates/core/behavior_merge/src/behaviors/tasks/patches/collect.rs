@@ -169,7 +169,7 @@ fn mod_code_of(path: &Path) -> Option<&str> {
         ["Nemesis_Engine", "Nemesis_EngineExt"].iter().any(|engine| part.eq_ignore_ascii_case(engine))
     };
     let engine = parts.iter().rposition(is_engine)?;
-    parts.get(engine + 2)?.to_str()
+    parts.get(engine.saturating_add(2))?.to_str()
 }
 
 /// What one file does.

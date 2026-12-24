@@ -14,7 +14,7 @@ pub const fn hash_djb2(key: &str) -> u32 {
     // NOTE: For const functions, we must use a `while` loop instead of iterators.
     while i < bytes.len() {
         hash = ((hash << 5).wrapping_add(hash)) ^ (bytes[i] as u32);
-        i += 1;
+        i = i.saturating_add(1);
     }
     hash
 }

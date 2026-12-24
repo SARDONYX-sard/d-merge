@@ -155,7 +155,7 @@ pub(super) fn visible_rows<'a>(roots: &'a [DirEntry], expanded: &HashSet<String>
         rows.push((entry, depth));
         if expanded.contains(&entry.path) {
             for child in entry.children.iter().flatten() {
-                push(child, depth + 1, expanded, rows);
+                push(child, depth.saturating_add(1), expanded, rows);
             }
         }
     }
@@ -179,11 +179,11 @@ fn add_dir_counts(entry: &DirEntry, checked: &HashSet<String>, counts: &mut Hash
     let Some(children) = &entry.children else {
         return (1, u32::from(checked.contains(&entry.path)));
     };
-    let (mut total, mut on) = (0, 0);
+    let (mut total, mut on) = (0_u32, 0_u32);
     for child in children {
         let (child_total, child_on) = add_dir_counts(child, checked, counts);
-        total += child_total;
-        on += child_on;
+        total = total.saturating_add(child_total);
+        on = on.saturating_add(child_on);
     }
     counts.insert(entry.path.clone(), (total, on));
     (total, on)

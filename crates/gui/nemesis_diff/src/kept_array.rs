@@ -37,10 +37,10 @@ pub fn open_kept_arrays(text: &str) -> Cow<'_, str> {
     }
     let mut out = Rewrite::new(text);
     for (start, line) in lines_at(text) {
-        if is_kept_line(line, &text[start + line.len()..])
-            && let Some(close) = line.find("</hkparam>").map(|at| start + at)
+        if is_kept_line(line, &text[start.saturating_add(line.len())..])
+            && let Some(close) = line.find("</hkparam>").map(|at| start.saturating_add(at))
         {
-            out.remove(close..close + "</hkparam>".len());
+            out.remove(close..close.saturating_add("</hkparam>".len()));
         }
     }
     out.finish()
@@ -52,9 +52,10 @@ pub fn is_in_kept_array(text: &str, line: usize) -> bool {
     if !text.contains(KEPT_LINE_END) {
         return false;
     }
-    lines_at(text).take(line + 1).enumerate().any(|(at, (start, kept))| {
-        let rest = &text[start + kept.len()..];
-        is_kept_line(kept, rest) && line <= array_end(rest).map_or(at, |end| at + 1 + end.close)
+    lines_at(text).take(line.saturating_add(1)).enumerate().any(|(at, (start, kept))| {
+        let rest = &text[start.saturating_add(kept.len())..];
+        is_kept_line(kept, rest)
+            && line <= array_end(rest).map_or(at, |end| at.saturating_add(1).saturating_add(end.close))
     })
 }
 
@@ -95,9 +96,9 @@ pub(crate) fn array_end(rest: &str) -> Option<ArrayEnd> {
         let line = line.trim();
         if objects > 0 {
             if line.starts_with("</hkobject>") {
-                objects -= 1;
+                objects = objects.saturating_sub(1);
             } else if line.starts_with("<hkobject") {
-                objects += usize::from(!line.ends_with("/>"));
+                objects = objects.saturating_add(usize::from(!line.ends_with("/>")));
             }
         } else if line.starts_with("</hkparam>") {
             return Some(ArrayEnd { close: at, has_elements });
@@ -105,7 +106,7 @@ pub(crate) fn array_end(rest: &str) -> Option<ArrayEnd> {
             return None;
         } else if line.starts_with("<hkobject") {
             has_elements = true;
-            objects += usize::from(!line.ends_with("/>"));
+            objects = objects.saturating_add(usize::from(!line.ends_with("/>")));
         } else if !line.is_empty() && !line.starts_with("<!--") {
             has_elements = true;
         }

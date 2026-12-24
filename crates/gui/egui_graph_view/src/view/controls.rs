@@ -141,12 +141,12 @@ fn depth_ui(ui: &mut egui::Ui, labels: &GraphLabels<'_>, depth: usize) -> Option
     let mut asked = None;
     let less = ui.add_enabled(depth > *DEPTH.start(), Button::new("−").small()).on_hover_text(labels.depth);
     if less.clicked() {
-        asked = Some(depth - 1);
+        asked = Some(depth.saturating_sub(1));
     }
     ui.label(depth.to_string()).on_hover_text(labels.depth);
     let more = ui.add_enabled(depth < *DEPTH.end(), Button::new("+").small()).on_hover_text(labels.depth);
     if more.clicked() {
-        asked = Some(depth + 1);
+        asked = Some(depth.saturating_add(1));
     }
     asked
 }

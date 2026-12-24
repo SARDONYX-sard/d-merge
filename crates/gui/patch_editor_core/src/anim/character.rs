@@ -37,8 +37,8 @@ pub(crate) fn actor_and_name(hkx: &str) -> Option<(String, String)> {
     let parts: Vec<&str> = hkx.split(['\\', '/']).collect();
     let at = parts.iter().position(|part| part.eq_ignore_ascii_case("animations"))?;
     let actor = parts[..at].join("/").to_ascii_lowercase();
-    let name = format!("Animations\\{}", parts[at + 1..].join("\\"));
-    (at > 0 && at + 1 < parts.len()).then_some((actor, name))
+    let name = format!("Animations\\{}", parts[at.saturating_add(1)..].join("\\"));
+    (at > 0 && at.saturating_add(1) < parts.len()).then_some((actor, name))
 }
 
 /// The character templates of `actor` under `template_root`: the `.hkx` / `.xml` files of its folders
@@ -72,10 +72,14 @@ fn with_animation_names(object: &str, names: &[&str]) -> Option<String> {
     let lines: Vec<&str> = object.split_inclusive('\n').collect();
     let open = format!("<hkparam name=\"{ANIMATION_NAMES}\"");
     let start = lines.iter().position(|line| line.trim_start().starts_with(open.as_str()))?;
-    let indent = &lines[start][..lines[start].len() - lines[start].trim_start().len()];
+    let indent = &lines[start][..lines[start].len().saturating_sub(lines[start].trim_start().len())];
     // An empty list on one line: written open, as Nemesis' push to an empty array (`kept_array`).
     let empty = lines[start].trim_end().ends_with("</hkparam>");
-    let end = if empty { start } else { start + lines[start..].iter().position(|line| line.trim() == "</hkparam>")? };
+    let end = if empty {
+        start
+    } else {
+        start.saturating_add(lines[start..].iter().position(|line| line.trim() == "</hkparam>")?)
+    };
     let known: Vec<&str> = lines[start..end]
         .iter()
         .filter_map(|line| line.trim().strip_prefix("<hkcstring>")?.strip_suffix("</hkcstring>"))
@@ -90,7 +94,7 @@ fn with_animation_names(object: &str, names: &[&str]) -> Option<String> {
     if added.is_empty() {
         return None;
     }
-    let mut out = String::with_capacity(object.len() + added.len() * 64);
+    let mut out = String::with_capacity(object.len().saturating_add(added.len().saturating_mul(64)));
     lines[..end].iter().for_each(|line| out.push_str(line));
     if empty {
         out.push_str(lines[start].trim_end().strip_suffix("</hkparam>").unwrap_or(lines[start]));
@@ -101,7 +105,7 @@ fn with_animation_names(object: &str, names: &[&str]) -> Option<String> {
     }
     if empty {
         out.push_str(&format!("{indent}</hkparam>\n"));
-        lines[start + 1..].iter().for_each(|line| out.push_str(line));
+        lines[start.saturating_add(1)..].iter().for_each(|line| out.push_str(line));
     } else {
         lines[end..].iter().for_each(|line| out.push_str(line));
     }

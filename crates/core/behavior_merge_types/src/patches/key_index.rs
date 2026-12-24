@@ -99,7 +99,8 @@ impl<K, S> KeyIndex<K, S> {
 pub(super) fn group_by_key<V>(keys: usize, values: Vec<(u32, V)>) -> Vec<Vec<V>> {
     let mut counts = vec![0_usize; keys];
     for (at, _) in &values {
-        counts[*at as usize] += 1;
+        let count = &mut counts[*at as usize];
+        *count = count.saturating_add(1);
     }
 
     let mut groups: Vec<Vec<V>> = counts.into_iter().map(Vec::with_capacity).collect();
@@ -113,7 +114,8 @@ pub(super) fn group_by_key<V>(keys: usize, values: Vec<(u32, V)>) -> Vec<Vec<V>>
 pub(super) fn group_refs_by_key<V>(keys: usize, values: &[(u32, V)]) -> Vec<Vec<&V>> {
     let mut counts = vec![0_usize; keys];
     for (at, _) in values {
-        counts[*at as usize] += 1;
+        let count = &mut counts[*at as usize];
+        *count = count.saturating_add(1);
     }
 
     let mut groups: Vec<Vec<&V>> = counts.into_iter().map(Vec::with_capacity).collect();

@@ -91,7 +91,7 @@ pub async fn behavior_gen(patches: PatchMaps, config: Config) -> Result<()> {
     {
         let Errors { patch_errors_len, apply_errors_len, hkx_errors_len, hkx_errors } =
             patched_hkx_errors.unwrap_or_default();
-        let fnis_errors_errors_len = fnis_errors.len() + fnis_convert_errors.len();
+        let fnis_errors_errors_len = fnis_errors.len().saturating_add(fnis_convert_errors.len());
 
         let owned_file_errors_len = owned_file_errors.len();
         let adsf_errors_len = adsf_errors.len();

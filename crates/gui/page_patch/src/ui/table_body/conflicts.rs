@@ -235,7 +235,7 @@ impl<'a> RowConflicts<'a> {
 
         let top = {
             #[expect(clippy::cast_precision_loss, reason = "a row index, far below 2^24")]
-            let pitch = (last_rect.top() - first_rect.top()) / (last - first) as f32;
+            let pitch = (last_rect.top() - first_rect.top()) / last.saturating_sub(first) as f32;
             #[expect(clippy::cast_precision_loss, reason = "a row index, far below 2^24")]
             let rows_away = at as f32 - first as f32;
             rows_away.mul_add(pitch, first_rect.top())

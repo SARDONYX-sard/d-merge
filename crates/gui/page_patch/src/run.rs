@@ -273,7 +273,7 @@ pub(crate) fn uses_user_patch(settings: &PatchSettings) -> bool {
 
 /// After every mod of the list, on or off: it loads last, so what it says wins.
 pub(crate) fn user_patch_priority(mods: &[ModItem]) -> usize {
-    mods.iter().map(|item| item.priority).max().map_or(0, |last| last + 1)
+    mods.iter().map(|item| item.priority).max().map_or(0, |last| last.saturating_add(1))
 }
 
 /// Converts the enabled mods into `behavior_merge`'s input.

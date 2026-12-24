@@ -147,7 +147,7 @@ pub(crate) struct Relation {
 impl Relation {
     /// How much they meet: what the color and the line are as strong as.
     pub(crate) const fn count(self) -> u32 {
-        self.overridden_by_picked + self.overrides_picked + self.resolved
+        self.overridden_by_picked.saturating_add(self.overrides_picked).saturating_add(self.resolved)
     }
 
     /// They only meet where the user patch decided: shown in gray.
@@ -190,7 +190,8 @@ impl Conflicts {
 
             if enabled.clone().any(|(_, owner, _)| owner.id == USER_PATCH_ID) {
                 for (_, owner, _) in enabled.filter(|(_, owner, _)| owner.id != USER_PATCH_ID) {
-                    marks.entry(owner.id.clone()).or_default().resolved += 1;
+                    let mark = marks.entry(owner.id.clone()).or_default();
+                    mark.resolved = mark.resolved.saturating_add(1);
                 }
                 continue;
             }
@@ -200,9 +201,12 @@ impl Conflicts {
             if losers.is_empty() {
                 continue;
             }
-            marks.entry(winner.id.clone()).or_default().wins += 1;
+            let mark = marks.entry(winner.id.clone()).or_default();
+            mark.wins = mark.wins.saturating_add(1);
+
             for (_, loser, _) in losers {
-                marks.entry(loser.id.clone()).or_default().loses += 1;
+                let mark = marks.entry(loser.id.clone()).or_default();
+                mark.loses = mark.loses.saturating_add(1);
             }
         }
         marks
@@ -285,11 +289,11 @@ impl Conflicts {
 
                 let relation = relations.entry(other.id.clone()).or_default();
                 if resolved {
-                    relation.resolved += 1;
+                    relation.resolved = relation.resolved.saturating_add(1);
                 } else if own_priority > priority {
-                    relation.overridden_by_picked += 1;
+                    relation.overridden_by_picked = relation.overridden_by_picked.saturating_add(1);
                 } else {
-                    relation.overrides_picked += 1;
+                    relation.overrides_picked = relation.overrides_picked.saturating_add(1);
                 }
             }
         }
@@ -361,7 +365,7 @@ impl Conflicts {
         let at = self.mods.iter().position(|scanned| scanned.id == USER_PATCH_ID).unwrap_or_else(|| {
             self.mods.push(user_patch);
             self.useful.push(0);
-            self.mods.len() - 1
+            self.mods.len().saturating_sub(1)
         });
         #[expect(clippy::cast_possible_truncation, reason = "far fewer than 4 billion mods")]
         let at = at as u32;
@@ -588,13 +592,13 @@ fn push_elements(target: &str, path: &str, writes: &ElementWrites, owners: &Owne
         let owners_here = element_owners(element);
         match groups.last_mut() {
             Some(open) if open.end == index && open.owners == owners_here => {
-                open.end = index + 1;
+                open.end = index.saturating_add(1);
                 open.elements.push(element);
             }
             _ => {
                 groups.push(ElementGroup {
                     start: index,
-                    end: index + 1,
+                    end: index.saturating_add(1),
                     owners: owners_here,
                     elements: vec![element],
                 });
@@ -813,12 +817,12 @@ impl ConflictScan {
         if self.hidden_output.as_deref() != Some(output) {
             self.hidden_output = Some(output.to_owned());
             self.hidden = crate::hidden::load(output);
-            self.hidden_revision += 1;
+            self.hidden_revision = self.hidden_revision.saturating_add(1);
         }
     }
 
     fn save_hidden(&mut self) {
-        self.hidden_revision += 1;
+        self.hidden_revision = self.hidden_revision.saturating_add(1);
         self.hidden_error = crate::hidden::save(self.hidden_output.as_deref().unwrap_or_default(), &self.hidden).err();
     }
 
@@ -887,7 +891,7 @@ impl ConflictScan {
         let found = collector.finish(mods);
         let count = found.points.len();
         self.current = Some(Arc::new(found));
-        self.revision += 1;
+        self.revision = self.revision.saturating_add(1);
         self.marks_for = 0; // computed again
         Some((count, self.started.take().map_or_else(Default::default, |started| started.elapsed())))
     }
@@ -912,7 +916,7 @@ impl ConflictScan {
             return;
         }
         self.marks_for = hash;
-        self.revision += 1;
+        self.revision = self.revision.saturating_add(1);
         self.priorities =
             list.iter().filter(|item| item.enabled).map(|item| (item.id.clone(), item.priority)).collect();
         if let Some(priority) = user_patch {
@@ -976,7 +980,7 @@ impl ConflictScan {
         let Some(current) = &mut self.current else { return };
         Arc::make_mut(current).read_user_patch(user_patch);
         (self.marks_for, self.relations_for) = (0, 0);
-        self.revision += 1;
+        self.revision = self.revision.saturating_add(1);
     }
 
     /// See [`Self::bulk_resolutions`].
@@ -1069,7 +1073,7 @@ mod tests {
             .map(|(priority, id)| ScannedMod {
                 id: (*id).to_owned(),
                 name: (*id).to_owned(),
-                priority: priority + 3,
+                priority: priority.saturating_add(3),
                 dir: Some(format!("D:/mods/{id}")),
             })
             .collect()

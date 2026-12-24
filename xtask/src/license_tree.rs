@@ -106,7 +106,7 @@ fn crate_of(package: &serde_json::Value, workspace: &BTreeSet<&str>) -> Crate {
     // `<root>/crates/core/behavior_merge/Cargo.toml` -> `crates/core`
     let group = {
         let manifest = package["manifest_path"].as_str().unwrap_or_default().replace('\\', "/");
-        let crates_at = manifest.find("/crates/").map(|at| at + 1);
+        let crates_at = manifest.find("/crates/").map(|at| at.saturating_add(1));
         crates_at.map_or_else(String::new, |at| manifest[at..].split('/').take(2).collect::<Vec<_>>().join("/"))
     };
 
@@ -140,7 +140,7 @@ fn render(crates: &BTreeMap<String, Crate>, root: &str) -> Result<String> {
 
     let mut shown = BTreeSet::from([root.to_owned()]);
     for (at, name) in children.iter().enumerate() {
-        let last = at + 1 == children.len();
+        let last = at.saturating_add(1) == children.len();
         push_node(&mut out, (crates, &mut shown), name, ("", last), true);
     }
 
@@ -170,7 +170,7 @@ fn push_node(
 
     let child_prefix = format!("{prefix}{}", if last { "    " } else { "│   " });
     for (at, dep) in krate.deps.iter().enumerate() {
-        let last = at + 1 == krate.deps.len();
+        let last = at.saturating_add(1) == krate.deps.len();
         push_node(out, (crates, shown), dep, (&child_prefix, last), false);
     }
 }
@@ -190,8 +190,8 @@ fn push_line(out: &mut String, text: &str, group: Option<&str>) {
 /// `readme` with `tree` between [`START`] and [`END`] in place of what was there.
 fn replace_between(readme: &str, tree: &str) -> Result<String> {
     let missing = || format!("README.md: no `{START}` .. `{END}` around the license tree");
-    let start = readme.find(START).ok_or_else(missing)? + START.len();
-    let end = readme[start..].find(END).ok_or_else(missing)? + start;
+    let start = readme.find(START).ok_or_else(missing)?.saturating_add(START.len());
+    let end = readme[start..].find(END).ok_or_else(missing)?.saturating_add(start);
 
     Ok(format!("{}\n\n{tree}\n{}", &readme[..start], &readme[end..]))
 }

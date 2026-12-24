@@ -151,10 +151,10 @@ fn one_line_field(trimmed: &str) -> Option<(&str, &str)> {
 
 /// The chars `value` (a part of `line`) takes in it.
 fn value_columns(line: &str, value: &str) -> Range<usize> {
-    let byte = value.as_ptr() as usize - line.as_ptr() as usize;
+    let byte = (value.as_ptr() as usize).saturating_sub(line.as_ptr() as usize);
     let trimmed = value.trim_start();
-    let start = line[..byte].chars().count() + (value.len() - trimmed.len());
-    start..start + trimmed.trim_end().chars().count()
+    let start = line[..byte].chars().count().saturating_add(value.len().saturating_sub(trimmed.len()));
+    start..start.saturating_add(trimmed.trim_end().chars().count())
 }
 
 /// The pointers of the field `name` of `object` (one object text), at its top level: one pointer, or

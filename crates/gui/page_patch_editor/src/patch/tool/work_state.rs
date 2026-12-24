@@ -75,7 +75,7 @@ impl Work {
     /// Something to save: it will be, a moment from now, and what is found of the edits is found again.
     pub(in crate::patch) fn mark_dirty(&mut self) {
         self.autosave.changed();
-        self.edits += 1;
+        self.edits = self.edits.saturating_add(1);
     }
 
     /// `Ctrl+S` / Vim `:w`: saved on the next frame.
@@ -184,8 +184,8 @@ impl Work {
     /// the work before (the changes, the problems) is not of this one.
     pub(in crate::patch) fn reset_names(&mut self) {
         self.names.reset();
-        self.edits += 1;
-        self.reloads += 1;
+        self.edits = self.edits.saturating_add(1);
+        self.reloads = self.reloads.saturating_add(1);
     }
 
     /// The names of behavior `active`, with the changes since the last call taken in.

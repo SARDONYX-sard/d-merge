@@ -17,7 +17,7 @@ pub(super) fn nav_ui(preview: &mut Preview, ui: &mut egui::Ui, hover: &str) {
             preview.step(forward);
         }
     }
-    ui.label(format!("{}/{}", preview.current + 1, preview.blocks()));
+    ui.label(format!("{}/{}", preview.current.saturating_add(1), preview.blocks()));
 }
 
 /// What a click in the preview asked for.
@@ -82,12 +82,12 @@ pub(super) fn lines_ui(
             let size = egui::vec2(ui.available_width().max(content_width), row_height);
             let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
             if response.double_clicked() {
-                event = Some(PreviewEvent::JumpToEditor(first_row + i));
+                event = Some(PreviewEvent::JumpToEditor(first_row.saturating_add(i)));
             }
             if let Some(fill) = line_fill(ui, *kind, current) {
                 ui.painter().rect_filled(rect, 0.0, fill);
             }
-            if followed == Some(first_row + i) {
+            if followed == Some(first_row.saturating_add(i)) {
                 ui.painter().rect_filled(rect, 0.0, ui.visuals().selection.bg_fill.gamma_multiply(0.3));
             }
             // `↶` at the start of each block, like git's conflict buttons.
@@ -104,7 +104,7 @@ pub(super) fn lines_ui(
                 ui.painter().text(pos, egui::Align2::LEFT_CENTER, text, font.clone(), color);
             } else {
                 // Colored per visible row only, so huge files stay fast.
-                let job = egui_code_editor::line_job_at(ui, first_row + i, text, language);
+                let job = egui_code_editor::line_job_at(ui, first_row.saturating_add(i), text, language);
                 let galley = ui.painter().layout_job(job);
                 let top = pos - egui::vec2(0.0, galley.size().y / 2.0);
                 ui.painter().galley(top, galley, ui.visuals().text_color());

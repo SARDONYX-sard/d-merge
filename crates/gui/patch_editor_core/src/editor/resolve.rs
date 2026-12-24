@@ -133,13 +133,13 @@ fn field_value<'a>(object: &'a str, field: &str) -> Option<&'a str> {
 fn with_field_value(object: &str, field: &str, value: &str) -> Option<String> {
     let open = format!("<hkparam name=\"{field}\">");
     let mut found = false;
-    let mut out = String::with_capacity(object.len() + value.len());
+    let mut out = String::with_capacity(object.len().saturating_add(value.len()));
     for line in object.split_inclusive('\n') {
         match line.find(open.as_str()) {
             Some(at) if !found && line.trim_end().ends_with("</hkparam>") => {
                 found = true;
                 let ending = &line[line.trim_end().len()..];
-                out.push_str(&line[..at + open.len()]);
+                out.push_str(&line[..at.saturating_add(open.len())]);
                 out.push_str(value);
                 out.push_str("</hkparam>");
                 out.push_str(ending);
@@ -153,9 +153,9 @@ fn with_field_value(object: &str, field: &str, value: &str) -> Option<String> {
 /// The elements (`<hkobject>` blocks, with their lines) of the array field `field` of `object`.
 fn array_elements<'a>(object: &'a str, field: &str) -> Vec<&'a str> {
     let open = format!("<hkparam name=\"{field}\"");
-    let mut lines = object.split_inclusive('\n').scan(0, |offset, line| {
+    let mut lines = object.split_inclusive('\n').scan(0_usize, |offset, line| {
         let at = *offset;
-        *offset += line.len();
+        *offset = offset.saturating_add(line.len());
         Some((at, line))
     });
     if !lines.by_ref().any(|(_, line)| line.trim_start().starts_with(open.as_str())) {
@@ -167,13 +167,13 @@ fn array_elements<'a>(object: &'a str, field: &str) -> Vec<&'a str> {
         if trimmed.starts_with("</hkobject>") {
             depth = depth.saturating_sub(1);
             if depth == 0 {
-                elements.push(&object[start..at + line.len()]);
+                elements.push(&object[start..at.saturating_add(line.len())]);
             }
         } else if trimmed.starts_with("<hkobject") && !trimmed.ends_with("/>") {
             if depth == 0 {
                 start = at;
             }
-            depth += 1;
+            depth = depth.saturating_add(1);
         } else if depth == 0 && trimmed.starts_with("</hkparam>") {
             break;
         }
@@ -200,9 +200,9 @@ fn merged_event_array(new_id: &str, arrays: &[&str]) -> Result<String, String> {
         }
     }
     let head = arrays.first().and_then(|array| array.lines().next()).unwrap_or_default();
-    let indent = &head[..head.len() - head.trim_start().len()];
-    let name_start = head.find("name=\"").map_or(0, |at| at + "name=\"".len());
-    let name_end = head[name_start..].find('"').map_or(name_start, |len| name_start + len);
+    let indent = &head[..head.len().saturating_sub(head.trim_start().len())];
+    let name_start = head.find("name=\"").map_or(0, |at| at.saturating_add("name=\"".len()));
+    let name_end = head[name_start..].find('"').map_or(name_start, |len| name_start.saturating_add(len));
     let mut out = format!("{}{new_id}{}\n", &head[..name_start], &head[name_end..]);
     let _ = writeln!(out, "{indent}\t<hkparam name=\"events\" numelements=\"{}\">", events.len());
     for event in &events {
@@ -358,11 +358,11 @@ pub fn merge_values(request: &ResolveRequest, id: &str) -> Option<MergeValues> {
 /// e.g. `a\nb\n`, after line 0, `x`: `a\nx\nb\n`, 1
 pub fn insert_lines(text: &str, after: usize, lines: &[String]) -> (String, usize) {
     let mut all: Vec<&str> = text.lines().collect();
-    let at = (after + 1).min(all.len());
+    let at = after.saturating_add(1).min(all.len());
     all.splice(at..at, lines.iter().map(String::as_str));
     let mut out = all.join("\n");
     out.push('\n');
-    (out, at + lines.len().saturating_sub(1))
+    (out, at.saturating_add(lines.len().saturating_sub(1)))
 }
 
 fn apply_behavior(

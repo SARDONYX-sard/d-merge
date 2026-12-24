@@ -232,7 +232,7 @@ where
         if d >= depth {
             continue;
         }
-        let layer = found.layer_of[&node] + step;
+        let layer = found.layer_of[&node].saturating_add(step);
         for to in next(node) {
             if found.layer_of.contains_key(&to) {
                 continue;
@@ -242,11 +242,11 @@ where
                 found.hidden.entry(layer).or_default().insert(to);
                 continue;
             }
-            *count += 1;
+            *count = count.saturating_add(1);
             found.layer_of.insert(to, layer);
             found.parent_of.insert(to, node);
             found.order.push((to, layer));
-            queue.push_back((to, d + 1));
+            queue.push_back((to, d.saturating_add(1)));
         }
     }
 }
@@ -291,7 +291,7 @@ fn deepen<N>(nodes: &mut [Placed<N>], edges: &[LaidEdge]) {
         for edge in edges.iter().filter(|edge| edge.from != edge.to) {
             let (from, to) = (nodes[edge.from].layer, nodes[edge.to].layer);
             if from >= 0 && to > 0 && to <= from {
-                nodes[edge.to].layer = from + 1;
+                nodes[edge.to].layer = from.saturating_add(1);
                 moved = true;
             }
         }
@@ -349,7 +349,7 @@ fn sort_by_neighbors(
             let (sum, count) = neighbors[i]
                 .iter()
                 .filter(|&&n| is_side(layer_of[n]))
-                .fold((0.0, 0_usize), |(sum, count), &n| (sum + place[n], count + 1));
+                .fold((0.0, 0_usize), |(sum, count), &n| (sum + place[n], count.saturating_add(1)));
             let key = if count == 0 { place[i] } else { sum / count as f32 };
             (key, i)
         })

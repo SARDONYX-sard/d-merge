@@ -245,7 +245,7 @@ impl History {
             change.text = now.get(&change.key()).map(|text| (*text).to_owned());
         }
         let parent = self.head_number();
-        let number = self.revisions.iter().map(|revision| revision.number).max().unwrap_or(0) + 1;
+        let number = self.revisions.iter().map(|revision| revision.number).max().unwrap_or(0).saturating_add(1);
         let message = message.trim().to_owned();
         self.revisions.push(Revision { number, parent: Some(parent), time, message, changes });
         let branch = self.branch_name().to_owned();
@@ -308,12 +308,12 @@ fn carry_origins(old: &str, new: &str, old_origins: &[Origin], origin: Origin) -
     let mut at_old = 0;
     for hunk in nemesis_diff::line_changes(old, new) {
         let same = hunk.old.start.saturating_sub(at_old);
-        origins.extend((0..same).map(|i| old_origins.get(at_old + i).copied().unwrap_or(origin)));
+        origins.extend((0..same).map(|i| old_origins.get(at_old.saturating_add(i)).copied().unwrap_or(origin)));
         origins.extend(hunk.new.clone().map(|_| origin));
         at_old = hunk.old.end;
     }
     let rest = new.lines().count().saturating_sub(origins.len());
-    origins.extend((0..rest).map(|i| old_origins.get(at_old + i).copied().unwrap_or(origin)));
+    origins.extend((0..rest).map(|i| old_origins.get(at_old.saturating_add(i)).copied().unwrap_or(origin)));
     origins
 }
 
@@ -374,11 +374,11 @@ impl Workspace {
             added.retain(|id, _| then.contains_key(&(meshes_path.as_str(), id.as_str())));
         }
 
-        let mut missing = 0;
+        let mut missing = 0_usize;
         for ((behavior, id), text) in then {
             match self.behaviors.iter_mut().find(|of| of.meshes_path == behavior) {
                 Some(of) => set_object(of, id, Some(text)),
-                None => missing += 1,
+                None => missing = missing.saturating_add(1),
             }
         }
         missing

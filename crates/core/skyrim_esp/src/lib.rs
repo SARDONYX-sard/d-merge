@@ -120,7 +120,7 @@ fn write_sub_record(w: &mut impl Write, tag: &[u8; 4], data: &[u8]) -> io::Resul
 /// sub_record_size(data) == 4 (tag) + 2 (size field) + data.len()
 /// ```
 const fn sub_record_size(data_len: usize) -> usize {
-    4 + 2 + data_len
+    data_len.saturating_add(4 + 2)
 }
 
 /// Write a minimal ESP file into `w`.
@@ -144,10 +144,10 @@ where
     let mut body_size = sub_record_size(HEADER_DATA_LEN);
 
     if let Some(a) = config.author {
-        body_size += sub_record_size(a.to_bytes_with_nul().len());
+        body_size = body_size.saturating_add(sub_record_size(a.to_bytes_with_nul().len()));
     }
     if let Some(d) = config.description {
-        body_size += sub_record_size(d.to_bytes_with_nul().len());
+        body_size = body_size.saturating_add(sub_record_size(d.to_bytes_with_nul().len()));
     }
 
     // --- TES4 outer record header -------------------------------------------

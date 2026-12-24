@@ -26,7 +26,7 @@ pub fn format_object(text: &str) -> Option<String> {
     let normalized = normalize(text);
     // The tags of a push that kept the line of an empty array only balance like this.
     let balanced = open_kept_arrays(&normalized);
-    let mut out = String::with_capacity(normalized.len() + normalized.len() / 8);
+    let mut out = String::with_capacity(normalized.len().saturating_add(normalized.len() / 8));
     let mut depth = OBJECT_DEPTH;
     for (line, balanced) in normalized.lines().zip(balanced.lines()) {
         let trimmed = line.trim();
@@ -44,7 +44,7 @@ pub fn format_object(text: &str) -> Option<String> {
         out.extend(std::iter::repeat_n('\t', indent));
         out.push_str(trimmed);
         out.push('\n');
-        depth = (depth + opened).checked_sub(closed)?;
+        depth = depth.saturating_add(opened).checked_sub(closed)?;
     }
     (depth == OBJECT_DEPTH).then_some(out)
 }
@@ -60,10 +60,12 @@ fn is_marker(trimmed: &str) -> bool {
 /// `<hkparam name="a"/>` -> `(1, 1)`, `</hkobject>` -> `(0, 1)`, `#0107` -> `(0, 0)`,
 /// `<hkcstring>FootLeft</hkcstring>` -> `(0, 0)`: an element of an array, on its line.
 fn tags_of(trimmed: &str) -> (usize, usize) {
-    let opened = trimmed.matches("<hkobject").count() + trimmed.matches("<hkparam").count();
-    let closed = trimmed.matches("</hkobject>").count()
-        + trimmed.matches("</hkparam>").count()
-        + usize::from(trimmed.ends_with("/>"));
+    let opened = trimmed.matches("<hkobject").count().saturating_add(trimmed.matches("<hkparam").count());
+    let closed = trimmed
+        .matches("</hkobject>")
+        .count()
+        .saturating_add(trimmed.matches("</hkparam>").count())
+        .saturating_add(usize::from(trimmed.ends_with("/>")));
     (opened, closed)
 }
 

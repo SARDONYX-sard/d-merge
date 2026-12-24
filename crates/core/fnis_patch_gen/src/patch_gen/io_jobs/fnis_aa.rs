@@ -29,7 +29,7 @@ pub(crate) fn run(jobs: Vec<FnisAASlotConfigJob>, base_map: Option<&BaseMap>) ->
             // Pandora implementation where FNIS AA to OAR configs shared the same
             // priority, users reported issues due to OAR emitting warnings for
             // duplicate priorities. To avoid those warnings, we ensure uniqueness here.
-            let fallback_priority = i32::MAX - (i as i32);
+            let fallback_priority = i32::MAX.saturating_sub(i as i32);
 
             let config =
                 new_fnis_aa_slot_config_json(&job.group_config_dir, job.group_name, job.slot, base, fallback_priority);

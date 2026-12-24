@@ -130,12 +130,12 @@ pub fn array_element(object: &str, line: usize, column: usize) -> Option<ArrayEl
 
     // Only for the structure: the names come from `object`, which they borrow.
     let balanced = crate::open_kept_arrays(object);
-    for (line_no, (text, balanced)) in object.lines().zip(balanced.lines()).enumerate().take(line + 1) {
+    for (line_no, (text, balanced)) in object.lines().zip(balanced.lines()).enumerate().take(line.saturating_add(1)) {
         let here = line_no == line;
         let trimmed = balanced.trim();
         if trimmed.starts_with("<hkobject") {
             if let Some(Open::Field { count: Some(count), .. }) = stack.last_mut() {
-                *count += 1;
+                *count = count.saturating_add(1);
             }
             if !trimmed.ends_with("/>") {
                 stack.push(Open::Object);
@@ -151,8 +151,11 @@ pub fn array_element(object: &str, line: usize, column: usize) -> Option<ArrayEl
                 if here && numelements.is_some() {
                     let end = text.find("</hkparam>").unwrap_or(text.len());
                     let offset = text[..=start].chars().count();
-                    let tokens = array_tokens(&text[start + 1..end]);
-                    let tokens: Vec<_> = tokens.into_iter().map(|t| t.start + offset..t.end + offset).collect();
+                    let tokens = array_tokens(&text[start.saturating_add(1)..end]);
+                    let tokens: Vec<_> = tokens
+                        .into_iter()
+                        .map(|t| t.start.saturating_add(offset)..t.end.saturating_add(offset))
+                        .collect();
                     if let Some(index) = token_at(&tokens) {
                         return Some(ArrayElement { field: name, index, len });
                     }
@@ -165,10 +168,10 @@ pub fn array_element(object: &str, line: usize, column: usize) -> Option<ArrayEl
         {
             let tokens = array_tokens(text);
             if here {
-                let index = *count + token_at(&tokens)?;
+                let index = count.saturating_add(token_at(&tokens)?);
                 return Some(ArrayElement { field: name, index, len: *len });
             }
-            *count += tokens.len();
+            *count = count.saturating_add(tokens.len());
         }
 
         if here {
@@ -196,7 +199,7 @@ fn array_tokens(text: &str) -> Vec<std::ops::Range<usize>> {
     let mut in_parens = false;
     let mut chars = 0;
     for (i, c) in text.chars().enumerate() {
-        chars = i + 1;
+        chars = i.saturating_add(1);
         if c == '(' {
             in_parens = true;
         } else if c == ')' {
@@ -230,12 +233,12 @@ pub fn missing_fields(object: &str) -> Vec<&'static str> {
         if trimmed.starts_with("</hkobject>") || trimmed.starts_with("</hkparam>") {
             depth = depth.saturating_sub(1);
         } else if trimmed.starts_with("<hkobject") {
-            depth += usize::from(!trimmed.ends_with("/>"));
+            depth = depth.saturating_add(usize::from(!trimmed.ends_with("/>")));
         } else if let Some(rest) = trimmed.strip_prefix("<hkparam") {
             if depth == 0 {
                 written.extend(attribute(rest, "name"));
             }
-            depth += usize::from(!trimmed.contains("</hkparam>") && !trimmed.ends_with("/>"));
+            depth = depth.saturating_add(usize::from(!trimmed.contains("</hkparam>") && !trimmed.ends_with("/>")));
         }
     }
     xml_fields(class).map(|field| field.name).filter(|name| !written.contains(name)).collect()
@@ -266,7 +269,7 @@ pub fn line_with_signature(line: &str) -> Option<String> {
     let class = class_to_sign(line)?;
     if let Some(current) = attribute(line, "signature") {
         let at = crate::offset_in(line, current);
-        return Some(format!("{}{:#x}{}", &line[..at], class.signature, &line[at + current.len()..]));
+        return Some(format!("{}{:#x}{}", &line[..at], class.signature, &line[at.saturating_add(current.len())..]));
     }
     let before = line[..line.rfind('>')?].trim_end_matches('/').trim_end();
     Some(format!("{before} signature=\"{:#x}\"{}", class.signature, &line[before.len()..]))
@@ -406,7 +409,7 @@ fn field_skeleton(out: &mut String, depth: usize, field: &Field, nesting: usize)
         let _ = writeln!(out, "{indent}<hkparam name=\"{name}\">");
         let _ = writeln!(out, "{indent}\t<hkobject>");
         for nested in xml_fields(class.name) {
-            field_skeleton(out, depth + 2, nested, nesting + 1);
+            field_skeleton(out, depth.saturating_add(2), nested, nesting.saturating_add(1));
         }
         let _ = writeln!(out, "{indent}\t</hkobject>");
         let _ = writeln!(out, "{indent}</hkparam>");

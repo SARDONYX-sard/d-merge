@@ -89,7 +89,9 @@ impl<'b> IdIndex<'b> {
 
         index.names = names;
         if let Some((_, names)) = names {
-            let count = |field: &str, of_refs: usize| Some(nemesis_diff::vars::names(names, field).len() + of_refs);
+            let count = |field: &str, of_refs: usize| {
+                Some(nemesis_diff::vars::names(names, field).len().saturating_add(of_refs))
+            };
             index.events = count("eventNames", behavior.ref_events.len());
             index.variables = count("variableNames", behavior.ref_variables.len());
         }

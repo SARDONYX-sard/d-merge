@@ -35,7 +35,7 @@ impl Token<'_> {
     #[inline]
     #[must_use]
     pub const fn end(&self) -> usize {
-        self.at + self.text.len()
+        self.at.saturating_add(self.text.len())
     }
 }
 
@@ -110,7 +110,7 @@ pub fn object_fields(object: &str) -> Vec<ObjectField<'_>> {
         }
 
         if let Some(rest) = trimmed.strip_prefix("<hkobject") {
-            objects += 1;
+            objects = objects.saturating_add(1);
             if objects == 1 {
                 class = attribute(rest, "class");
             }
@@ -136,17 +136,20 @@ enum Param<'a> {
 fn param_line<'a>(line: &'a str, start: usize, (class, line_index): (Option<&str>, usize)) -> Param<'a> {
     let name = attribute(line, "name").unwrap_or_default();
     let schema = class.and_then(|class| xml_fields(class).find(|field| field.name == name));
-    let count = attribute(line, "numelements").map(|text| Token { at: start + offset_in(line, text), text });
+    let count =
+        attribute(line, "numelements").map(|text| Token { at: start.saturating_add(offset_in(line, text)), text });
 
-    let tag_end = line.find('>').map_or(line.len(), |end| end + 1);
+    let tag_end = line.find('>').map_or(line.len(), |end| end.saturating_add(1));
     if line[..tag_end].ends_with("/>") {
         let value = FieldValue::Block(count.map(|count| count.text));
         return Param::Done(ObjectField { name, schema, line: line_index, at: start, value });
     }
     if let Some(close) = line[tag_end..].find("</hkparam>") {
-        let is_kept_array = count.is_some_and(|count| count.text == "0") && line[tag_end..tag_end + close].is_empty();
+        let is_kept_array =
+            count.is_some_and(|count| count.text == "0") && line[tag_end..tag_end.saturating_add(close)].is_empty();
         if !is_kept_array {
-            let value = Token { at: start + tag_end, text: &line[tag_end..tag_end + close] };
+            let value =
+                Token { at: start.saturating_add(tag_end), text: &line[tag_end..tag_end.saturating_add(close)] };
             return Param::Done(ObjectField {
                 name,
                 schema,
@@ -220,9 +223,9 @@ impl<'a> Open<'a> {
             if self.nested == 0 {
                 return true;
             }
-            self.nested -= 1;
+            self.nested = self.nested.saturating_sub(1);
         } else if content.starts_with("<hkparam") && !content.contains("</hkparam>") && !content.ends_with("/>") {
-            self.nested += 1;
+            self.nested = self.nested.saturating_add(1);
         }
         if !self.simple || content.is_empty() {
             return false;
@@ -231,9 +234,9 @@ impl<'a> Open<'a> {
             self.simple = false;
             return false;
         }
-        self.indent = &line[..line.len() - line.trim_start().len()];
+        self.indent = &line[..line.len().saturating_sub(line.trim_start().len())];
         for word in content.split_whitespace() {
-            self.elements.push(Token { at: start + offset_in(line, word), text: word });
+            self.elements.push(Token { at: start.saturating_add(offset_in(line, word)), text: word });
         }
         false
     }
@@ -254,7 +257,7 @@ impl<'a> Open<'a> {
 /// e.g. `<hkparam name="startStateId">0</hkparam>`, the `0`, `2` -> `...">2</hkparam>`
 #[must_use]
 pub fn replace(text: &str, token: Token<'_>, with: &str) -> String {
-    let mut out = String::with_capacity(text.len() + with.len());
+    let mut out = String::with_capacity(text.len().saturating_add(with.len()));
     out.push_str(&text[..token.at]);
     out.push_str(with);
     out.push_str(&text[token.end()..]);
@@ -265,13 +268,14 @@ pub fn replace(text: &str, token: Token<'_>, with: &str) -> String {
 #[must_use]
 pub fn append_pointer(text: &str, list: &PointerList<'_>, id: &str) -> String {
     let indent = if list.elements.is_empty() { "\t\t\t\t" } else { list.indent };
-    let mut out = String::with_capacity(text.len() + indent.len() + id.len() + 1);
+    let mut out =
+        String::with_capacity(text.len().saturating_add(indent.len()).saturating_add(id.len()).saturating_add(1));
     out.push_str(&text[..list.close_at]);
     out.push_str(indent);
     out.push_str(id);
     out.push('\n');
     out.push_str(&text[list.close_at..]);
-    with_count(out, list.count, list.elements.len() + 1)
+    with_count(out, list.count, list.elements.len().saturating_add(1))
 }
 
 /// `text` without element `index` of `list` (its line too, if nothing else is on it), and its
@@ -279,14 +283,17 @@ pub fn append_pointer(text: &str, list: &PointerList<'_>, id: &str) -> String {
 #[must_use]
 pub fn remove_pointer(text: &str, list: &PointerList<'_>, index: usize) -> String {
     let Some(element) = list.elements.get(index) else { return text.to_owned() };
-    let line_start = text[..element.at].rfind('\n').map_or(0, |at| at + 1);
-    let line_end = text[element.end()..].find('\n').map_or(text.len(), |at| element.end() + at + 1);
+    let line_start = text[..element.at].rfind('\n').map_or(0, |at| at.saturating_add(1));
+    let line_end =
+        text[element.end()..].find('\n').map_or(text.len(), |at| element.end().saturating_add(at).saturating_add(1));
     let alone = text[line_start..element.at].trim().is_empty() && text[element.end()..line_end].trim().is_empty();
     let (from, to) = if alone {
         (line_start, line_end)
     } else {
-        let end =
-            element.end() + text[element.end()..line_end].len() - text[element.end()..line_end].trim_start().len();
+        let end = element
+            .end()
+            .saturating_add(text[element.end()..line_end].len())
+            .saturating_sub(text[element.end()..line_end].trim_start().len());
         (element.at, end.min(line_end))
     };
 

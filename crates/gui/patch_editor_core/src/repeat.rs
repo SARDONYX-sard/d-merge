@@ -51,9 +51,11 @@ pub fn expand(template: &str, values: &Values<'_>, index: usize) -> String {
 
 /// `object` with `id` as the `name` of its head line. e.g. `<hkobject name="#0106" ...>` -> `#m$3`
 pub fn with_id(object: &str, id: &str) -> String {
-    let Some(start) = object.find("name=\"").map(|at| at + "name=\"".len()) else { return object.to_owned() };
+    let Some(start) = object.find("name=\"").map(|at| at.saturating_add("name=\"".len())) else {
+        return object.to_owned();
+    };
     let Some(len) = object[start..].find('"') else { return object.to_owned() };
-    format!("{}{id}{}", &object[..start], &object[start + len..])
+    format!("{}{id}{}", &object[..start], &object[start.saturating_add(len)..])
 }
 
 #[cfg(test)]

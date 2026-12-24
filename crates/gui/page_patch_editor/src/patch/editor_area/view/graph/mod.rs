@@ -76,7 +76,7 @@ impl GraphSource for ObjectGraph<'_> {
     /// e.g. title `GetUpModList`, subtitle `● #0106  hkbModifierList`
     fn card(&self, node: Node) -> Card<'_> {
         let (head, class, _, _) = self.graph.label_parts(node);
-        let subtitle = self.graph.label(node)[..head.len() + class.len()].trim();
+        let subtitle = self.graph.label(node)[..head.len().saturating_add(class.len())].trim();
         let accent = if self.graph.is_new(node) {
             Some(NEW_ACCENT)
         } else if self.graph.is_changed(node) {
@@ -290,7 +290,7 @@ struct Details<'a> {
 /// e.g. `● #0106  hkbModifierList  GetUpModList`
 fn object_title(graph: &Graph, node: Node) -> &str {
     let (head, class, name, _) = graph.label_parts(node);
-    graph.label(node)[..head.len() + class.len() + name.len()].trim()
+    graph.label(node)[..head.len().saturating_add(class.len()).saturating_add(name.len())].trim()
 }
 
 /// The details of the open object, right of the graph: folded to a strip with `»`, back with `«`. What it asks for goes to `result`.
@@ -350,7 +350,7 @@ fn details_panel(
         .inner;
     match out {
         Some(self::details::DetailOut::Edit { at, len, text: value }) => {
-            let token = Token { at, text: &text[at..at + len] };
+            let token = Token { at, text: &text[at..at.saturating_add(len)] };
             result.graph_edit = Some((id.to_owned(), fields::replace(text, token, &value)));
         }
         Some(self::details::DetailOut::GoTo(target)) => result.definition = Some((target, 0)),

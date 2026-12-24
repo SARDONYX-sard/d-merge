@@ -503,7 +503,7 @@ impl Behavior {
             .keys()
             .filter_map(|id| id.strip_prefix(&prefix)?.parse::<usize>().ok())
             .max()
-            .map_or(0, |n| n + 1);
+            .map_or(0, |n| n.saturating_add(1));
         format!("{prefix}{next}")
     }
 

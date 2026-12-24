@@ -28,7 +28,7 @@ pub const fn starts_with_ignore_case(text: &str, prefix: &str) -> bool {
 #[inline]
 pub const fn ends_with_ignore_case(text: &str, suffix: &str) -> bool {
     let (text, suffix) = (text.as_bytes(), suffix.as_bytes());
-    text.len() >= suffix.len() && text.split_at(text.len() - suffix.len()).1.eq_ignore_ascii_case(suffix)
+    text.len() >= suffix.len() && text.split_at(text.len().saturating_sub(suffix.len())).1.eq_ignore_ascii_case(suffix)
 }
 
 /// Where `needle` is in `haystack`, ignoring ASCII case: byte ranges, not overlapping. Nothing for
@@ -37,18 +37,18 @@ pub const fn ends_with_ignore_case(text: &str, suffix: &str) -> bool {
 /// e.g., `ab Ab` and `ab` -> `0..2`, `3..5`
 pub fn find_ignore_case<'a>(haystack: &'a str, needle: &'a str) -> impl Iterator<Item = core::ops::Range<usize>> + 'a {
     let (bytes, needle) = (haystack.as_bytes(), needle.as_bytes());
-    let mut at = 0;
+    let mut at = 0_usize;
     core::iter::from_fn(move || {
         if needle.is_empty() {
             return None;
         }
-        while at + needle.len() <= bytes.len() {
+        while at.saturating_add(needle.len()) <= bytes.len() {
             let start = at;
-            if bytes[start..start + needle.len()].eq_ignore_ascii_case(needle) {
-                at += needle.len();
+            if bytes[start..start.saturating_add(needle.len())].eq_ignore_ascii_case(needle) {
+                at = at.saturating_add(needle.len());
                 return Some(start..at);
             }
-            at += 1;
+            at = at.saturating_add(1);
         }
         None
     })

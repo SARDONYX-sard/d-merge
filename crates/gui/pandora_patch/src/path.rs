@@ -29,15 +29,17 @@ impl<'a> PathAt<'a> {
     /// The part the cursor is in, whole. e.g. `transitions`
     #[must_use]
     pub fn part_under_cursor(&self) -> &'a str {
-        let start = self.typed.rfind('/').map_or(0, |at| at + 1);
-        let end = self.path[self.typed.len()..].find('/').map_or(self.path.len(), |at| self.typed.len() + at);
+        let start = self.typed.rfind('/').map_or(0, |at| at.saturating_add(1));
+        let end =
+            self.path[self.typed.len()..].find('/').map_or(self.path.len(), |at| self.typed.len().saturating_add(at));
         &self.path[start..end]
     }
 
     /// The path up to the end of the part the cursor is in. e.g. `#2802/transitions`
     #[must_use]
     pub fn up_to_part(&self) -> &'a str {
-        let end = self.path[self.typed.len()..].find('/').map_or(self.path.len(), |at| self.typed.len() + at);
+        let end =
+            self.path[self.typed.len()..].find('/').map_or(self.path.len(), |at| self.typed.len().saturating_add(at));
         &self.path[..end]
     }
 }
@@ -51,8 +53,8 @@ pub fn path_at(line: &str, column: usize) -> Option<PathAt<'_>> {
         return None;
     }
     let (path, typed) = (&line[value_start..value_end], &line[value_start..at]);
-    let part_start = typed.rfind('/').map_or(value_start, |slash| value_start + slash + 1);
-    let part_end = path[typed.len()..].find('/').map_or(value_end, |slash| at + slash);
+    let part_start = typed.rfind('/').map_or(value_start, |slash| value_start.saturating_add(slash).saturating_add(1));
+    let part_end = path[typed.len()..].find('/').map_or(value_end, |slash| at.saturating_add(slash));
     let column_of = |byte: usize| line[..byte].chars().count();
     Some(PathAt { path, typed, part_columns: column_of(part_start)..column_of(part_end) })
 }
@@ -60,8 +62,8 @@ pub fn path_at(line: &str, column: usize) -> Option<PathAt<'_>> {
 /// The bytes of the value of the `path` attribute of `line`.
 fn value_range(line: &str) -> Option<(usize, usize)> {
     const KEY: &str = "path=\"";
-    let start = line.find(KEY)? + KEY.len();
-    let end = line[start..].find('"').map_or(line.len(), |length| start + length);
+    let start = line.find(KEY)?.saturating_add(KEY.len());
+    let end = line[start..].find('"').map_or(line.len(), |length| start.saturating_add(length));
     Some((start, end))
 }
 
@@ -157,7 +159,7 @@ pub fn doc_problems<'t>(doc: &str, object_text: impl Fn(&str) -> Option<&'t str>
         let Some(path) = path_of_line(line).filter(|path| !path.is_empty()) else { continue };
         let at = line.find(path).unwrap_or_default();
         let start = line[..at].chars().count();
-        let columns = start..start + path.chars().count();
+        let columns = start..start.saturating_add(path.chars().count());
         if let Some(kind) = path_problem(path, &inserted, &object_text) {
             problems.push(DocProblem { line: line_no, columns, kind });
         }

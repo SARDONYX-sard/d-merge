@@ -147,7 +147,7 @@ pub(crate) fn parse_adsf_path<'a>(path: &'a Path) -> Result<ParsedAdsfPatchPath<
         .position(|component| component.eq_ignore_ascii_case("animationdatasinglefile"))
         .ok_or_else(|| ParseError::MissingAnimationData { path: path.to_path_buf() })?;
 
-    if anim_data_index < 1 || components.len() <= anim_data_index + 2 {
+    if anim_data_index < 1 || components.len() <= anim_data_index.saturating_add(2) {
         return Err(ParseError::TooShortPathFormat { path: path.to_path_buf() });
     }
 
@@ -155,7 +155,7 @@ pub(crate) fn parse_adsf_path<'a>(path: &'a Path) -> Result<ParsedAdsfPatchPath<
 
     let id = get_nemesis_id(path_str)?;
 
-    let target_component = components[anim_data_index + 1];
+    let target_component = components[anim_data_index.saturating_add(1)];
 
     let target = if target_component.eq_ignore_ascii_case("$header$") {
         "$header$"

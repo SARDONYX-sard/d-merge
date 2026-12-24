@@ -43,7 +43,7 @@ mod tests {
         }
 
         fn edges(&self, node: u32) -> impl Iterator<Item = Edge<'_, u32>> {
-            (node < 4).then_some(Edge { to: node + 1, label: "", key: 0 }).into_iter()
+            (node < 4).then_some(Edge { to: node.saturating_add(1), label: "", key: 0 }).into_iter()
         }
 
         fn parents(&self, node: u32) -> impl Iterator<Item = u32> {

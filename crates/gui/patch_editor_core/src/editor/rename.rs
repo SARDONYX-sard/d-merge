@@ -102,7 +102,7 @@ fn uses<'l>(line: &'l str, kind: Kind, name: &'l str) -> impl Iterator<Item = Ra
         let rest = &line[start..];
         let used = rest.get(prefix.len()..)?.split("]$").next()?;
         let is_use = rest.get(..prefix.len())?.eq_ignore_ascii_case(prefix) && used.eq_ignore_ascii_case(name);
-        (is_use && rest[prefix.len() + used.len()..].starts_with("]$")).then(|| columns_of(line, used))
+        (is_use && rest[prefix.len().saturating_add(used.len())..].starts_with("]$")).then(|| columns_of(line, used))
     })
 }
 
@@ -115,7 +115,7 @@ fn cstring(line: &str) -> Option<&str> {
 pub(super) fn columns_of(line: &str, part: &str) -> Range<usize> {
     let byte = (part.as_ptr() as usize).saturating_sub(line.as_ptr() as usize).min(line.len());
     let start = line[..byte].chars().count();
-    start..start + part.chars().count()
+    start..start.saturating_add(part.chars().count())
 }
 
 #[cfg(test)]

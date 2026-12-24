@@ -73,8 +73,8 @@ pub fn highlight_line(line: &str, semantic: bool) -> Vec<(Span, TokenKind)> {
     for (col, kind) in kinds.into_iter().enumerate() {
         let Some(kind) = kind else { continue };
         match out.last_mut() {
-            Some((span, last)) if *last == kind && span.end == col => span.end = col + 1,
-            _ => out.push((Span::new(col, col + 1), kind)),
+            Some((span, last)) if *last == kind && span.end == col => span.end = col.saturating_add(1),
+            _ => out.push((Span::new(col, col.saturating_add(1)), kind)),
         }
     }
     out
@@ -153,7 +153,7 @@ pub(crate) fn basic_tokens(line: &str) -> Vec<(Span, TokenKind)> {
     while i < chars.len() {
         let start = i;
         let c = chars[i];
-        let next_is_digit = chars.get(i + 1).is_some_and(char::is_ascii_digit);
+        let next_is_digit = chars.get(i.saturating_add(1)).is_some_and(char::is_ascii_digit);
 
         if c == '#' {
             // e.g., `# numAnnotations: 3` -> the rest of the line.
@@ -161,22 +161,22 @@ pub(crate) fn basic_tokens(line: &str) -> Vec<(Span, TokenKind)> {
             break;
         } else if c.is_ascii_digit() || (c == '-' && next_is_digit) {
             // e.g., `-1.5`
-            i += 1;
+            i = i.saturating_add(1);
             while chars.get(i).is_some_and(|c| c.is_ascii_digit() || *c == '.') {
-                i += 1;
+                i = i.saturating_add(1);
             }
             tokens.push((Span::new(start, i), TokenKind::Number));
         } else if c == '"' {
             // e.g., `"Duration"`; an unclosed quote runs to the end.
-            i += 1;
+            i = i.saturating_add(1);
             while chars.get(i).is_some_and(|c| *c != '"') {
-                i += 1;
+                i = i.saturating_add(1);
             }
-            i = (i + 1).min(chars.len());
+            i = i.saturating_add(1).min(chars.len());
             tokens.push((Span::new(start, i), TokenKind::String));
         } else if c.is_alphanumeric() || c == '_' {
             while chars.get(i).is_some_and(|c| c.is_alphanumeric() || *c == '_') {
-                i += 1;
+                i = i.saturating_add(1);
             }
             let word: std::string::String = chars[start..i].iter().collect();
             if word == "PIE" || word == "pie" {
@@ -185,7 +185,7 @@ pub(crate) fn basic_tokens(line: &str) -> Vec<(Span, TokenKind)> {
                 tokens.push((Span::new(start, i), TokenKind::Identifier));
             }
         } else {
-            i += 1;
+            i = i.saturating_add(1);
         }
     }
     tokens
@@ -210,37 +210,37 @@ pub(crate) fn json_tokens(line: &str) -> Vec<(Span, TokenKind)> {
         let c = chars[i];
         match c {
             '{' | '}' | '[' | ']' | ':' | ',' => {
-                tokens.push((Span::new(i, i + 1), TokenKind::Operator));
-                i += 1;
+                tokens.push((Span::new(i, i.saturating_add(1)), TokenKind::Operator));
+                i = i.saturating_add(1);
             }
             '"' => {
-                i += 1;
+                i = i.saturating_add(1);
                 while i < chars.len() && chars[i] != '"' {
-                    i += usize::from(chars[i] == '\\') + 1; // skip escaped chars, e.g. `\"`
+                    i = i.saturating_add(usize::from(chars[i] == '\\').saturating_add(1)); // skip escaped chars, e.g. `\"`
                 }
-                i = (i + 1).min(chars.len());
+                i = i.saturating_add(1).min(chars.len());
                 // A string followed by `:` is a key.
                 let next = chars[i..].iter().find(|c| !c.is_whitespace());
                 let kind = if next == Some(&':') { TokenKind::Variable } else { TokenKind::String };
                 tokens.push((Span::new(start, i), kind));
             }
             c if c == '-' || c.is_ascii_digit() => {
-                i += 1;
+                i = i.saturating_add(1);
                 while chars.get(i).is_some_and(|c| c.is_ascii_digit() || matches!(c, '.' | 'e' | 'E' | '+' | '-')) {
-                    i += 1;
+                    i = i.saturating_add(1);
                 }
                 tokens.push((Span::new(start, i), TokenKind::Number));
             }
             c if c.is_ascii_alphabetic() => {
                 while chars.get(i).is_some_and(char::is_ascii_alphabetic) {
-                    i += 1;
+                    i = i.saturating_add(1);
                 }
                 let word: std::string::String = chars[start..i].iter().collect();
                 if matches!(word.as_str(), "true" | "false" | "null") {
                     tokens.push((Span::new(start, i), TokenKind::Keyword));
                 }
             }
-            _ => i += 1,
+            _ => i = i.saturating_add(1),
         }
     }
     tokens

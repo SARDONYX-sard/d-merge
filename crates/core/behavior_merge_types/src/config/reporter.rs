@@ -48,7 +48,7 @@ impl<'a> StatusReportCounter<'a> {
     /// index += 1
     #[inline]
     pub fn increment(&self) {
-        let done = self.counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        let done = self.counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed).saturating_add(1);
         if let Some(status_reporter) = self.status_reporter {
             match self.kind {
                 ReportType::GeneratingFnisPatches => {
@@ -104,14 +104,14 @@ impl<'a> ReadingReporter<'a> {
     /// One more file is read.
     #[inline]
     pub fn file_read(&self) {
-        let files = self.files.fetch_add(1, Ordering::Relaxed) + 1;
+        let files = self.files.fetch_add(1, Ordering::Relaxed).saturating_add(1);
         self.report(self.mods.load(Ordering::Relaxed), files);
     }
 
     /// One more mod dir is read, all its files.
     #[inline]
     pub fn mod_read(&self) {
-        let mods = self.mods.fetch_add(1, Ordering::Relaxed) + 1;
+        let mods = self.mods.fetch_add(1, Ordering::Relaxed).saturating_add(1);
         self.report(mods, self.files.load(Ordering::Relaxed));
     }
 

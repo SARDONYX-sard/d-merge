@@ -29,23 +29,25 @@ pub fn rename_ids<'a>(text: &'a str, old: &str, new: &str) -> Cow<'a, str> {
     let needle = format!("{old}$");
     let is_id_at = |at: usize| {
         let bytes = text.as_bytes();
-        bytes.get(at..at + needle.len()).is_some_and(|found| found.eq_ignore_ascii_case(needle.as_bytes()))
+        bytes
+            .get(at..at.saturating_add(needle.len()))
+            .is_some_and(|found| found.eq_ignore_ascii_case(needle.as_bytes()))
             && at.checked_sub(1).is_none_or(|before| !(bytes[before].is_ascii_alphanumeric() || bytes[before] == b'_'))
     };
     let Some(first) = (0..text.len()).find(|&at| is_id_at(at)) else { return Cow::Borrowed(text) };
-    let mut out = String::with_capacity(text.len() + 8);
+    let mut out = String::with_capacity(text.len().saturating_add(8));
     out.push_str(&text[..first]);
     let mut at = first;
     while at < text.len() {
         if is_id_at(at) {
             out.push_str(new);
             out.push('$');
-            at += needle.len();
+            at = at.saturating_add(needle.len());
         } else {
             // `old` is ASCII, so a match starts on a char boundary: copy up to the next one.
             let len = text[at..].chars().next().map_or(1, char::len_utf8);
-            out.push_str(&text[at..at + len]);
-            at += len;
+            out.push_str(&text[at..at.saturating_add(len)]);
+            at = at.saturating_add(len);
         }
     }
     Cow::Owned(out)
@@ -53,7 +55,7 @@ pub fn rename_ids<'a>(text: &'a str, old: &str, new: &str) -> Cow<'a, str> {
 
 /// How many objects [`Workspace::rename_code`] goes through: the total of its progress bar.
 pub fn object_count(workspace: &Workspace) -> usize {
-    workspace.behaviors.iter().map(|behavior| behavior.edits.len() + behavior.added.len()).sum()
+    workspace.behaviors.iter().map(|behavior| behavior.edits.len().saturating_add(behavior.added.len())).sum()
 }
 
 /// `text` renamed in place, if it has an id of `old`.

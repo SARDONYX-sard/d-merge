@@ -136,7 +136,7 @@ impl TableBody<'_, '_> {
         // Priorities by the new order: the first mod is `1`.
         if response.final_update().is_some() {
             for (index, item) in items.iter_mut().enumerate() {
-                item.priority = index + 1;
+                item.priority = index.saturating_add(1);
             }
         }
         click

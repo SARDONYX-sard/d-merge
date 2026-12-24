@@ -59,12 +59,14 @@ fn rows_ui(
     let mut at = 0;
     while at < rows.len() {
         let row = rows[at];
-        let end = at + 1 + rows[at + 1..].iter().take_while(|deeper| deeper.depth > row.depth).count();
+        let end = at
+            .saturating_add(1)
+            .saturating_add(rows[at.saturating_add(1)..].iter().take_while(|deeper| deeper.depth > row.depth).count());
         match row.kind {
             DetailKind::Group { count } => {
                 let header =
                     egui::CollapsingHeader::new(group_title(row.label, count)).id_salt((id, row.at)).open(open_all);
-                header.show(ui, |ui| rows_ui(ui, (id, &rows[at + 1..end]), open_all, out));
+                header.show(ui, |ui| rows_ui(ui, (id, &rows[at.saturating_add(1)..end]), open_all, out));
             }
             DetailKind::Value { token, schema, .. } => {
                 let typed_by = row.kind.typed_by();

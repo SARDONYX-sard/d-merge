@@ -124,7 +124,7 @@ fn tokenize(text: &str) -> Result<Vec<Token>, String> {
             ('(', _) => Token::Open,
             (')', _) => Token::Close,
             ('\'' | '"', _) => {
-                let rest = &text[at + 1..];
+                let rest = &text[at.saturating_add(1)..];
                 let end = rest.find(c).ok_or_else(|| format!("the quote at {at} is not closed"))?;
                 for _ in 0..rest[..=end].chars().count() {
                     chars.next();
@@ -159,13 +159,13 @@ struct Parser<'a> {
 impl Parser<'_> {
     fn next(&mut self) -> Option<&Token> {
         let token = self.tokens.get(self.at);
-        self.at += 1;
+        self.at = self.at.saturating_add(1);
         token
     }
 
     fn eat(&mut self, token: &Token) -> bool {
         let found = self.tokens.get(self.at) == Some(token);
-        self.at += usize::from(found);
+        self.at = self.at.saturating_add(usize::from(found));
         found
     }
 

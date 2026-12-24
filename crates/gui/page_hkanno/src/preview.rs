@@ -85,7 +85,7 @@ impl Preview {
         }
         let waited = requested_at.elapsed();
         if waited < DEBOUNCE {
-            ctx.request_repaint_after(DEBOUNCE - waited);
+            ctx.request_repaint_after(DEBOUNCE.saturating_sub(waited));
             return;
         }
 

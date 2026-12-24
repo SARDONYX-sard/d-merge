@@ -268,7 +268,7 @@ impl Workspace {
                 continue;
             };
             write(&file, &text)?;
-            export.written += 1;
+            export.written = export.written.saturating_add(1);
         }
         if export.written > 0 {
             let info = &self.info;

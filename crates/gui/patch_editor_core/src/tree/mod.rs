@@ -51,7 +51,7 @@ pub type Node = u32;
 /// built from?", also after switching to another behavior's graph.
 fn next_generation() -> u64 {
     static LAST: AtomicU64 = AtomicU64::new(0);
-    LAST.fetch_add(1, Ordering::Relaxed) + 1
+    LAST.fetch_add(1, Ordering::Relaxed).saturating_add(1)
 }
 
 /// One id seen in the behavior.
@@ -477,9 +477,11 @@ fn ids_in(text: &str) -> impl Iterator<Item = &str> {
     std::iter::from_fn(move || {
         loop {
             let at = rest.find('#')?;
-            let len = rest[at + 1..].find(|c: char| !is_id_char(c)).unwrap_or(rest.len() - at - 1);
-            let token = &rest[at..at + 1 + len];
-            rest = &rest[at + 1 + len..];
+            let len = rest[at.saturating_add(1)..]
+                .find(|c: char| !is_id_char(c))
+                .unwrap_or_else(|| rest.len().saturating_sub(at).saturating_sub(1));
+            let token = &rest[at..at.saturating_add(1).saturating_add(len)];
+            rest = &rest[at.saturating_add(1).saturating_add(len)..];
             if len > 0 {
                 return Some(token);
             }
@@ -524,7 +526,7 @@ pub fn pointer_fields<'a>(text: &'a str, own: &str) -> Vec<PointerField<'a>> {
         }
         let field = open.last().copied().unwrap_or_default();
         for id in ids_in(text).filter(|&id| id != own) {
-            let at = id.as_ptr() as usize - whole.as_ptr() as usize;
+            let at = (id.as_ptr() as usize).saturating_sub(whole.as_ptr() as usize);
             found.push(PointerField { at, line, field, id });
         }
         if text.contains("</hkparam>") || (text.trim_end().ends_with("/>") && text.contains(OPEN)) {

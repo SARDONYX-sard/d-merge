@@ -8,7 +8,7 @@ fn errors_to_string(errors: &[Error]) -> String {
         .into_par_iter()
         .enumerate()
         .map(|(index, err)| {
-            let index = index + 1;
+            let index = index.saturating_add(1);
             format!("[Error {index}/{err_len}] {err}")
         })
         .collect();

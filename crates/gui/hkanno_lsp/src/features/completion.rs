@@ -72,7 +72,7 @@ pub struct CompletionList {
 pub fn complete(line: &str, cursor: usize) -> CompletionList {
     let word_start = word_start(line, cursor);
     let context = &line[..byte_offset(line, word_start)];
-    let typed: String = line.chars().skip(word_start).take(cursor - word_start).collect();
+    let typed: String = line.chars().skip(word_start).take(cursor.saturating_sub(word_start)).collect();
 
     let items = match parse_line(context, Syntax::Extended) {
         LineNode::Motion(node) => motion(&node, word_start),
@@ -92,7 +92,7 @@ pub fn complete(line: &str, cursor: usize) -> CompletionList {
 fn word_start(line: &str, cursor: usize) -> usize {
     let before: Vec<char> = line.chars().take(cursor).collect();
     let word_len = before.iter().rev().take_while(|c| c.is_alphanumeric() || **c == '_').count();
-    cursor.min(before.len()) - word_len
+    cursor.min(before.len()).saturating_sub(word_len)
 }
 
 /// Is the cursor at or after the end of `span`?

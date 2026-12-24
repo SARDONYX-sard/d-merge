@@ -48,11 +48,11 @@ pub(crate) fn new_furniture_one_group_patches<'a>(
     for (i, (animation, class_indexes)) in furniture.animations.iter().zip(&all_class_indexes).enumerate() {
         let phase = match i {
             0 => FurniturePhase::Start,
-            n if n == total - 1 => FurniturePhase::End(total - 1),
+            n if n == total.saturating_sub(1) => FurniturePhase::End(total.saturating_sub(1)),
             n => FurniturePhase::Middle(n),
         };
 
-        let next_event_name = furniture.animations.get(i + 1).map(|next| next.anim_event);
+        let next_event_name = furniture.animations.get(i.saturating_add(1)).map(|next| next.anim_event);
 
         let (one, seq) = new_furniture_one_anim_patches(
             animation,

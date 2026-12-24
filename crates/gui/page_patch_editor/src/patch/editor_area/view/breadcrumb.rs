@@ -52,7 +52,7 @@ impl EditorPane {
                             ui.weak("›");
                         }
                         let text = egui::RichText::new(&crumb.label).small();
-                        let text = if index + 1 == xml.len() { text.strong() } else { text };
+                        let text = if index.saturating_add(1) == xml.len() { text.strong() } else { text };
                         if ui.add(egui_widgets::glass::Button::new(text).ghost().small()).clicked() {
                             let at = egui_code_editor::text_pos::LinePos { line: crumb.line, column: crumb.column };
                             self.focus = Some(FocusAt::At(at));

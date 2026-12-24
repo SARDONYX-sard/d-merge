@@ -68,9 +68,9 @@ pub fn objects(xml: &str) -> Vec<XmlObject<'_>> {
     let mut open: Option<(usize, &str, &str, &str)> = None; // (start, indent, id, class)
 
     for (start, line) in lines_at(xml) {
-        let end = start + line.len();
+        let end = start.saturating_add(line.len());
         let trimmed = line.trim_start();
-        let indent = &line[..line.len() - trimmed.len()];
+        let indent = &line[..line.len().saturating_sub(trimmed.len())];
 
         match open {
             None => {
@@ -94,10 +94,10 @@ pub fn objects(xml: &str) -> Vec<XmlObject<'_>> {
 
 /// `name="#0106"` -> `#0106`
 pub(crate) fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
-    let (at, _) = tag.match_indices(name).find(|(at, _)| tag[at + name.len()..].starts_with("=\""))?;
-    let start = at + name.len() + 2;
+    let (at, _) = tag.match_indices(name).find(|(at, _)| tag[at.saturating_add(name.len())..].starts_with("=\""))?;
+    let start = at.saturating_add(name.len()).saturating_add(2);
     let len = tag[start..].find('"')?;
-    Some(&tag[start..start + len])
+    Some(&tag[start..start.saturating_add(len)])
 }
 
 /// Splits lines holding only pointers into one pointer per line (same indentation), and takes out
@@ -107,7 +107,7 @@ pub(crate) fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
 pub fn normalize(text: &str) -> Cow<'_, str> {
     let mut out = Rewrite::new(text);
     for (start, line) in lines_at(text) {
-        let end = start + line.len();
+        let end = start.saturating_add(line.len());
         let content = line.trim_end_matches(['\n', '\r']);
         let trimmed = content.trim_start();
         if is_ignored_comment(trimmed) {
@@ -115,8 +115,11 @@ pub fn normalize(text: &str) -> Cow<'_, str> {
             continue;
         }
 
-        let content_end =
-            if has_several_pointers(trimmed) { split_pointers(&mut out, start, line) } else { start + content.len() };
+        let content_end = if has_several_pointers(trimmed) {
+            split_pointers(&mut out, start, line)
+        } else {
+            start.saturating_add(content.len())
+        };
         if &text[content_end..end] != "\n" {
             out.replace(content_end..end, "\n");
         }
@@ -127,22 +130,22 @@ pub fn normalize(text: &str) -> Cow<'_, str> {
 /// Puts each pointer of `line`, which starts at byte `start`, on a line of its own. Returns the byte the last one
 /// ends at: what is behind it stays.
 fn split_pointers(out: &mut Rewrite<'_>, start: usize, line: &str) -> usize {
-    let indent = &line[..line.len() - line.trim_start().len()];
+    let indent = &line[..line.len().saturating_sub(line.trim_start().len())];
     let mut end = start;
     for (nth, pointer) in line.split_whitespace().enumerate() {
-        let at = start + offset_in(line, pointer);
+        let at = start.saturating_add(offset_in(line, pointer));
         if nth > 0 {
             out.replace(end..at, "\n");
             out.insert(at, indent);
         }
-        end = at + pointer.len();
+        end = at.saturating_add(pointer.len());
     }
     end
 }
 
 /// The byte `part` (a slice of `whole`) starts at in it.
 pub(crate) fn offset_in(whole: &str, part: &str) -> usize {
-    part.as_ptr().addr() - whole.as_ptr().addr()
+    part.as_ptr().addr().saturating_sub(whole.as_ptr().addr())
 }
 
 /// serde-hkx's `<!-- referenceCount SERIALIZE_IGNORED -->`: not in Nemesis' templates.
@@ -191,7 +194,7 @@ pub fn object_patch(mod_code: &str, template: &str, edited: &str) -> Option<Stri
 /// The patch of `hunks`. See [`object_patch`].
 fn write_patch(mod_code: &str, lines: &Lines<'_>, hunks: &[Hunk]) -> String {
     let Lines { before, after } = lines;
-    let mut out = String::with_capacity(after.text.len() + 128);
+    let mut out = String::with_capacity(after.text.len().saturating_add(128));
     let mut at = 0; // next unwritten `before` line
     for Hunk { old, new } in hunks {
         out.push_str(before.lines(at..old.start));
@@ -251,7 +254,7 @@ pub(crate) fn align_numelements<'a>(template: &str, edited: &'a str) -> Cow<'a, 
             let empty = line.trim_end().ends_with("\"0\"></hkparam>").then_some(line);
             let nth = seen.entry(name).or_default();
             template_counts.insert((name, *nth), (count, empty));
-            *nth += 1;
+            *nth = nth.saturating_add(1);
         }
     }
 
@@ -262,17 +265,17 @@ pub(crate) fn align_numelements<'a>(template: &str, edited: &'a str) -> Cow<'a, 
         let Some(name) = counted_field(line).filter(|_| start >= done) else { continue };
         let nth = seen.entry(name).or_default();
         let Some(&(original, empty)) = template_counts.get(&(name, *nth)) else { continue };
-        *nth += 1;
+        *nth = nth.saturating_add(1);
 
-        let end = start + line.len();
+        let end = start.saturating_add(line.len());
         if let Some(kept) = empty
             && let Some((lines, new)) = kept_empty_array(kept, line, &edited[end..])
         {
-            done = end + lines;
+            done = end.saturating_add(lines);
             out.replace(start..done, &new);
         } else if let Some(current) = count_of(line).filter(|current| *current != original) {
             let at = offset_in(edited, current);
-            out.replace(at..at + current.len(), original);
+            out.replace(at..at.saturating_add(current.len()), original);
         }
     }
     out.finish()
@@ -288,7 +291,7 @@ fn counted_field(line: &str) -> Option<&str> {
 
 /// `<hkparam name="x" numelements="2">` -> `2`
 fn count_of(line: &str) -> Option<&str> {
-    let at = line.find(NUMELEMENTS)? + NUMELEMENTS.len();
+    let at = line.find(NUMELEMENTS)?.saturating_add(NUMELEMENTS.len());
     line[at..].split('"').next()
 }
 
@@ -301,7 +304,7 @@ fn count_of(line: &str) -> Option<&str> {
 /// - `numelements="0">`, `</hkparam>`: the line alone, since nothing is added
 /// - `numelements="0"><hkcstring>a</hkcstring></hkparam>`: the line, the element, `</hkparam>`
 fn kept_empty_array(kept: &str, line: &str, rest: &str) -> Option<(usize, String)> {
-    let indent = &kept[..kept.len() - kept.trim_start().len()];
+    let indent = &kept[..kept.len().saturating_sub(kept.trim_start().len())];
     if line.contains("</hkparam>") {
         let (_, value) = line.split_once('>')?;
         let (value, _) = value.rsplit_once("</hkparam>")?;
@@ -309,7 +312,11 @@ fn kept_empty_array(kept: &str, line: &str, rest: &str) -> Option<(usize, String
         return (!value.is_empty()).then(|| (0, format!("{kept}\n{indent}\t{value}\n{indent}</hkparam>\n")));
     }
     let end = kept_array::array_end(rest)?;
-    let gone = if end.has_elements { 0 } else { rest.split_inclusive('\n').take(end.close + 1).map(str::len).sum() };
+    let gone = if end.has_elements {
+        0
+    } else {
+        rest.split_inclusive('\n').take(end.close.saturating_add(1)).map(str::len).sum()
+    };
     Some((gone, format!("{kept}\n")))
 }
 
@@ -332,7 +339,7 @@ pub fn resolve(patch: &str, view: View) -> Cow<'_, str> {
         if end < start {
             out.remove(end..start);
         }
-        end = start + line.len();
+        end = start.saturating_add(line.len());
         if !line.ends_with('\n') {
             out.insert(end, "\n");
         }
@@ -421,7 +428,7 @@ fn patch_blocks(patch: &str) -> Vec<PatchBlock<'_>> {
     let (mut blocks, mut at) = (Vec::new(), 0);
     let mut current: Option<(PatchBlock<'_>, bool)> = None; // (the block, in its `ORIGINAL`)
     for (start, line) in lines_at(patch) {
-        let end = start + line.len();
+        let end = start.saturating_add(line.len());
         match (Marker::of(line), &mut current) {
             (Some(Marker::Open), _) => current = Some((PatchBlock { at, old: 0, new: &patch[end..end] }, false)),
             (Some(Marker::Original), Some((_, in_original))) => *in_original = true,
@@ -429,10 +436,10 @@ fn patch_blocks(patch: &str) -> Vec<PatchBlock<'_>> {
             (Some(Marker::Close), _) => blocks.extend(current.take().map(|(block, _)| block)),
             (None, Some((block, false))) => block.new = &patch[offset_in(patch, block.new)..end],
             (None, Some((block, true))) => {
-                block.old += 1;
-                at += 1;
+                block.old = block.old.saturating_add(1);
+                at = at.saturating_add(1);
             }
-            (None, None) => at += 1,
+            (None, None) => at = at.saturating_add(1),
         }
     }
     blocks
@@ -444,15 +451,15 @@ fn place_of_lines(hunks: &[Hunk], at: usize, len: usize) -> Option<Range<usize>>
     let mut shift = 0_isize;
     for hunk in hunks {
         if hunk.old.end <= at {
-            shift = hunk.new.end.cast_signed() - hunk.old.end.cast_signed();
-        } else if hunk.old.start >= at + len {
+            shift = hunk.new.end.cast_signed().saturating_sub(hunk.old.end.cast_signed());
+        } else if hunk.old.start >= at.saturating_add(len) {
             break;
         } else {
             return None;
         }
     }
     let start = at.saturating_add_signed(shift);
-    Some(start..start + len)
+    Some(start..start.saturating_add(len))
 }
 
 /// What a patch file makes of `template`: its blocks, and nothing else.
@@ -480,7 +487,7 @@ pub fn apply_to_template(patch: &str, template: &str) -> String {
     let Some(places) = places else { return resolve(&patch, View::Mod).into_owned() };
 
     let template = Side::new(&template);
-    let mut out = String::with_capacity(template.text.len() + patch.len());
+    let mut out = String::with_capacity(template.text.len().saturating_add(patch.len()));
     let mut done = 0; // The lines of the template that were written or replaced.
     for (block, place) in blocks.iter().zip(places) {
         out.push_str(template.lines(done..place.start));
@@ -575,8 +582,11 @@ fn new_ids(
     edited: &[XmlObject<'_>],
 ) -> HashMap<String, String> {
     let prefix = format!("#{mod_code}$");
-    let first =
-        edited.iter().filter_map(|o| o.id.strip_prefix(&prefix)?.parse::<usize>().ok()).max().map_or(0, |n| n + 1);
+    let first = edited
+        .iter()
+        .filter_map(|o| o.id.strip_prefix(&prefix)?.parse::<usize>().ok())
+        .max()
+        .map_or(0, |n| n.saturating_add(1));
     edited
         .iter()
         .filter(|o| !template.contains_key(o.id) && !o.id.starts_with(&prefix))
@@ -593,8 +603,10 @@ fn renamed<'a>(text: &'a str, renames: &HashMap<String, String>) -> Cow<'a, str>
     let is_id_char = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '$';
     let mut out = Rewrite::new(text);
     for (at, _) in text.match_indices('#') {
-        let len = text[at + 1..].find(|c: char| !is_id_char(c)).unwrap_or(text.len() - at - 1);
-        let token = at..at + 1 + len;
+        let len = text[at.saturating_add(1)..]
+            .find(|c: char| !is_id_char(c))
+            .unwrap_or_else(|| text.len().saturating_sub(at).saturating_sub(1));
+        let token = at..at.saturating_add(1).saturating_add(len);
         if let Some(new) = renames.get(&text[token.clone()]) {
             out.replace(token, new);
         }
@@ -619,7 +631,7 @@ pub fn apply_patches<'a>(template: &str, patches: impl IntoIterator<Item = (&'a 
         }
     }
 
-    let mut out = String::with_capacity(template.len() + appended.len());
+    let mut out = String::with_capacity(template.len().saturating_add(appended.len()));
     let mut at = 0;
     for object in &objects {
         if let Some(text) = replaced.get(object.id) {
@@ -630,8 +642,10 @@ pub fn apply_patches<'a>(template: &str, patches: impl IntoIterator<Item = (&'a 
     }
     let rest = &template[at..];
     // New objects go on the line before `</hksection>` (or at the end without one).
-    let insert_at =
-        rest.rfind("</hksection>").and_then(|end| rest[..end].rfind('\n').map(|nl| nl + 1)).unwrap_or(rest.len());
+    let insert_at = rest
+        .rfind("</hksection>")
+        .and_then(|end| rest[..end].rfind('\n').map(|nl| nl.saturating_add(1)))
+        .unwrap_or(rest.len());
     out.push_str(&rest[..insert_at]);
     out.push_str(&appended);
     out.push_str(&rest[insert_at..]);

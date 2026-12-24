@@ -21,7 +21,7 @@ pub struct HkxPatchMaps<'a> {
 impl<'a> HkxPatchMaps<'a> {
     #[inline]
     pub const fn len(&self) -> usize {
-        self.one.len() + self.seq.len()
+        self.one.len().saturating_add(self.seq.len())
     }
 
     #[inline]

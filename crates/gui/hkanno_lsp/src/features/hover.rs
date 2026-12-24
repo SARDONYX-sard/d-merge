@@ -110,7 +110,8 @@ fn scar_hover(text: &str, column: usize) -> Option<String> {
         let chars: Vec<char> = text.chars().collect();
         let key_at = scar::ACTION_KEYS.iter().find(|key| {
             let quoted: Vec<char> = format!("\"{}\"", key.name).chars().collect();
-            (0..chars.len()).any(|at| chars[at..].starts_with(&quoted) && (at..at + quoted.len()).contains(&column))
+            (0..chars.len())
+                .any(|at| chars[at..].starts_with(&quoted) && (at..at.saturating_add(quoted.len())).contains(&column))
         });
         return Some(match key_at {
             Some(key) => {

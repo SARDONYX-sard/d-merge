@@ -45,13 +45,13 @@ pub(crate) struct Side<'a> {
 
 impl<'a> Side<'a> {
     pub(crate) fn new(text: &'a str) -> Self {
-        let ends = lines_at(text).map(|(start, line)| start + line.len());
+        let ends = lines_at(text).map(|(start, line)| start.saturating_add(line.len()));
         Self { text, starts: std::iter::once(0).chain(ends).collect() }
     }
 
     /// How many lines there are.
     pub(crate) const fn len(&self) -> usize {
-        self.starts.len() - 1
+        self.starts.len().saturating_sub(1)
     }
 
     /// The text of these lines.
@@ -61,7 +61,7 @@ impl<'a> Side<'a> {
     }
 
     fn line(&self, at: usize) -> Option<&'a str> {
-        (at < self.len()).then(|| self.lines(at..at + 1))
+        (at < self.len()).then(|| self.lines(at..at.saturating_add(1)))
     }
 }
 
@@ -95,12 +95,12 @@ impl<'a> Lines<'a> {
             let (olds, news) = (range(&hunk.before), range(&hunk.after));
             let mut done = (olds.start, news.start);
             for (a, b) in self.pairs(&old[olds.clone()], &new[news.clone()]) {
-                let (a, b) = (olds.start + a, news.start + b);
+                let (a, b) = (olds.start.saturating_add(a), news.start.saturating_add(b));
                 push_block((old, done.0..a), (new, done.1..b), ends, found);
                 // Their first and last lines are the same.
-                let inner_ends = (old[a].lines.end - 1, new[b].lines.end - 1);
+                let inner_ends = (old[a].lines.end.saturating_sub(1), new[b].lines.end.saturating_sub(1));
                 self.compare(&old[a].children, &new[b].children, inner_ends, found);
-                done = (a + 1, b + 1);
+                done = (a.saturating_add(1), b.saturating_add(1));
             }
             push_block((old, done.0..olds.end), (new, done.1..news.end), ends, found);
         }
@@ -111,30 +111,36 @@ impl<'a> Lines<'a> {
         /// More is too slow while typing.
         const MAX_COMPARED: usize = 10_000;
         let likeness = |a: usize, b: usize| self.likeness(&old[a], &new[b]);
-        if old.len() == new.len() || old.len() * new.len() > MAX_COMPARED {
+        if old.len() == new.len() || old.len().saturating_mul(new.len()) > MAX_COMPARED {
             return (0..old.len().min(new.len())).filter(|at| likeness(*at, *at) > 0).map(|at| (at, at)).collect();
         }
 
         // `best[a][b]`: of the nodes from `a` and `b` on.
-        let mut best = vec![vec![0; new.len() + 1]; old.len() + 1];
+        let mut best = vec![vec![0; new.len().saturating_add(1)]; old.len().saturating_add(1)];
         let mut alike = vec![vec![0; new.len()]; old.len()];
         for a in (0..old.len()).rev() {
             for b in (0..new.len()).rev() {
                 alike[a][b] = likeness(a, b);
-                let paired = if alike[a][b] > 0 { alike[a][b] + best[a + 1][b + 1] } else { 0 };
-                best[a][b] = paired.max(best[a + 1][b]).max(best[a][b + 1]);
+                let paired = if alike[a][b] > 0 {
+                    alike[a][b].saturating_add(best[a.saturating_add(1)][b.saturating_add(1)])
+                } else {
+                    0
+                };
+                best[a][b] = paired.max(best[a.saturating_add(1)][b]).max(best[a][b.saturating_add(1)]);
             }
         }
         let (mut a, mut b) = (0, 0);
         let mut pairs = Vec::new();
         while a < old.len() && b < new.len() {
-            if alike[a][b] > 0 && best[a][b] == alike[a][b] + best[a + 1][b + 1] {
+            if alike[a][b] > 0
+                && best[a][b] == alike[a][b].saturating_add(best[a.saturating_add(1)][b.saturating_add(1)])
+            {
                 pairs.push((a, b));
-                (a, b) = (a + 1, b + 1);
-            } else if best[a][b] == best[a][b + 1] {
-                b += 1;
+                (a, b) = (a.saturating_add(1), b.saturating_add(1));
+            } else if best[a][b] == best[a][b.saturating_add(1)] {
+                b = b.saturating_add(1);
             } else {
-                a += 1;
+                a = a.saturating_add(1);
             }
         }
         pairs
@@ -171,7 +177,7 @@ fn push_block(
     );
     // The elements of an array that is empty in the template are a block of their own: see `kept_array`.
     if let Some(close) = new.1.iter().rposition(|node| node.is_stray_close)
-        && !(old.is_empty() && close + 1 == new.1.len())
+        && !(old.is_empty() && close.saturating_add(1) == new.1.len())
     {
         let split = new.1[close].lines.end;
         found.push(Hunk { old: old.start..old.start, new: new.0.start..split });
@@ -207,7 +213,7 @@ fn read_nodes(lines: &Side<'_>, at: &mut usize, tag: Option<&str>) -> Option<Vec
     while let Some(line) = lines.line(*at) {
         let line = line.trim();
         let start = *at;
-        *at += 1;
+        *at = at.saturating_add(1);
         let (mut children, mut is_open, mut is_stray_close) = (Vec::new(), false, false);
         if let Some(closed) = line.strip_prefix("</") {
             let closed = closed.trim_end_matches('>');

@@ -51,7 +51,7 @@ fn pointer_rows(text: &str) -> impl Iterator<Item = (ArrayKey<'_>, usize, &str)>
         if let Some(name) = counted_field(line) {
             let nth = seen.entry(name).or_default();
             array = (name, *nth);
-            *nth += 1;
+            *nth = nth.saturating_add(1);
             return None;
         }
         has_several_pointers(line).then_some((array, start, line))

@@ -195,12 +195,16 @@ impl Language for LogLanguage {
         let Some(color) = level_color(level, visuals) else { return Vec::new() };
 
         // (The time and the level are ASCII: bytes are chars.)
-        let level_end = time.len() + 1 + (rest.len() - rest.trim_start().len()) + level.len();
+        let level_end = time
+            .len()
+            .saturating_add(1)
+            .saturating_add(rest.len().saturating_sub(rest.trim_start().len()))
+            .saturating_add(level.len());
         let mut colors = vec![(0..level_end, color)];
 
         let message = line.get(level_end..).unwrap_or_default();
         if let Some((location, _)) = message.split_once(": ") {
-            let location_end = level_end + location.chars().count() + 1;
+            let location_end = level_end.saturating_add(location.chars().count()).saturating_add(1);
             let green = if visuals.dark_mode { Color32::LIGHT_GREEN } else { Color32::DARK_GREEN };
             colors.push((level_end..location_end, green));
         }

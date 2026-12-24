@@ -70,15 +70,15 @@ impl<'a> Element<'a> {
     /// e.g. `<hkparam name="a"/>` -> `a`; the second `<hkobject>` of a row -> `Element1`
     #[must_use]
     pub fn child_keys(&self) -> Vec<std::borrow::Cow<'a, str>> {
-        let mut unnamed = 0;
+        let mut unnamed = 0_usize;
         self.children
             .iter()
             .map(|child| {
                 if let Some(name) = child.name() {
                     std::borrow::Cow::Borrowed(name)
                 } else {
-                    unnamed += 1;
-                    std::borrow::Cow::Owned(format!("Element{}", unnamed - 1))
+                    unnamed = unnamed.saturating_add(1);
+                    std::borrow::Cow::Owned(format!("Element{}", unnamed.saturating_sub(1)))
                 }
             })
             .collect()
@@ -122,7 +122,7 @@ impl<'a> Element<'a> {
         } else {
             out.push('\n');
             for child in &self.children {
-                child.write_preserved(out, level + 1);
+                child.write_preserved(out, level.saturating_add(1));
             }
             push_indent(out, level);
         }
@@ -157,12 +157,12 @@ impl<'a> Element<'a> {
         } else {
             out.push('\n');
             if !self.words.is_empty() {
-                push_indent(out, level + 1);
+                push_indent(out, level.saturating_add(1));
                 push_words(out, &self.words);
                 out.push('\n');
             }
             for child in &self.children {
-                child.write_to(out, level + 1);
+                child.write_to(out, level.saturating_add(1));
             }
             push_indent(out, level);
         }
@@ -240,7 +240,7 @@ fn element<'a>(rest: &mut &'a str) -> Option<Element<'a>> {
     let mut element = Element { tag, attributes, words: Vec::new(), children: Vec::new(), raw: None };
     *rest = after;
     if self_closing {
-        element.raw = Some(&start[..start.len() - rest.len()]);
+        element.raw = Some(&start[..start.len().saturating_sub(rest.len())]);
         return Some(element);
     }
 
@@ -257,7 +257,7 @@ fn element<'a>(rest: &mut &'a str) -> Option<Element<'a>> {
                 return None;
             }
             *rest = after_closing;
-            element.raw = Some(&start[..start.len() - rest.len()]);
+            element.raw = Some(&start[..start.len().saturating_sub(rest.len())]);
             return Some(element);
         }
         if rest.starts_with("<!--") || rest.starts_with("<?") {

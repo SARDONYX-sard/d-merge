@@ -23,7 +23,7 @@ impl fmt::Display for Ago {
         let Some(&(unit, name)) = UNITS.iter().find(|(unit, _)| self.0 >= *unit) else {
             return f.write_str("just now");
         };
-        let count = self.0 / unit;
+        let count = self.0.checked_div(unit).unwrap_or_default();
         write!(f, "{count} {name}{} ago", if count == 1 { "" } else { "s" })
     }
 }

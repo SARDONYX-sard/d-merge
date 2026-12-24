@@ -17,3 +17,10 @@ disallowed-types = [
   { path = "rapidhash::RapidHashMap", reason = "use `fast_hash::HashMap`" },
   { path = "rapidhash::RapidHashSet", reason = "use `fast_hash::HashSet`" },
 ]
+
+# Geometry is of `f32`: it neither overflows nor panics.
+arithmetic-side-effects-allowed = [
+  "egui::Pos2",
+  "egui::Rect",
+  "egui::Vec2",
+]

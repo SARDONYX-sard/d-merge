@@ -126,7 +126,7 @@ impl<N: Copy + Eq + std::hash::Hash + std::fmt::Debug> Picker<N> {
     fn keys(&mut self, ctx: &egui::Context, len: usize) -> Option<Key> {
         ctx.input_mut(|input| {
             if input.consume_key(Modifiers::NONE, Key::ArrowDown) {
-                self.selected = (self.selected + 1).min(len.saturating_sub(1));
+                self.selected = self.selected.saturating_add(1).min(len.saturating_sub(1));
                 self.follow = true;
             }
             if input.consume_key(Modifiers::NONE, Key::ArrowUp) {

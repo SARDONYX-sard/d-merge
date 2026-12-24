@@ -135,12 +135,12 @@ fn scar(ctx: &mut LineCtx, text: &Field<&str>) {
     let value = text.value.trim_end();
     let leading = value.chars().take_while(|c| c.is_whitespace()).count();
     let trimmed = value.trim_start();
-    let start = text.span.start + leading;
-    let end = start + trimmed.chars().count();
+    let start = text.span.start.saturating_add(leading);
+    let end = start.saturating_add(trimmed.chars().count());
 
     if let Some(json) = trimmed.strip_prefix(scar::ACTION_DATA) {
         // Underline the JSON body (or the event name if it is missing).
-        let json_start = start + scar::ACTION_DATA.chars().count();
+        let json_start = start.saturating_add(scar::ACTION_DATA.chars().count());
         let span = if json.is_empty() { Span::new(start, end) } else { Span::new(json_start, end) };
         if json.is_empty() {
             ctx.push(span, Severity::Error, "SCAR_ActionData needs a JSON body `{...}`.", None);
@@ -152,8 +152,8 @@ fn scar(ctx: &mut LineCtx, text: &Field<&str>) {
             let key_span = problem.key.as_deref().and_then(|key| {
                 let quoted = format!("\"{key}\"");
                 let at = json.find(&quoted)?;
-                let start = json_start + json[..at].chars().count();
-                Some(Span::new(start, start + quoted.chars().count()))
+                let start = json_start.saturating_add(json[..at].chars().count());
+                Some(Span::new(start, start.saturating_add(quoted.chars().count())))
             });
             let code = problem.rename.map(DiagnosticCode::RenameScarKey);
             ctx.push(key_span.unwrap_or(span), severity, problem.message, code);

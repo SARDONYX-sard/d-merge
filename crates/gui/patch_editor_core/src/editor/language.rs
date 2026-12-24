@@ -83,7 +83,7 @@ pub(super) fn symbol_at(line: &str, column: usize) -> Option<Symbol<'_>> {
             let rest = &line[start..];
             if rest.get(..prefix.len()).is_some_and(|p| p.eq_ignore_ascii_case(prefix))
                 && let Some(end) = rest.find("]$")
-                && (start..=start + end + 2).contains(&at)
+                && (start..=start.saturating_add(end).saturating_add(2)).contains(&at)
             {
                 return Some(Symbol::Name(kind, &rest[prefix.len()..end]));
             }
@@ -92,8 +92,8 @@ pub(super) fn symbol_at(line: &str, column: usize) -> Option<Symbol<'_>> {
 
     // `#0106`, also inside `name="#0106"`.
     let is_id = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '$' || c == '#';
-    let start = line[..at].rfind(|c| !is_id(c)).map_or(0, |i| i + 1);
-    let end = line[at..].find(|c| !is_id(c)).map_or(line.len(), |i| at + i);
+    let start = line[..at].rfind(|c| !is_id(c)).map_or(0, |i| i.saturating_add(1));
+    let end = line[at..].find(|c| !is_id(c)).map_or(line.len(), |i| at.saturating_add(i));
     let word = line[start..end].trim_end_matches('$');
     word.starts_with('#').then_some(Symbol::Pointer(word))
 }
@@ -101,7 +101,7 @@ pub(super) fn symbol_at(line: &str, column: usize) -> Option<Symbol<'_>> {
 /// Finds `token` not followed by more id chars, so `#010` does not match in `#0105`.
 fn find_token(text: &str, token: &str) -> Option<usize> {
     let is_id = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '$';
-    text.match_indices(token).map(|(at, _)| at).find(|at| !text[at + token.len()..].starts_with(is_id))
+    text.match_indices(token).map(|(at, _)| at).find(|at| !text[at.saturating_add(token.len())..].starts_with(is_id))
 }
 
 /// 0-based line of the byte offset `at`.
@@ -188,7 +188,7 @@ impl Language for NemesisXml<'_> {
         }
         // `<hkobject>`, whose class may only be known from the field it is in.
         if line.trim_start().starts_with("<hkobject")
-            && let Some((class, _)) = schema::field_context(text, line_no + 1)
+            && let Some((class, _)) = schema::field_context(text, line_no.saturating_add(1))
         {
             doc.push_str(&class_hover(class));
         }
@@ -384,7 +384,7 @@ impl NemesisXml<'_> {
             return None;
         }
         let typed = value.trim_start();
-        let replace = column - typed.chars().count()..column;
+        let replace = column.saturating_sub(typed.chars().count())..column;
 
         // A field that is an id offers only what it names (see `ids`), and `-1` (none) for a name.
         let kinds: &[(Kind, &str)] = match self.fields.and_then(|(class, _)| ids::kind_of(class, name)) {
@@ -467,9 +467,9 @@ impl NemesisXml<'_> {
         const OPEN: &str = "<hkparam name=\"";
 
         if let Some(at) = before.rfind(OPEN)
-            && !before[at + OPEN.len()..].contains('"')
+            && !before[at.saturating_add(OPEN.len())..].contains('"')
         {
-            let typed = &before[at + OPEN.len()..];
+            let typed = &before[at.saturating_add(OPEN.len())..];
             let items = fields
                 .iter()
                 .filter(|field| contains_ignore_case(field.name, typed))
@@ -481,7 +481,7 @@ impl NemesisXml<'_> {
                     item
                 })
                 .collect();
-            let start = before[..at + OPEN.len()].chars().count();
+            let start = before[..at.saturating_add(OPEN.len())].chars().count();
             return Some(CompletionList { replace: start..column, items });
         }
 
@@ -497,7 +497,7 @@ impl NemesisXml<'_> {
                     item
                 })
                 .collect();
-            let start = column - trimmed.chars().count();
+            let start = column.saturating_sub(trimmed.chars().count());
             return Some(CompletionList { replace: start..column, items });
         }
         None
@@ -516,14 +516,14 @@ impl NemesisXml<'_> {
             .iter()
             .filter_map(|&(prefix, kind)| before.rfind(prefix).map(|at| (at, prefix, kind)))
             .max_by_key(|&(at, ..)| at)?;
-        let typed = &before[at + prefix.len()..];
+        let typed = &before[at.saturating_add(prefix.len())..];
         if typed.contains(']') {
             return None;
         }
-        let start = before[..at + prefix.len()].chars().count();
+        let start = before[..at.saturating_add(prefix.len())].chars().count();
         // Replace an existing `]$` too, so accepting does not double it.
         let closed = line.chars().skip(column).take(2).eq("]$".chars());
-        let end = if closed { column + 2 } else { column };
+        let end = if closed { column.saturating_add(2) } else { column };
 
         let (names, icon) = match kind {
             Kind::Event => (self.events, "⚡"),
@@ -541,7 +541,7 @@ impl NemesisXml<'_> {
     /// In the value of a pointer field: `null` and the objects of the field's class (or a subclass).
     fn pointer_value(&self, before: &str, column: usize) -> Option<CompletionList> {
         let open = before.rfind("<hkparam name=\"")?;
-        let rest = &before[open + "<hkparam name=\"".len()..];
+        let rest = &before[open.saturating_add("<hkparam name=\"".len())..];
         let (name, value) = rest.split_once('"')?;
         let value = value.split_once('>')?.1;
         let field = self.fields?.1.iter().find(|f| f.name == name)?;
@@ -563,7 +563,7 @@ impl NemesisXml<'_> {
                     .map(|node| pointer_item(graph, node)),
             )
             .collect();
-        Some(CompletionList { replace: column - typed.chars().count()..column, items })
+        Some(CompletionList { replace: column.saturating_sub(typed.chars().count())..column, items })
     }
 
     /// A `#...` token being typed. On a line of an array of pointers, only what the array can hold.
@@ -585,13 +585,13 @@ impl NemesisXml<'_> {
             .take(200)
             .map(|node| pointer_item(graph, node))
             .collect();
-        Some(CompletionList { replace: column - typed.chars().count()..column, items })
+        Some(CompletionList { replace: column.saturating_sub(typed.chars().count())..column, items })
     }
 
     /// Inside `<hkparam name="x">...` (before its `</hkparam>`): the field's known values.
     fn field_value(&self, before: &str, column: usize) -> Option<CompletionList> {
         let open = before.rfind("<hkparam name=\"")?;
-        let rest = &before[open + "<hkparam name=\"".len()..];
+        let rest = &before[open.saturating_add("<hkparam name=\"".len())..];
         let (field, value) = rest.split_once('"')?;
         let value = value.split_once('>')?.1;
         if value.contains('<') {
@@ -613,7 +613,7 @@ impl NemesisXml<'_> {
             .filter(|v| contains_ignore_case(v, typed))
             .map(|v| item((*v).to_owned(), "◆", (*v).to_owned(), format!("`{field}` value ({doc})")))
             .collect();
-        Some(CompletionList { replace: column - typed.chars().count()..column, items })
+        Some(CompletionList { replace: column.saturating_sub(typed.chars().count())..column, items })
     }
 }
 
@@ -697,7 +697,7 @@ pub(crate) fn trigger_completion(names: &[String], before: &str, column: usize) 
         .take(200)
         .map(|name| item(name.clone(), "⚡", format!("{name}:"), ""))
         .collect();
-    CompletionList { replace: column - typed.chars().count()..column, items }
+    CompletionList { replace: column.saturating_sub(typed.chars().count())..column, items }
 }
 
 /// A `#id` candidate, described by its class and name.
@@ -723,7 +723,7 @@ fn string_element(before: &str, column: usize) -> Option<CompletionList> {
     }
     let mut element = item("hkcstring", "▪", "<hkcstring></hkcstring>", "An element of the array");
     element.select = Some(OPEN.len()..OPEN.len());
-    Some(CompletionList { replace: column - typed.chars().count()..column, items: vec![element] })
+    Some(CompletionList { replace: column.saturating_sub(typed.chars().count())..column, items: vec![element] })
 }
 
 pub(crate) fn item(
@@ -764,8 +764,8 @@ pub fn field_values(behavior: &Behavior) -> FieldValues {
 
 /// The value between `>` and `</hkparam>` of a one-line snippet (selected after inserting).
 fn value_range(insert: &str) -> Option<Range<usize>> {
-    let start = insert.find('>')? + 1;
-    let end = insert[start..].find("</hkparam>")? + start;
+    let start = insert.find('>')?.saturating_add(1);
+    let end = insert[start..].find("</hkparam>")?.saturating_add(start);
     // Char indices (the editor selects by char).
     Some(insert[..start].chars().count()..insert[..end].chars().count())
 }

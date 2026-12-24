@@ -30,7 +30,7 @@ impl<'a> Rewrite<'a> {
             return;
         }
         if self.out.is_empty() {
-            self.out.reserve(self.text.len() + with.len());
+            self.out.reserve(self.text.len().saturating_add(with.len()));
         }
         self.out.push_str(before);
         self.out.push_str(with);
@@ -60,9 +60,9 @@ impl<'a> Rewrite<'a> {
 ///
 /// e.g. `a\nbc` -> `(0, "a\n")`, `(2, "bc")`
 pub(crate) fn lines_at(text: &str) -> impl Iterator<Item = (usize, &str)> {
-    text.split_inclusive('\n').scan(0, |next, line| {
+    text.split_inclusive('\n').scan(0_usize, |next, line| {
         let start = *next;
-        *next += line.len();
+        *next = next.saturating_add(line.len());
         Some((start, line))
     })
 }

@@ -171,7 +171,7 @@ fn behavior_rows(
 
 /// `0_master (3)`, with the number of changed objects.
 fn row_label(behavior: &Behavior) -> String {
-    let count = behavior.edits.len() + behavior.added.len();
+    let count = behavior.edits.len().saturating_add(behavior.added.len());
     if count > 0 { format!("{} ({count})", behavior.name) } else { behavior.name.clone() }
 }
 

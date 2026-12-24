@@ -71,14 +71,14 @@ impl JsonEditor {
         let quoted = quoted.as_str();
         let found = line_of(&self.text, quoted, false).or_else(|| line_of(&self.text, quoted, true));
         if let Some((start, line)) = found {
-            let key = line.find("\"key\": \"").map_or(0, |at| line[..at + 8].chars().count());
-            return start + key;
+            let key = line.find("\"key\": \"").map_or(0, |at| line[..at.saturating_add(8)].chars().count());
+            return start.saturating_add(key);
         }
         self.text = file::add_entries(&self.text, &[entry_text("", command, None)]);
         self.dirty = true;
         self.problems = diagnose(&self.text);
         let (start, line) = line_of(&self.text, quoted, false).unwrap_or((0, ""));
-        start + line.find("\"key\": \"").map_or(0, |at| line[..at + 8].chars().count())
+        start.saturating_add(line.find("\"key\": \"").map_or(0, |at| line[..at.saturating_add(8)].chars().count()))
     }
 
     #[inline]
@@ -239,7 +239,7 @@ fn line_of<'t>(text: &'t str, quoted: &str, commented: bool) -> Option<(usize, &
         if line.contains(quoted) && line.trim_start().starts_with("//") == commented {
             return Some((start, line));
         }
-        start += line.chars().count() + 1;
+        start = start.saturating_add(line.chars().count().saturating_add(1));
     }
     None
 }

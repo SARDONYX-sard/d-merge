@@ -46,7 +46,7 @@ pub(super) fn new_chair_patches<'a>(
     let mut seq_patches = vec![];
 
     seq_patches.extend({
-        let mut events = Vec::with_capacity(1 + chair.start.flag_set.triggers.len());
+        let mut events = Vec::with_capacity(chair.start.flag_set.triggers.len().saturating_add(1));
         events.push(start_event.into());
         events.extend(chair.start.flag_set.triggers.iter().map(|trigger| trigger.event.into()));
         new_push_events_seq_patch(events, "#0083", "#0085", priority)
@@ -142,7 +142,7 @@ pub(super) fn new_chair_patches<'a>(
 
     // $RI+6
     one_patches.push({
-        let mut triggers = Vec::with_capacity(1 + anim_object_indexes.len());
+        let mut triggers = Vec::with_capacity(anim_object_indexes.len().saturating_add(1));
         triggers.push(hkx_value!({
             "localTime": -0.2,
             "event": {
@@ -401,7 +401,7 @@ fn build_anim_files(namespace: &str, chair: &FNISChairAnimation) -> [String; 5] 
         let anim_file = match i {
             0 => &start_anim_file,
             i => sequenced
-                .get(i - 1) // get(0), get(1), ...
+                .get(i.saturating_sub(1)) // get(0), get(1), ...
                 .or_else(|| sequenced.first()) // get(0)
                 .unwrap_or(&start_anim_file),
         };

@@ -159,7 +159,7 @@ pub(super) fn new_furniture_one_anim_patches<'a>(
         // - fu syntax: 1, 2, 3
         let state_id = match current_phase {
             FurniturePhase::Start => 1,
-            FurniturePhase::Middle(i) | FurniturePhase::End(i) => (i + 1) as i32,
+            FurniturePhase::Middle(i) | FurniturePhase::End(i) => i.saturating_add(1) as i32,
         };
 
         StateInfo {

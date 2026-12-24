@@ -168,7 +168,7 @@ fn is_element(key: &str) -> bool {
 /// e.g. `⟦class|hkbClipGenerator⟧.**flags**: `Flags(Int8)``, or for an element of a list
 /// `Element 3 of **transitions**`.
 fn key_hover(class: &str, keys: &[&str], key: &str) -> String {
-    let parent = &keys[..keys.len() - 1];
+    let parent = &keys[..keys.len().saturating_sub(1)];
     if is_element(key) {
         let list = parent.iter().rev().find(|key| !is_element(key)).copied().unwrap_or_default();
         return format!("Element {} of **{list}**", &key["Element".len()..]);
@@ -192,13 +192,13 @@ fn complete_operation(line: &str, column: usize) -> Option<CompletionList> {
     if !typed.chars().all(char::is_alphanumeric) {
         return None;
     }
-    let start = line[..at].chars().count() - typed.chars().count() - 1;
+    let start = line[..at].chars().count().saturating_sub(typed.chars().count()).saturating_sub(1);
     let items = OPERATIONS
         .iter()
         .filter(|(name, ..)| contains_ignore_case(name, typed))
         .map(|&(name, insert, documentation)| {
             let mut item = item(name, "◆", insert, documentation);
-            let inside_quotes = insert.find("\"\"").map_or(0, |at| at + 1);
+            let inside_quotes = insert.find("\"\"").map_or(0, |at| at.saturating_add(1));
             item.select = Some(inside_quotes..inside_quotes);
             item
         })
@@ -270,7 +270,7 @@ impl Language for PandoraXml<'_> {
 pub fn fields_at(behavior: &Behavior, doc: &str, cursor_line: usize) -> Option<(&'static str, Vec<&'static Field>)> {
     let (line, path) = doc
         .lines()
-        .take(cursor_line + 1)
+        .take(cursor_line.saturating_add(1))
         .collect::<Vec<_>>()
         .into_iter()
         .rev()

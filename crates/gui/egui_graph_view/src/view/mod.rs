@@ -375,7 +375,7 @@ impl<N: Copy + Eq + std::hash::Hash + std::fmt::Debug> GraphView<N> {
     fn turn_page(&mut self, node: N, (list, page): (usize, usize)) {
         if self.page_of(node, list) != page {
             self.pages.insert((node, list), page);
-            self.pages_version += 1;
+            self.pages_version = self.pages_version.saturating_add(1);
         }
     }
 

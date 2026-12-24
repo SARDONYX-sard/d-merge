@@ -205,7 +205,7 @@ impl EditorArea {
         self.activate(sel, to);
         let (behavior, id) = (view.group, view.id.clone());
         self.views.list.push(view);
-        self.views.show(self.views.list.len() - 1);
+        self.views.show(self.views.list.len().saturating_sub(1));
         sel.active = behavior;
         sel.selected = Some(Rc::from(id.as_str()));
         self.side_off_in(to);

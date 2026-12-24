@@ -153,7 +153,7 @@ fn check(name: &str, list_content: &str, behavior_object: &str) {
 fn first_difference(actual: &str, expected: &str) -> String {
     let different = actual.lines().zip(expected.lines()).enumerate().find(|(_, (a, b))| a != b);
     match different {
-        Some((line, (a, b))) => format!("line {}:\n  actual:   {a}\n  expected: {b}", line + 1),
+        Some((line, (a, b))) => format!("line {}:\n  actual:   {a}\n  expected: {b}", line.saturating_add(1)),
         None => format!("line counts: actual {}, expected {}", actual.lines().count(), expected.lines().count()),
     }
 }

@@ -260,7 +260,7 @@ impl Pandora {
                 matches!(item.mod_type, ModType::Nemesis).then_some(PandoraActiveMod {
                     code: item.id.clone(),
                     active: item.enabled,
-                    priority: index + 1,
+                    priority: index.saturating_add(1),
                 })
             })
             .collect();

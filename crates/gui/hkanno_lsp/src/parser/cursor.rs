@@ -41,8 +41,8 @@ impl<'a> Cursor<'a> {
     /// Consumes one char (no-op at the end of the line).
     pub(crate) fn bump(&mut self) {
         if let Some(c) = self.peek() {
-            self.byte += c.len_utf8();
-            self.col += 1;
+            self.byte = self.byte.saturating_add(c.len_utf8());
+            self.col = self.col.saturating_add(1);
         }
     }
 
@@ -97,8 +97,8 @@ impl<'a> Cursor<'a> {
         }
 
         let start = self.col;
-        self.byte += literal.len();
-        self.col += literal.chars().count();
+        self.byte = self.byte.saturating_add(literal.len());
+        self.col = self.col.saturating_add(literal.chars().count());
         Some(Span::new(start, self.col))
     }
 

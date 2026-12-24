@@ -151,11 +151,11 @@ impl LineRole {
         match self {
             Self::Version => Self::TriggersLen,
             Self::TriggersLen => Self::Trigger(0),
-            Self::Trigger(i) => Self::Trigger(i + 1),
+            Self::Trigger(i) => Self::Trigger(i.saturating_add(1)),
             Self::ConditionsLen => Self::ConditionVariable(0),
             Self::ConditionVariable(i) => Self::ConditionA(i),
             Self::ConditionA(i) => Self::ConditionB(i),
-            Self::ConditionB(i) => Self::ConditionVariable(i + 1),
+            Self::ConditionB(i) => Self::ConditionVariable(i.saturating_add(1)),
             Self::AttacksLen => Self::AttackTrigger(0),
             Self::AttackTrigger(i) => Self::AttackContextual(i),
             Self::AttackContextual(i) => Self::AttackClipsLen(i),
@@ -163,7 +163,7 @@ impl LineRole {
             Self::AnimInfosLen => Self::AnimDir(0),
             Self::AnimDir(i) => Self::AnimFile(i),
             Self::AnimFile(i) => Self::AnimExtension(i),
-            Self::AnimExtension(i) => Self::AnimDir(i + 1),
+            Self::AnimExtension(i) => Self::AnimDir(i.saturating_add(1)),
 
             Self::ClipName => Self::ClipId,
             Self::ClipId => Self::Speed,
@@ -171,14 +171,14 @@ impl LineRole {
             Self::CropStart => Self::CropEnd,
             Self::CropEnd => Self::ClipTriggersLen,
             Self::ClipTriggersLen => Self::ClipTrigger(0),
-            Self::ClipTrigger(i) => Self::ClipTrigger(i + 1),
+            Self::ClipTrigger(i) => Self::ClipTrigger(i.saturating_add(1)),
 
             Self::MotionId => Self::Duration,
             Self::Duration => Self::TranslationsLen,
             Self::TranslationsLen => Self::Translation(0),
-            Self::Translation(i) => Self::Translation(i + 1),
+            Self::Translation(i) => Self::Translation(i.saturating_add(1)),
             Self::RotationsLen => Self::Rotation(0),
-            Self::Rotation(i) => Self::Rotation(i + 1),
+            Self::Rotation(i) => Self::Rotation(i.saturating_add(1)),
 
             Self::Other => Self::Other,
         }
@@ -271,12 +271,15 @@ fn parts(lines: &[&str]) -> (Vec<Part>, Vec<Block>) {
         parts.push(Part::Marker);
         if trimmed.starts_with("<!-- MOD_CODE") {
             section = Part::Open;
-            blocks.push(Block { open: no + 1..no + 1, original: no + 1..no + 1 });
+            blocks.push(Block {
+                open: no.saturating_add(1)..no.saturating_add(1),
+                original: no.saturating_add(1)..no.saturating_add(1),
+            });
         } else if trimmed.starts_with("<!-- ORIGINAL") {
             section = Part::Original;
             if let Some(block) = blocks.last_mut() {
                 block.open.end = no;
-                block.original = no + 1..no + 1;
+                block.original = no.saturating_add(1)..no.saturating_add(1);
             }
         } else if trimmed.starts_with("<!-- CLOSE") {
             if let Some(block) = blocks.last_mut() {
@@ -325,7 +328,7 @@ impl<'a> Walk<'a> {
     fn set(&mut self, role: LineRole) -> Option<&'a str> {
         let (no, line) = *self.lines.get(self.at)?;
         self.roles[no] = role;
-        self.at += 1;
+        self.at = self.at.saturating_add(1);
         Some(line)
     }
 
@@ -369,7 +372,7 @@ fn walk_set(walk: &mut Walk<'_>) -> Option<()> {
         walk.set(LineRole::AnimDir(i))?;
         walk.set(LineRole::AnimFile(i))?;
         walk.set(LineRole::AnimExtension(i))?;
-        i += 1;
+        i = i.saturating_add(1);
     }
     Some(())
 }
@@ -385,7 +388,7 @@ fn walk_clip(walk: &mut Walk<'_>) -> Option<()> {
     let mut i = 0;
     while !walk.is_done() {
         walk.set(LineRole::ClipTrigger(i))?;
-        i += 1;
+        i = i.saturating_add(1);
     }
     Some(())
 }
@@ -505,7 +508,7 @@ impl LineRole {
 fn role_colors(role: LineRole, line: &str, p: &Palette) -> Vec<(Range<usize>, egui::Color32)> {
     let chars: Vec<char> = line.chars().collect();
     let start = chars.iter().position(|c| !c.is_whitespace()).unwrap_or(chars.len());
-    let end = chars.iter().rposition(|c| !c.is_whitespace()).map_or(start, |at| at + 1);
+    let end = chars.iter().rposition(|c| !c.is_whitespace()).map_or(start, |at| at.saturating_add(1));
     if let Some(color) = role.color(p) {
         return vec![(start..end, color)];
     }
@@ -514,7 +517,11 @@ fn role_colors(role: LineRole, line: &str, p: &Palette) -> Vec<(Range<usize>, eg
     }
     match role {
         LineRole::ClipTrigger(_) => match chars[..end].iter().rposition(|c| *c == ':') {
-            Some(colon) => vec![(start..colon, p.string), (colon..colon + 1, p.punct), (colon + 1..end, p.number)],
+            Some(colon) => vec![
+                (start..colon, p.string),
+                (colon..colon.saturating_add(1), p.punct),
+                (colon.saturating_add(1)..end, p.number),
+            ],
             None => vec![(start..end, p.string)],
         },
         LineRole::AnimDir(_) | LineRole::AnimFile(_) => vec![(start..end, p.number)],
@@ -540,12 +547,14 @@ fn numbers(chars: &[char], color: egui::Color32) -> Vec<(Range<usize>, egui::Col
     let mut out = Vec::new();
     let mut i = 0;
     while i < chars.len() {
-        if chars[i].is_ascii_digit() || (chars[i] == '-' && chars.get(i + 1).is_some_and(char::is_ascii_digit)) {
+        if chars[i].is_ascii_digit()
+            || (chars[i] == '-' && chars.get(i.saturating_add(1)).is_some_and(char::is_ascii_digit))
+        {
             let end = (i..chars.len()).find(|&j| !is_number(chars[j])).unwrap_or(chars.len());
             out.push((i..end, color));
             i = end;
         } else {
-            i += 1;
+            i = i.saturating_add(1);
         }
     }
     out
@@ -616,7 +625,7 @@ impl Language for AnimDataLanguage<'_> {
                 .filter(|(value, _)| value.starts_with(typed))
                 .map(|&(value, doc)| item(value, "◆", value, doc))
                 .collect();
-            CompletionList { replace: column - typed.chars().count()..column, items }
+            CompletionList { replace: column.saturating_sub(typed.chars().count())..column, items }
         };
         match self.roles.get(self.cursor_line) {
             Some(LineRole::Version) => whole(&[("V3", "The only version.")]),

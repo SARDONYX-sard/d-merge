@@ -61,7 +61,7 @@ pub fn anim_sets(asdsf: &str) -> Result<Vec<AnimSet<'_>>, String> {
         for file in files {
             let (start, line) = (lines.start, lines.line);
             if lines.next()? != "V3" {
-                return Err(format!("{project}/{file}: line {}: expected `V3`", line + 1));
+                return Err(format!("{project}/{file}: line {}: expected `V3`", line.saturating_add(1)));
             }
             lines.skip_to_anim_infos()?;
             let anim_infos = lines.number()?;
@@ -79,7 +79,7 @@ fn with_line_ends(text: &str) -> Cow<'_, str> {
     if text.ends_with('\n') && !text.contains('\r') {
         return Cow::Borrowed(text);
     }
-    let mut out = String::with_capacity(text.len() + 1);
+    let mut out = String::with_capacity(text.len().saturating_add(1));
     for line in text.lines() {
         out.push_str(line);
         out.push('\n');
@@ -134,10 +134,10 @@ impl<'a> Lines<'a> {
     }
 
     fn next(&mut self) -> Result<&'a str, String> {
-        let end = || format!("line {}: unexpected end", self.line + 1);
+        let end = || format!("line {}: unexpected end", self.line.saturating_add(1));
         let whole = self.text[self.start..].split_inclusive('\n').next().ok_or_else(end)?;
-        self.start += whole.len();
-        self.line += 1;
+        self.start = self.start.saturating_add(whole.len());
+        self.line = self.line.saturating_add(1);
         Ok(whole.lines().next().unwrap_or_default())
     }
 

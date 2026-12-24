@@ -55,11 +55,11 @@ impl Replacer {
 pub fn stands_for(path: &str) -> Option<(Replacer, String)> {
     let parts: Vec<&str> = path.split(['\\', '/']).filter(|part| !part.is_empty()).collect();
     let animations = parts.iter().position(|part| part.eq_ignore_ascii_case("animations"))?;
-    let folder = *parts.get(animations + 1)?;
+    let folder = *parts.get(animations.saturating_add(1))?;
     let replacer = [Replacer::Dar, Replacer::Oar].into_iter().find(|r| folder.eq_ignore_ascii_case(r.folder()))?;
 
     // `_CustomConditions\<priority>`, `<esp name>\<actor base id>`, `<mod>\<submod>`: two folders.
-    let rest = parts.get(animations + 4..)?;
+    let rest = parts.get(animations.saturating_add(4)..)?;
     let mut original: Vec<&str> = parts[..=animations].to_vec();
     original.extend_from_slice(rest);
     Some((replacer, original.join("\\")))

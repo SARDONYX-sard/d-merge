@@ -47,7 +47,9 @@ impl ParserError {
 impl fmt::Display for ParserError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.at {
-            Some((line, column)) => write!(f, "{}:{}: {}", line + 1, column + 1, self.message),
+            Some((line, column)) => {
+                write!(f, "{}:{}: {}", line.saturating_add(1), column.saturating_add(1), self.message)
+            }
             None => f.write_str(&self.message),
         }
     }

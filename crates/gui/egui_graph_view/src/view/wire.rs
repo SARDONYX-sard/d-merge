@@ -151,7 +151,7 @@ fn whole_route((start, end): (Pos2, Pos2), room: f32, lane_of: Option<usize>) ->
     const LANES: [f32; 3] = [0.15, 0.25, 0.35];
     let x = match lane_of {
         None => room.mul_add(0.5, start.x),
-        Some(node) => room.mul_add(-LANES[node % LANES.len()], end.x),
+        Some(node) => room.mul_add(-LANES[node.checked_rem(LANES.len()).unwrap_or_default()], end.x),
     };
     if x <= start.x {
         return vec![start, end];
@@ -270,7 +270,10 @@ pub(super) fn hidden_counts<N: Copy + Eq + std::hash::Hash>(
     color: Color32,
 ) {
     for layer in layout.layers.iter().filter(|layer| layer.hidden > 0) {
-        let last = layout.nodes.iter().position(|placed| placed.layer == layer.layer && placed.row + 1 == layer.len);
+        let last = layout
+            .nodes
+            .iter()
+            .position(|placed| placed.layer == layer.layer && placed.row.saturating_add(1) == layer.len);
         let Some(last) = last else { continue };
         let zoom = geometry.frame.zoom;
         let below = geometry.rects[last].center_bottom() + egui::vec2(0.0, 6.0 * zoom);

@@ -147,10 +147,9 @@ pub(super) fn step(
         (Tab::Object(id), None) => id == current,
         _ => false,
     });
-    let Some(here) = here else { return TabOutcome::default() };
+    let next = here.and_then(|here| gui_shared::cycle::neighbor(here, order.len(), forward));
+    let Some(next) = next else { return TabOutcome::default() };
 
-    let len = order.len();
-    let next = if forward { (here + 1) % len } else { (here + len - 1) % len };
     match order[next].clone() {
         Tab::Object(id) => {
             views.list.active = None;

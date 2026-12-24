@@ -127,7 +127,7 @@ impl Workspace {
         let known = self.info.deps.iter().position(|dep| dep.code.eq_ignore_ascii_case(code));
         let index = known.unwrap_or_else(|| {
             self.info.deps.push(DepEntry { code: code.to_owned(), req: String::new() });
-            self.info.deps.len() - 1
+            self.info.deps.len().saturating_sub(1)
         });
         Some(&mut self.info.deps[index].req)
     }

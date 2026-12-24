@@ -231,7 +231,10 @@ mod tests {
     fn at(text: &str, needle: &str) -> (usize, usize) {
         text.lines()
             .enumerate()
-            .find_map(|(line, l)| l.find(needle).map(|byte| (line, l[..byte].chars().count() + needle.len() - 1)))
+            .find_map(|(line, l)| {
+                l.find(needle)
+                    .map(|byte| (line, l[..byte].chars().count().saturating_add(needle.len()).saturating_sub(1)))
+            })
             .unwrap()
     }
 

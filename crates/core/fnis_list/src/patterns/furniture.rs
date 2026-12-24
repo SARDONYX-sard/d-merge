@@ -72,7 +72,7 @@ fn parse_furniture_animations_inner<'a>(input: &mut &'a str) -> ModalResult<Furn
 
     // Omitted since already checked initially
     {
-        let lasts = &animations[animations.len() - 2..animations.len()]; // Second to last
+        let lasts = &animations[animations.len().saturating_sub(2)..animations.len()]; // Second to last
         let is_last_second_acyclic = lasts[0].flag_set.flags.contains(FNISAnimFlags::Acyclic);
         let is_last_acyclic = lasts[1].flag_set.flags.contains(FNISAnimFlags::Acyclic);
         if is_last_second_acyclic && !is_last_acyclic {

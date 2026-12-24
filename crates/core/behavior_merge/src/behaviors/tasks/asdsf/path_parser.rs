@@ -69,7 +69,7 @@ pub(crate) fn parse_asdsf_path<'a>(path: &'a Path) -> Result<ParsedAsdsfPatchPat
         .position(|comp| comp.eq_ignore_ascii_case("animationsetdatasinglefile"))
         .ok_or_else(|| ParseError::MissingAnimationSetData { path: path.to_path_buf() })?;
 
-    if anim_data_index < 1 || components.len() <= anim_data_index + 2 {
+    if anim_data_index < 1 || components.len() <= anim_data_index.saturating_add(2) {
         return Err(ParseError::TooShortPathFormat { path: path.to_path_buf() });
     }
 
@@ -77,7 +77,7 @@ pub(crate) fn parse_asdsf_path<'a>(path: &'a Path) -> Result<ParsedAsdsfPatchPat
     let id = get_nemesis_id(path_str)?;
 
     // e.g. `DefaultMaleData~DefaultMale`
-    let target_component = components[anim_data_index + 1];
+    let target_component = components[anim_data_index.saturating_add(1)];
     let target = if target_component.eq_ignore_ascii_case("$header$") { "$header$" } else { target_component };
 
     let file_name = path

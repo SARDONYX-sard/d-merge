@@ -212,7 +212,7 @@ fn pointed_ui(
 /// of its own: one inside the panel's takes the wheel, hides its bar and cuts off what is below it.
 fn object_lines_ui(ui: &mut egui::Ui, text: &str) {
     let first = text.lines().next().unwrap_or_default();
-    let indent = &first[..first.len() - first.trim_start().len()];
+    let indent = &first[..first.len().saturating_sub(first.trim_start().len())];
     for line in text.lines() {
         let line = line.strip_prefix(indent).unwrap_or(line);
         ui.add(egui::Label::new(egui_code_editor::line_job(ui, line, &Xml)).extend());

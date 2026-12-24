@@ -48,7 +48,7 @@ pub fn replacing_blocks(patch: &str) -> Option<Vec<Replaced<'_>>> {
     let (mut state, mut line) = (In::Target, 0_u32);
     let (mut text, mut original, mut first) = (0..0, 0..0, 0_u32);
     for (start, source) in lines_at(patch) {
-        let end = start + source.len();
+        let end = start.saturating_add(source.len());
         let trimmed = source.trim();
         if trimmed.starts_with("<!-- MOD_CODE") {
             state = In::New;
@@ -64,11 +64,11 @@ pub fn replacing_blocks(patch: &str) -> Option<Vec<Replaced<'_>>> {
             state = In::Target;
         } else {
             match state {
-                In::Target => line += 1,
+                In::Target => line = line.saturating_add(1),
                 In::New => text.end = end,
                 In::Original => {
                     original.end = end;
-                    line += 1;
+                    line = line.saturating_add(1);
                 }
             }
         }
@@ -131,20 +131,24 @@ fn with_only_block(patch: &str, keep: usize) -> String {
     while at < lines.len() {
         if !lines[at].trim().starts_with("<!-- MOD_CODE") {
             push_line(&mut out, lines[at]);
-            at += 1;
+            at = at.saturating_add(1);
             continue;
         }
-        let close =
-            lines[at..].iter().position(|l| l.trim().starts_with("<!-- CLOSE")).map_or(lines.len() - 1, |i| at + i);
+        let close = lines[at..]
+            .iter()
+            .position(|l| l.trim().starts_with("<!-- CLOSE"))
+            .map_or_else(|| lines.len().saturating_sub(1), |i| at.saturating_add(i));
         let block = &lines[at..=close];
         let original = block.iter().position(|l| l.trim().starts_with("<!-- ORIGINAL"));
         match original {
             Some(_) if replacing == keep => block.iter().for_each(|line| push_line(&mut out, line)),
-            Some(original) => block[original + 1..block.len() - 1].iter().for_each(|line| push_line(&mut out, line)),
+            Some(original) => block[original.saturating_add(1)..block.len().saturating_sub(1)]
+                .iter()
+                .for_each(|line| push_line(&mut out, line)),
             None => {} // only adds: undoing it is leaving it out
         }
-        replacing += usize::from(original.is_some());
-        at = close + 1;
+        replacing = replacing.saturating_add(usize::from(original.is_some()));
+        at = close.saturating_add(1);
     }
     out
 }
@@ -183,7 +187,7 @@ pub(crate) fn apply_block(text: &str, block: &Replaced<'_>) -> Option<(String, u
 fn find_lines(lines: &[&str], wanted: &[&str], near: usize) -> Option<usize> {
     let fits = |at: usize| {
         lines
-            .get(at..at + wanted.len())
+            .get(at..at.saturating_add(wanted.len()))
             .is_some_and(|part| part.iter().map(|l| line_key(l)).eq(wanted.iter().map(|l| line_key(l))))
     };
     (near..=lines.len()).chain((0..near).rev()).find(|&at| fits(at))
@@ -196,7 +200,7 @@ fn splice(lines: &[&str], at: usize, len: usize, new_text: &str) -> String {
         out.push('\n');
     }
     out.push_str(new_text);
-    out.push_str(&lines[at + len..].join("\n"));
+    out.push_str(&lines[at.saturating_add(len)..].join("\n"));
     out
 }
 
@@ -229,9 +233,9 @@ fn replace_in_hunk(template: &str, text: &str, block: &Replaced<'_>) -> Option<(
     let hunk = hunks.iter().find(|hunk| {
         hunk.old.len() == hunk.new.len()
             && hunk.old.start <= in_template
-            && in_template + original.len() <= hunk.old.end
+            && in_template.saturating_add(original.len()) <= hunk.old.end
     })?;
-    let at = hunk.new.start + (in_template - hunk.old.start);
+    let at = hunk.new.start.saturating_add(in_template.saturating_sub(hunk.old.start));
     let lines: Vec<&str> = after.split('\n').collect();
     Some((splice(&lines, at, original.len(), block.text), at))
 }

@@ -381,7 +381,7 @@ fn new_clip_trigger_array_patch<'a>(
     duration: f32,
     priority: usize,
 ) -> Patch<'a> {
-    let mut trigger_values = Vec::with_capacity(fixed_event_ids.len() + triggers.len());
+    let mut trigger_values = Vec::with_capacity(fixed_event_ids.len().saturating_add(triggers.len()));
 
     trigger_values.extend(triggers.iter().map(|Trigger { event, time }| {
         hkx_value!({

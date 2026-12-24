@@ -84,7 +84,7 @@ impl<'a> ModTimer<'a> {
 
         self.first_start.fetch_min(start, Ordering::Relaxed);
         self.last_end.fetch_max(end, Ordering::Relaxed);
-        self.read_nanos.fetch_add(end - start, Ordering::Relaxed);
+        self.read_nanos.fetch_add(end.saturating_sub(start), Ordering::Relaxed);
         self.files.fetch_add(1, Ordering::Relaxed);
         if let Ok(content) = &content {
             self.bytes.fetch_add(content.len() as u64, Ordering::Relaxed);
@@ -119,10 +119,8 @@ pub(super) struct ModReadTime<'a> {
 impl ModReadTime<'_> {
     /// The time to read one file, on average.
     fn per_file(&self) -> Duration {
-        match u32::try_from(self.files) {
-            Ok(files) if files > 0 => self.read_total / files,
-            _ => Duration::ZERO,
-        }
+        let files = u32::try_from(self.files).ok();
+        files.and_then(|files| self.read_total.checked_div(files)).unwrap_or_default()
     }
 
     /// How many threads read its files at once, on average.
@@ -142,7 +140,7 @@ pub(super) fn log_mod_read_times(mods: Vec<ModReadTime<'_>>) {
     #[cfg(feature = "tracing")]
     for (rank, time) in longest_first(mods).into_iter().enumerate() {
         tracing::debug!(
-            rank = rank + 1,
+            rank = rank.saturating_add(1),
             secs = format_args!("{:.2}", time.reading.as_secs_f64()),
             mod_dir = time.mod_dir,
             files = time.files,

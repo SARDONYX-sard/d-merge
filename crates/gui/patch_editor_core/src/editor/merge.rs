@@ -84,7 +84,7 @@ pub fn replace_block(text: &str, candidates: &[&[String]], with: &[String]) -> O
         let at = lines.windows(candidate.len()).position(|window| {
             window.iter().zip(candidate.iter()).all(|(line, wanted)| line.trim() == wanted.trim())
         })?;
-        Some(at..at + candidate.len())
+        Some(at..at.saturating_add(candidate.len()))
     })?;
     let mut out: Vec<&str> = lines[..found.start].to_vec();
     out.extend(with.iter().map(String::as_str));

@@ -120,7 +120,7 @@ fn truncate_to_width<'a>(ui: &Ui, text: &'a str, width: f32) -> Cow<'a, str> {
             if used > available {
                 break;
             }
-            end = at + c.len_utf8();
+            end = at.saturating_add(c.len_utf8());
         }
         Cow::Owned(format!("{}{ELLIPSIS}", &text[..end]))
     })

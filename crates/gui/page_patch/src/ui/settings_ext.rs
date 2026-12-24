@@ -349,7 +349,11 @@ fn current_rows(settings: &PatchSettings, native: bool) -> Vec<Row> {
             .iter()
             .filter(|item| matches!(item.mod_type, mod_info::ModType::Nemesis))
             .enumerate()
-            .map(|(i, item)| PandoraActiveMod { code: item.id.clone(), active: item.enabled, priority: i + 1 })
+            .map(|(i, item)| PandoraActiveMod {
+                code: item.id.clone(),
+                active: item.enabled,
+                priority: i.saturating_add(1),
+            })
             .collect();
         vec![
             Row {

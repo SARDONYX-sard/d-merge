@@ -96,7 +96,7 @@ fn find_words(words: &[&str], needle: &[&str], skip: usize) -> Option<usize> {
                 found = Some(at);
             }
         }
-        offset += window[0].len() + 1;
+        offset = offset.saturating_add(window[0].len().saturating_add(1));
     }
     found
 }
@@ -113,7 +113,7 @@ fn apply_op<'a>(root: &mut Element<'a>, op: &DocOp<'_, 'a>) -> Option<()> {
             let [old, new] = op.element.children.as_slice() else { return None };
             let target = walk_mut(root, &keys)?;
             let at = find_words(&target.words, &old.words, skip?.parse().unwrap_or(0))?;
-            target.words.splice(at..at + old.words.len(), new.words.iter().copied());
+            target.words.splice(at..at.saturating_add(old.words.len()), new.words.iter().copied());
         }
         OpKind::Replace => {
             let parent = walk_mut(root, parents)?;
@@ -123,7 +123,7 @@ fn apply_op<'a>(root: &mut Element<'a>, op: &DocOp<'_, 'a>) -> Option<()> {
         OpKind::Remove if skip.is_some() => {
             let target = walk_mut(root, &keys)?;
             let at = find_words(&target.words, &op.element.words, skip?.parse().unwrap_or(0))?;
-            target.words.drain(at..at + op.element.words.len());
+            target.words.drain(at..at.saturating_add(op.element.words.len()));
         }
         OpKind::Remove => {
             let parent = walk_mut(root, parents)?;
@@ -137,7 +137,7 @@ fn apply_op<'a>(root: &mut Element<'a>, op: &DocOp<'_, 'a>) -> Option<()> {
             let mut chars = 0;
             let at = target.words.iter().position(|word| {
                 let reached = chars >= index;
-                chars += word.len() + 1;
+                chars = chars.saturating_add(word.len().saturating_add(1));
                 reached
             });
             let at = at.unwrap_or(target.words.len());
@@ -206,7 +206,7 @@ pub fn apply_doc<'d, 't>(doc: &'d str, template: impl Fn(&str) -> Option<&'t str
             let (id, _) = split_path(op.path);
             if !objects.contains_key(id) {
                 let found = template(id).and_then(|text| {
-                    let level = text.len() - text.trim_start_matches('\t').len();
+                    let level = text.len().saturating_sub(text.trim_start_matches('\t').len());
                     Some(Object { element: parse(text)?, level, touched: false, is_new: false })
                 });
                 let Some(object) = found else {
@@ -286,13 +286,17 @@ pub fn doc_object_ids(doc: &str) -> Vec<String> {
 /// and the end of that line.
 fn line_range(text: &str, part: &str) -> Option<Range<usize>> {
     let start = (part.as_ptr() as usize).checked_sub(text.as_ptr() as usize)?;
-    let end = start + part.len();
+    let end = start.saturating_add(part.len());
     let head = &text[..start];
     let line_start = head.trim_end_matches([' ', '\t']).len();
     let tail = &text[end..];
     let after_blanks = tail.trim_start_matches([' ', '\t', '\r']);
     let own_lines = line_start == 0 || head[..line_start].ends_with('\n');
-    let line_end = if own_lines && after_blanks.starts_with('\n') { text.len() - after_blanks.len() + 1 } else { end };
+    let line_end = if own_lines && after_blanks.starts_with('\n') {
+        text.len().saturating_sub(after_blanks.len()).saturating_add(1)
+    } else {
+        end
+    };
     Some(if own_lines { line_start..line_end } else { start..end })
 }
 

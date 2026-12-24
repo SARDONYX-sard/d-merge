@@ -206,7 +206,7 @@ enum ListRow<'a> {
 
 /// `points`: sorted by target, as [`crate::conflicts::Conflicts::read`] leaves them.
 fn list_rows<'a>(points: &[&'a Point]) -> Vec<ListRow<'a>> {
-    let mut rows = Vec::with_capacity(points.len() + 8);
+    let mut rows = Vec::with_capacity(points.len().saturating_add(8));
     for group in points.chunk_by(|a, b| a.target == b.target) {
         rows.push(ListRow::Template(&group[0].target));
         rows.extend(group.iter().map(|point| ListRow::Point(point)));

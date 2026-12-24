@@ -157,7 +157,7 @@ impl Keybindings {
         }
         let mut warnings = Vec::new();
         for (at, why) in apply_entries(&mut bindings, entries) {
-            warnings.push(format!("keybindings.json: entry {} (`{}`): {why}", at + 1, entries[at].key));
+            warnings.push(format!("keybindings.json: entry {} (`{}`): {why}", at.saturating_add(1), entries[at].key));
         }
         static GENERATIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let generation = GENERATIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -323,13 +323,13 @@ impl Keybindings {
             let mut at = 0;
             while at < input.events.len() {
                 let egui::Event::Key { key, pressed: true, modifiers, .. } = input.events[at] else {
-                    at += 1;
+                    at = at.saturating_add(1);
                     continue;
                 };
                 let chord = Chord::from_event(key, modifiers);
                 // `Shift` on the way to `shift+v` after `space`: the sequence still waits.
                 if chord.is_modifier_only() {
-                    at += 1;
+                    at = at.saturating_add(1);
                     continue;
                 }
                 let mut typed = self.pending.clone();
@@ -347,14 +347,14 @@ impl Keybindings {
                         }
                         self.pending = typed;
                     }
-                    Lookup::None if self.pending.is_empty() => at += 1,
+                    Lookup::None if self.pending.is_empty() => at = at.saturating_add(1),
                     Lookup::None => {
                         // The held keys start nothing with this one: back to the widgets with it, as
                         // they came (Vim's `gg` after a held `g`).
                         let held = give_back(&self.pending);
                         let count = held.len();
                         input.events.splice(at..at, held);
-                        at += count + 1;
+                        at = at.saturating_add(count.saturating_add(1));
                         self.pending.clear();
                     }
                 }
@@ -425,13 +425,13 @@ fn take_key(events: &mut Vec<egui::Event>, at: usize, chord: Chord) {
         .take_while(|event| !matches!(event, egui::Event::Key { pressed: true, .. }))
         .position(|event| matches!(event, egui::Event::Text(_)));
     if let Some(offset) = typed {
-        events.remove(at + offset);
+        events.remove(at.saturating_add(offset));
     }
 }
 
 /// The events of keys held for a sequence, as egui reported them.
 fn give_back(keys: &[Chord]) -> Vec<egui::Event> {
-    let mut events = Vec::with_capacity(keys.len() * 2);
+    let mut events = Vec::with_capacity(keys.len().saturating_mul(2));
     for chord in keys {
         let modifiers = egui::Modifiers {
             alt: chord.alt,

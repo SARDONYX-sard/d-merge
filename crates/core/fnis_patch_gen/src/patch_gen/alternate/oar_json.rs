@@ -118,7 +118,7 @@ pub(crate) fn new_fnis_aa_slot_config_json(
     base: u64,
     fallback_priority: i32,
 ) -> String {
-    let conditions = vec![fnis_aa_condition(group_name, base + slot)];
+    let conditions = vec![fnis_aa_condition(group_name, base.saturating_add(slot))];
     let description = Cow::Owned(format!("base({base}) + value({slot})"));
     let priority = fallback_priority;
 

@@ -57,46 +57,48 @@ fn tokens(chars: &[char]) -> Vec<Token> {
         let c = chars[at];
         let start = at;
         let kind = match c {
-            '/' if chars.get(at + 1) == Some(&'/') => {
+            '/' if chars.get(at.saturating_add(1)) == Some(&'/') => {
                 at = chars.len();
                 Kind::Comment
             }
-            '/' if chars.get(at + 1) == Some(&'*') => {
-                at += 2;
-                while at < chars.len() && !(chars[at - 1] == '*' && chars[at] == '/' && at > start + 2) {
-                    at += 1;
+            '/' if chars.get(at.saturating_add(1)) == Some(&'*') => {
+                at = at.saturating_add(2);
+                while at < chars.len()
+                    && !(chars[at.saturating_sub(1)] == '*' && chars[at] == '/' && at > start.saturating_add(2))
+                {
+                    at = at.saturating_add(1);
                 }
-                at = (at + 1).min(chars.len());
+                at = at.saturating_add(1).min(chars.len());
                 Kind::Comment
             }
             '"' => {
-                at += 1;
+                at = at.saturating_add(1);
                 while at < chars.len() && chars[at] != '"' {
-                    at += if chars[at] == '\\' { 2 } else { 1 };
+                    at = at.saturating_add(if chars[at] == '\\' { 2 } else { 1 });
                 }
-                at = (at + 1).min(chars.len());
+                at = at.saturating_add(1).min(chars.len());
                 let next = chars[at..].iter().find(|c| !c.is_whitespace());
                 if next == Some(&':') { Kind::Name } else { Kind::Text }
             }
             c if c.is_ascii_digit() || c == '-' => {
-                at += 1;
+                at = at.saturating_add(1);
                 while at < chars.len() && (chars[at].is_ascii_alphanumeric() || matches!(chars[at], '.' | '+' | '-')) {
-                    at += 1;
+                    at = at.saturating_add(1);
                 }
                 Kind::Number
             }
             c if c.is_alphabetic() => {
                 while at < chars.len() && chars[at].is_alphanumeric() {
-                    at += 1;
+                    at = at.saturating_add(1);
                 }
                 Kind::Word
             }
             c if c.is_whitespace() => {
-                at += 1;
+                at = at.saturating_add(1);
                 continue;
             }
             c => {
-                at += 1;
+                at = at.saturating_add(1);
                 Kind::Punct(c)
             }
         };
@@ -110,7 +112,7 @@ fn tokens(chars: &[char]) -> Vec<Token> {
 fn value_at(chars: &[char], tokens: &[Token], column: usize) -> Option<(String, Range<usize>)> {
     let at = tokens.iter().position(|t| t.kind == Kind::Text && t.range.start < column && column <= t.range.end)?;
     let inner = inside(chars, &tokens[at].range);
-    if column > inner.end + usize::from(closed(chars, &tokens[at].range)) {
+    if column > inner.end.saturating_add(usize::from(closed(chars, &tokens[at].range))) {
         return None; // after the closing quote
     }
     let name = match tokens.get(at.wrapping_sub(2)..at)? {
@@ -135,12 +137,12 @@ fn name_at(chars: &[char], tokens: &[Token], column: usize) -> Option<Range<usiz
 
 /// The chars of a text inside its quotes.
 fn inside(chars: &[char], range: &Range<usize>) -> Range<usize> {
-    let end = if closed(chars, range) { range.end - 1 } else { range.end };
-    (range.start + 1).min(end)..end
+    let end = if closed(chars, range) { range.end.saturating_sub(1) } else { range.end };
+    range.start.saturating_add(1).min(end)..end
 }
 
 fn closed(chars: &[char], range: &Range<usize>) -> bool {
-    range.end > range.start + 1 && chars.get(range.end - 1) == Some(&'"')
+    range.end > range.start.saturating_add(1) && chars.get(range.end.saturating_sub(1)) == Some(&'"')
 }
 
 impl Language for KeybindingsJson<'_> {
@@ -249,7 +251,8 @@ impl Language for KeybindingsJson<'_> {
 fn word_around(chars: &[char], start: usize, column: usize) -> String {
     let is_word = |c: char| c.is_alphanumeric() || c == '.';
     let from = (start..column).rev().take_while(|&at| is_word(chars[at])).last().unwrap_or(column);
-    let to = (column..chars.len()).take_while(|&at| is_word(chars[at])).last().map_or(column, |at| at + 1);
+    let to =
+        (column..chars.len()).take_while(|&at| is_word(chars[at])).last().map_or(column, |at| at.saturating_add(1));
     chars[from..to].iter().collect()
 }
 
@@ -279,7 +282,7 @@ const fn item(label: &'static str, insert: &'static str, doc: &'static str) -> C
 
 /// The commands, and their `-` (take a default away), in place of the whole value.
 fn complete_command(replace: Range<usize>) -> CompletionList {
-    let mut items = Vec::with_capacity(COMMANDS.len() * 2);
+    let mut items = Vec::with_capacity(COMMANDS.len().saturating_mul(2));
     for command in COMMANDS {
         let mut doc = command.description.to_owned();
         push_defaults(&mut doc, command);
@@ -306,7 +309,8 @@ fn complete_command(replace: Range<usize>) -> CompletionList {
 
 /// The modifiers and keys, in place of the part of a chord being typed (after `+` or a space).
 fn complete_key(chars: &[char], start: usize, column: usize) -> CompletionList {
-    let from = (start..column).rev().find(|&at| matches!(chars[at], '+' | ' ')).map_or(start, |at| at + 1);
+    let from =
+        (start..column).rev().find(|&at| matches!(chars[at], '+' | ' ')).map_or(start, |at| at.saturating_add(1));
     let mut items: Vec<CompletionItem> = key::MODIFIERS
         .iter()
         .map(|modifier| CompletionItem {
@@ -325,7 +329,8 @@ fn complete_key(chars: &[char], start: usize, column: usize) -> CompletionList {
 fn complete_when(chars: &[char], start: usize, column: usize, typed: &str) -> CompletionList {
     let is_word = |c: char| c.is_alphanumeric() || c == '.';
     let from = (start..column).rev().take_while(|&at| is_word(chars[at])).last().unwrap_or(column);
-    let before = typed[..typed.len() - chars[from..column].iter().map(|c| c.len_utf8()).sum::<usize>()].trim_end();
+    let before =
+        typed[..typed.len().saturating_sub(chars[from..column].iter().map(|c| c.len_utf8()).sum::<usize>())].trim_end();
     // `vim.mode == '` or `vim.mode != "`: its values.
     let compared = before.strip_suffix(['\'', '"']).map(str::trim_end).and_then(|rest| {
         let rest = rest.strip_suffix("==").or_else(|| rest.strip_suffix("!="))?.trim_end();
@@ -347,7 +352,12 @@ pub fn diagnose(text: &str) -> Vec<Diagnostic> {
         Err((message, line, column)) => {
             let line = line.saturating_sub(1);
             let column = column.saturating_sub(1);
-            out.push(Diagnostic { line, columns: column..column + 1, severity: Severity::Error, message });
+            out.push(Diagnostic {
+                line,
+                columns: column..column.saturating_add(1),
+                severity: Severity::Error,
+                message,
+            });
             None
         }
     };
@@ -371,7 +381,7 @@ pub fn diagnose(text: &str) -> Vec<Diagnostic> {
                 });
                 continue;
             }
-            let Some(value) = tokens.get(at + 2).filter(|t| t.kind == Kind::Text) else { continue };
+            let Some(value) = tokens.get(at.saturating_add(2)).filter(|t| t.kind == Kind::Text) else { continue };
             let inner = inside(&chars, &value.range);
             let text: String = chars[inner.clone()].iter().collect();
             let problem = match name.as_str() {

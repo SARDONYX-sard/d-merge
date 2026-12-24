@@ -15,7 +15,7 @@ pub(crate) fn run(args: &[String]) -> Result {
     let name = format!("{version}-dev.{sha}");
 
     let message = match args.iter().position(|a| a == "-m") {
-        Some(i) => args.get(i + 1).cloned().ok_or("`-m` needs a message")?,
+        Some(i) => args.get(i.saturating_add(1)).cloned().ok_or("`-m` needs a message")?,
         None => git(&["log", "-1", "--format=%s"])?,
     };
     git(&["tag", &name, "-m", &message, "-s", "--annotate", "-f"])?;

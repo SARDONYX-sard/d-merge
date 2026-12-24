@@ -61,8 +61,8 @@ impl NodeRows {
                 if !continues {
                     node.lists.push(List { start: at, len: 0 });
                 }
-                let list = node.lists.len() - 1;
-                node.lists[list].len += 1;
+                let list = node.lists.len().saturating_sub(1);
+                node.lists[list].len = node.lists[list].len.saturating_add(1);
                 list
             });
             last_label = Some(row.label);
@@ -81,9 +81,9 @@ impl NodeRows {
     /// The rows of list `list` on page `page` (the last page, if beyond it).
     pub(super) fn page(&self, list: usize, page: usize, per_page: usize) -> std::ops::Range<usize> {
         let List { start, len } = self.lists[list];
-        let last = len.saturating_sub(1) / per_page.max(1);
-        let from = page.min(last) * per_page;
-        start + from..start + (from + per_page).min(len)
+        let last = len.saturating_sub(1).checked_div(per_page).unwrap_or_default();
+        let from = page.min(last).saturating_mul(per_page);
+        start.saturating_add(from)..start.saturating_add(from.saturating_add(per_page).min(len))
     }
 
     /// Is list `list` long enough to be paged?
@@ -110,11 +110,11 @@ impl NodeRows {
                 Some(list) if self.is_paged(list, per_page) => {
                     lines.push(Line::Pager(list));
                     lines.extend(self.page(list, page_of(list), per_page).map(Line::Row));
-                    row = self.lists[list].start + self.lists[list].len;
+                    row = self.lists[list].start.saturating_add(self.lists[list].len);
                 }
                 _ => {
                     lines.push(Line::Row(row));
-                    row += 1;
+                    row = row.saturating_add(1);
                 }
             }
         }
@@ -125,7 +125,7 @@ impl NodeRows {
     pub(super) fn page_of_key(&self, key: usize, per_page: usize) -> Option<(usize, usize)> {
         let row = self.row_of(key)?;
         let list = self.rows[row].list.filter(|&list| self.is_paged(list, per_page))?;
-        Some((list, (row - self.lists[list].start) / per_page.max(1)))
+        Some((list, row.saturating_sub(self.lists[list].start).checked_div(per_page)?))
     }
 }
 
@@ -138,7 +138,8 @@ mod tests {
     fn node(len: usize) -> NodeRows {
         let slot = Slot::Pin { connected: true };
         let name = Row { label: "name", index: None, slot: Slot::Value("x"), color: None, key: 0 };
-        let items = (0..len).map(|i| Row { label: "items", index: Some(i), slot, color: None, key: 10 + i });
+        let items =
+            (0..len).map(|i| Row { label: "items", index: Some(i), slot, color: None, key: i.saturating_add(10) });
         let add = Row { label: "items", index: None, slot: Slot::AddPin, color: None, key: 1 };
         NodeRows::read(std::iter::once(name).chain(items).chain(std::iter::once(add)))
     }

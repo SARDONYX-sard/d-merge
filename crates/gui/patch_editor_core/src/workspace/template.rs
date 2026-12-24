@@ -61,13 +61,13 @@ impl Span {
             return Self::new(0, 0);
         }
         let start = part.as_ptr().addr().wrapping_sub(whole.as_ptr().addr());
-        debug_assert!(whole.get(start..start + part.len()).is_some(), "not a part of the text");
+        debug_assert!(whole.get(start..start.saturating_add(part.len())).is_some(), "not a part of the text");
         Self::new(start, part.len())
     }
 
     #[expect(clippy::cast_possible_truncation, reason = "far less than 4 GiB")]
     const fn new(start: usize, len: usize) -> Self {
-        Self { start: start as u32, end: (start + len) as u32 }
+        Self { start: start as u32, end: start.saturating_add(len) as u32 }
     }
 
     fn in_text(self, text: &str) -> &str {

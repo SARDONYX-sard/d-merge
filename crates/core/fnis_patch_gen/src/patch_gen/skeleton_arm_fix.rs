@@ -118,7 +118,7 @@ fn read_character_skeleton(document: &Document<'_>) -> Result<usize, SkeletonArm
     let root = match (roots.next(), roots.count()) {
         (Some((_, root)), 0) => root,
         (root, others) => {
-            return RootLevelContainerCountSnafu { count: usize::from(root.is_some()) + others }.fail();
+            return RootLevelContainerCountSnafu { count: usize::from(root.is_some()).saturating_add(others) }.fail();
         }
     };
 
@@ -166,7 +166,7 @@ fn read_character_skeleton(document: &Document<'_>) -> Result<usize, SkeletonArm
         if bone_count == 0 {
             return EmptyCharacterSkeletonSnafu { name: NPC_ROOT_BONE }.fail();
         }
-        if bone_count - 1 > i16::MAX as usize {
+        if bone_count.saturating_sub(1) > i16::MAX as usize {
             return BoneIndexOverflowSnafu { bone_count }.fail();
         }
         return Ok(bone_count);
@@ -231,7 +231,8 @@ fn build_skeleton_arm_fix_patches(bone_len: usize) -> Patches<'static> {
         return Vec::new();
     }
 
-    let mut seq_patches = Vec::with_capacity(1 + ZERO_WEIGHT_ARRAYS.len() + ONE_WEIGHT_ARRAYS.len());
+    let mut seq_patches =
+        Vec::with_capacity(ZERO_WEIGHT_ARRAYS.len().saturating_add(1).saturating_add(ONE_WEIGHT_ARRAYS.len()));
 
     // Append all missing bone-pair indices in one SeqPush.
     let missing_bone_indices: Vec<i32> =

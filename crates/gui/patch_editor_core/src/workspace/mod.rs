@@ -533,7 +533,7 @@ impl Workspace {
             return Ok(at);
         }
         self.behaviors.push(Behavior::open(template)?);
-        Ok(self.behaviors.len() - 1)
+        Ok(self.behaviors.len().saturating_sub(1))
     }
 
     /// The animation data behavior with this file stem ([`ADSF`], [`ASDSF`]), opened if not yet there.
@@ -543,7 +543,7 @@ impl Workspace {
         if existing.is_none() {
             self.behaviors.push(Behavior::open(&anim_template_path(template_root, stem))?);
         }
-        let at = existing.unwrap_or(self.behaviors.len() - 1);
+        let at = existing.unwrap_or_else(|| self.behaviors.len().saturating_sub(1));
         Ok(&mut self.behaviors[at])
     }
 }

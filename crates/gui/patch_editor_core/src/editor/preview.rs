@@ -82,14 +82,14 @@ impl Preview {
     pub fn new(patch: &str) -> Self {
         let mut lines = Vec::new();
         let mut kind = Kind::Common;
-        let mut blocks = 0;
+        let mut blocks = 0_usize;
         let mut longest_line = 0;
         for line in patch.lines() {
             let trimmed = line.trim();
             let line_kind = if trimmed.starts_with("<!-- MOD_CODE ~") {
                 kind = Kind::New;
-                blocks += 1;
-                Kind::Open(blocks - 1)
+                blocks = blocks.saturating_add(1);
+                Kind::Open(blocks.saturating_sub(1))
             } else if trimmed == "<!-- ORIGINAL -->" {
                 kind = Kind::Old;
                 Kind::Marker
@@ -159,11 +159,8 @@ impl Preview {
 
     /// ▲ / ▼: the previous / next block, wrapping around, and a scroll to it.
     pub const fn step(&mut self, forward: bool) {
-        if self.blocks == 0 {
-            return;
-        }
-        self.current =
-            if forward { (self.current + 1) % self.blocks } else { (self.current + self.blocks - 1) % self.blocks };
+        let Some(next) = gui_shared::cycle::neighbor(self.current, self.blocks, forward) else { return };
+        self.current = next;
         self.scroll_to_current = true;
     }
 
@@ -239,7 +236,8 @@ impl Preview {
             return self.editor_line_of_operation(row, editor_text);
         }
         let is_mod_line = |kind: Kind| matches!(kind, Kind::Common | Kind::New);
-        let next = self.lines.get(row..)?.iter().position(|(kind, _)| is_mod_line(*kind)).map(|at| row + at);
+        let next =
+            self.lines.get(row..)?.iter().position(|(kind, _)| is_mod_line(*kind)).map(|at| row.saturating_add(at));
         let target_row = next.or_else(|| self.lines.iter().rposition(|(kind, _)| is_mod_line(*kind)))?;
         let target = self.lines[target_row].1.trim();
 

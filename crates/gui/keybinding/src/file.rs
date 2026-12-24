@@ -115,15 +115,15 @@ pub fn add_entries(text: &str, entries: &[String]) -> String {
     let base = if parse(text).is_ok() && !text.trim().is_empty() { text.to_owned() } else { template() };
     let Some((close, last)) = jsonc::last_close_bracket(&base) else { return base };
     // The `]` alone on its line: the entries go on lines of their own above it.
-    let line_start = base[..close].rfind('\n').map_or(0, |at| at + 1);
+    let line_start = base[..close].rfind('\n').map_or(0, |at| at.saturating_add(1));
     let at = if base[line_start..close].trim().is_empty() { line_start } else { close };
-    let mut out = String::with_capacity(base.len() + entries.len() * 80);
+    let mut out = String::with_capacity(base.len().saturating_add(entries.len().saturating_mul(80)));
     match last {
         // `[ {..} ]`: the last entry needs its comma.
         Some(last) if !matches!(base.as_bytes()[last], b'[' | b',') => {
             out.push_str(&base[..=last]);
             out.push(',');
-            out.push_str(&base[last + 1..at]);
+            out.push_str(&base[last.saturating_add(1)..at]);
         }
         _ => out.push_str(&base[..at]),
     }
@@ -143,8 +143,8 @@ pub fn add_entries(text: &str, entries: &[String]) -> String {
 /// and its default keys.
 #[must_use]
 pub fn schema() -> String {
-    let mut ids = Vec::with_capacity(COMMANDS.len() * 2);
-    let mut descriptions = Vec::with_capacity(COMMANDS.len() * 2);
+    let mut ids = Vec::with_capacity(COMMANDS.len().saturating_mul(2));
+    let mut descriptions = Vec::with_capacity(COMMANDS.len().saturating_mul(2));
     for command in COMMANDS {
         let keys: Vec<&str> = command.defaults.iter().map(|(keys, _)| *keys).collect();
         let defaults = if keys.is_empty() { String::new() } else { format!(" ({})", keys.join(", ")) };

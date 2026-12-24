@@ -57,6 +57,6 @@ impl TreeSource for ObjectTree<'_> {
     }
 
     fn version(&self) -> u64 {
-        self.graph.tree_generation() * 2 + u64::from(self.changed_only)
+        self.graph.tree_generation().saturating_mul(2).saturating_add(u64::from(self.changed_only))
     }
 }

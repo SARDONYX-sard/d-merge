@@ -210,8 +210,8 @@ pub fn rename_uses(text: &str, prefix: &str, old: &str, new: &str) -> Option<Str
         let name = after_prefix.and_then(|after| after.get(..old.len())).filter(|name| name.eq_ignore_ascii_case(old));
         let closed = after_prefix.and_then(|after| after.get(old.len()..)).is_some_and(|tail| tail.starts_with("]$"));
         if name.is_some() && closed {
-            let name_start = at + prefix.len();
-            out.replace(name_start..name_start + old.len(), new);
+            let name_start = at.saturating_add(prefix.len());
+            out.replace(name_start..name_start.saturating_add(old.len()), new);
         }
     }
     match out.finish() {
@@ -240,7 +240,7 @@ pub fn remove(object: &str, param: &str, index: usize) -> Option<String> {
 
     let mut out = array.edit();
     let start = offset_in(object, element);
-    out.remove(start..start + element.len());
+    out.remove(start..start.saturating_add(element.len()));
     Some(array.finish(out))
 }
 
@@ -285,7 +285,7 @@ pub fn add_variable(
 
 /// The leading whitespace of `line`.
 fn indent_of(line: &str) -> &str {
-    &line[..line.len() - line.trim_start().len()]
+    &line[..line.len().saturating_sub(line.trim_start().len())]
 }
 
 /// What follows the name of the field `field`, if `line` opens it.
@@ -317,7 +317,7 @@ impl<'a> Array<'a> {
     fn find(object: &'a str, param: &str) -> Option<Self> {
         let (at, line) = lines_at(object).find(|(_, line)| after_name(line, param).is_some())?;
         let indent = indent_of(line);
-        let start = at + line.len();
+        let start = at.saturating_add(line.len());
         let rest = &object[start..];
 
         let opening = line.trim_end_matches(['\n', '\r']).strip_suffix("</hkparam>");
@@ -331,8 +331,8 @@ impl<'a> Array<'a> {
         Some(Self {
             object,
             indent,
-            inline_close: opening.map(|opening| at + opening.len()..start),
-            elements: start..start + len,
+            inline_close: opening.map(|opening| at.saturating_add(opening.len())..start),
+            elements: start..start.saturating_add(len),
             is_empty_line,
         })
     }
@@ -351,7 +351,7 @@ impl<'a> Array<'a> {
     fn with_line(&self, line: &str, new: &str) -> String {
         let start = offset_in(self.object, line);
         let mut out = self.edit();
-        out.replace(start + indent_of(line).len()..start + line.len(), new);
+        out.replace(start.saturating_add(indent_of(line).len())..start.saturating_add(line.len()), new);
         self.finish(out)
     }
 
@@ -387,7 +387,7 @@ fn first_element_len(elements: &str) -> Option<usize> {
         return Some(first.len());
     }
     let close = lines.find(|(_, line)| closes(line, "</hkobject>", indent_of(first)));
-    Some(close.map_or(elements.len(), |(start, line)| start + line.len()))
+    Some(close.map_or(elements.len(), |(start, line)| start.saturating_add(line.len())))
 }
 
 #[cfg(test)]

@@ -464,7 +464,7 @@ impl Work {
         }
 
         self.workspace.behaviors.push(behavior);
-        sel.active = self.workspace.behaviors.len() - 1;
+        sel.active = self.workspace.behaviors.len().saturating_sub(1);
         self.workspace.reload_refs_from(sel.active);
         sel.selected = None; // an id of the other behavior
         self.mark_dirty();

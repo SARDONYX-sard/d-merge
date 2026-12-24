@@ -236,7 +236,7 @@ fn clip_motion_text(clip_id: &str, duration: f32, motion: &[[f32; 4]]) -> String
 /// `w` of a sample is the turn around the up axis (z) in radians; a rotation is a quaternion.
 fn motion_keys(duration: f32, motion: &[[f32; 4]]) -> (Vec<[f32; 4]>, Vec<[f32; 5]>) {
     #[expect(clippy::cast_precision_loss, reason = "a few thousand samples")]
-    let step = duration / (motion.len().max(2) - 1) as f32;
+    let step = duration / motion.len().max(2).saturating_sub(1) as f32;
     #[expect(clippy::cast_precision_loss, reason = "a few thousand samples")]
     let time = |i: usize| i as f32 * step;
 
@@ -387,13 +387,13 @@ fn clip_number(ids: &[&str], folder: &str, name: &str, code: &str) -> usize {
     let marker = format!("{code}$");
     let number_of = |id: &str| -> Option<usize> {
         let stem = id.strip_suffix(".txt")?;
-        stem[stem.rfind(&marker)? + marker.len()..].parse().ok()
+        stem[stem.rfind(&marker)?.saturating_add(marker.len())..].parse().ok()
     };
     let existing = format!("{folder}/{name}~{marker}");
     if let Some(number) = ids.iter().find(|id| id.starts_with(&existing)).and_then(|id| number_of(id)) {
         return number;
     }
-    ids.iter().filter_map(|id| number_of(id)).max().map_or(0, |max| max + 1)
+    ids.iter().filter_map(|id| number_of(id)).max().map_or(0, |max| max.saturating_add(1))
 }
 
 /// `[directory crc, file name crc, extension crc]` of an animation for an anim set. Both are of the

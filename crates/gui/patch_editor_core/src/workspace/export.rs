@@ -105,7 +105,7 @@ impl Workspace {
     ) -> Result<(usize, Vec<String>), String> {
         let info = self.info.exported();
 
-        let (mut written, mut invalid) = (0, Vec::new());
+        let (mut written, mut invalid) = (0_usize, Vec::new());
         let mut wrote_nemesis = false;
         let mut wrote_ext = false;
         let ext = format.is_ext();
@@ -123,7 +123,7 @@ impl Workspace {
                 if let Some(files) = &mut owned {
                     files.insert(owned_key(&file));
                 }
-                written += 1;
+                written = written.saturating_add(1);
             }
         }
         let roots = ENGINES.map(|engine| joined(output, &[engine, "mod", code]));

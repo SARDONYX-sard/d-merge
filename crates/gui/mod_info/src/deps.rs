@@ -96,7 +96,7 @@ pub fn lenient_version(text: &str) -> Option<semver::Version> {
     if parts >= 3 {
         return None;
     }
-    let mut padded = String::with_capacity(text.len() + 4);
+    let mut padded = String::with_capacity(text.len().saturating_add(4));
     padded.push_str(core);
     for _ in parts..3 {
         padded.push_str(".0");

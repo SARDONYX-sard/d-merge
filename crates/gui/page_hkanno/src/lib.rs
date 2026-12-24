@@ -120,7 +120,7 @@ impl HkannoPage {
                 Ok(mut tab) => {
                     tab.group = self.groups.layout.active();
                     self.tabs.push(tab);
-                    self.show_tab(self.tabs.len() - 1);
+                    self.show_tab(self.tabs.len().saturating_sub(1));
                 }
                 Err(err) => {
                     tracing::error!("{failed}: {err}");
@@ -180,10 +180,7 @@ impl HkannoPage {
 
 /// The tab next to `active` of `len` tabs, around the ends. `None`: there is no other.
 const fn neighbor_tab(active: usize, len: usize, forward: bool) -> Option<usize> {
-    if len < 2 {
-        return None;
-    }
-    Some(if forward { (active + 1) % len } else { (active + len - 1) % len })
+    if len < 2 { None } else { gui_shared::cycle::neighbor(active, len, forward) }
 }
 
 /// Which tabs stay when those `close` says close, and the active one after: the one active if it

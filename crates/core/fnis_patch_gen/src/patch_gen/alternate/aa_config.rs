@@ -159,7 +159,7 @@ fn compute_bases(mods: &mut [AAMod]) {
         for group in aa_mod.groups.iter_mut() {
             let slot = next_slot.entry(group.name.group_id()).or_insert(1);
             group.base = *slot;
-            *slot += group.slot_count;
+            *slot = slot.saturating_add(group.slot_count);
         }
     }
 }

@@ -1,6 +1,7 @@
 /// File dialogs, for the page crates.
 pub use rfd;
 
+pub mod cycle;
 pub mod error;
 pub mod fetch;
 pub mod fs;

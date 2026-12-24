@@ -131,7 +131,7 @@ fn object_line(open: &mut Vec<Open>, rows: &mut Vec<DetailRow<'_>>, (rest, start
             if *is_list {
                 let kind = DetailKind::Group { count: None };
                 rows.push(DetailRow { depth, label: Label::Element(*count), kind, at: start });
-                *count += 1;
+                *count = count.saturating_add(1);
             }
             (schema.and_then(nested_class), *is_list)
         }
@@ -153,16 +153,16 @@ fn param_line<'a>(open: &mut Vec<Open>, rows: &mut Vec<DetailRow<'a>>, (line, st
     let label = Label::Field(name);
     let count = attribute(line, "numelements");
 
-    let tag_end = line.find('>').map_or(line.len(), |end| end + 1);
+    let tag_end = line.find('>').map_or(line.len(), |end| end.saturating_add(1));
     if line[..tag_end].ends_with("/>") {
         return;
     }
     if let Some(close) = line[tag_end..].find("</hkparam>") {
-        let text = &line[tag_end..tag_end + close];
+        let text = &line[tag_end..tag_end.saturating_add(close)];
         let kind = if count.is_some() && text.is_empty() {
             DetailKind::Group { count } // an empty list, or a kept line: the text's
         } else {
-            DetailKind::Value { token: Token { at: start + tag_end, text }, schema, element: false }
+            DetailKind::Value { token: Token { at: start.saturating_add(tag_end), text }, schema, element: false }
         };
         rows.push(DetailRow { depth, label, kind, at: start });
         return;
@@ -178,10 +178,10 @@ fn element_line<'a>(
     (line, start, depth): (&'a str, usize, usize),
 ) {
     let mut push = |text: &'a str| {
-        let token = Token { at: start + offset_in(line, text), text };
+        let token = Token { at: start.saturating_add(offset_in(line, text)), text };
         let kind = DetailKind::Value { token, schema, element: true };
         rows.push(DetailRow { depth, label: Label::Element(*count), kind, at: start });
-        *count += 1;
+        *count = count.saturating_add(1);
     };
     let content = line.trim();
     if let Some(text) = content.strip_prefix("<hkcstring>").and_then(|rest| rest.strip_suffix("</hkcstring>")) {

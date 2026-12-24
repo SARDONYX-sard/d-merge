@@ -179,7 +179,7 @@ fn reveal_selected(file: &Path) -> std::io::Result<()> {
 fn file_uri(file: &Path) -> String {
     use std::fmt::Write as _;
     let path = file.to_string_lossy();
-    let mut uri = String::with_capacity(path.len() + 16);
+    let mut uri = String::with_capacity(path.len().saturating_add(16));
     uri.push_str("file://");
     for byte in path.bytes() {
         if byte.is_ascii_alphanumeric() || b"/-._~".contains(&byte) {

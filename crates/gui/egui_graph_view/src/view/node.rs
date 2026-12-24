@@ -231,13 +231,17 @@ fn pager_ui<S: GraphSource>(
     let shown = node_rows.page(list, pages[list], per_page);
     let start = node_rows.lists[list].start;
     let len = node_rows.lists[list].len;
-    let page = (shown.start - start) / per_page.max(1);
+    let page = shown.start.saturating_sub(start).checked_div(per_page).unwrap_or_default();
     let zoom = input.zoom;
     let visuals = ui.visuals();
 
     painter.rect_filled(rect, 0.0, visuals.faint_bg_color);
     let label = rows.get(start).map_or("", |row| row.label);
-    let text = format!("{label}  {}-{} / {len}", shown.start - start + 1, shown.end - start);
+    let text = format!(
+        "{label}  {}-{} / {len}",
+        shown.start.saturating_sub(start).saturating_add(1),
+        shown.end.saturating_sub(start)
+    );
     let inner = rect.shrink2(egui::vec2(12.0, 0.0) * zoom);
     let galley =
         one_row(painter, (&text, 11.0 * zoom), visuals.weak_text_color(), 40.0_f32.mul_add(-zoom, inner.width()));
@@ -247,7 +251,10 @@ fn pager_ui<S: GraphSource>(
     let next = Rect::from_min_size(egui::pos2(inner.right() - button.x, rect.top()), button);
     let previous = next.translate(egui::vec2(4.0_f32.mul_add(-zoom, -button.x), 0.0));
     let id = ui.scope_id().with(("graph_pager", input.index, list));
-    let buttons = [(previous, "‹", page > 0, page.saturating_sub(1)), (next, "›", shown.end < start + len, page + 1)];
+    let buttons = [
+        (previous, "‹", page > 0, page.saturating_sub(1)),
+        (next, "›", shown.end < start.saturating_add(len), page.saturating_add(1)),
+    ];
     for (at, (button_rect, glyph, enabled, to)) in buttons.into_iter().enumerate() {
         let color = if enabled { visuals.strong_text_color() } else { visuals.weak_text_color().gamma_multiply(0.5) };
         right_text(painter, button_rect, (glyph, 14.0 * zoom), color);

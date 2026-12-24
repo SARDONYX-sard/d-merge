@@ -150,7 +150,7 @@ fn rows<'a>(own: &'a str, behavior: &'a Behavior, field: &str) -> Vec<Row<'a>> {
 fn rows_of<'r, 'a>(rows: &'r [Row<'a>], name: &str) -> &'r [Row<'a>] {
     let start = rows.partition_point(|(row, _)| cmp_ignore_case(row, name).is_lt());
     let len = rows[start..].partition_point(|(row, _)| cmp_ignore_case(row, name).is_eq());
-    &rows[start..start + len]
+    &rows[start..start.saturating_add(len)]
 }
 
 fn cmp_ignore_case(a: &str, b: &str) -> Ordering {
@@ -174,7 +174,7 @@ fn names_in(line: &str) -> impl Iterator<Item = (Kind, &str)> {
 /// e.g. `#0106 #tudm$3` -> `tudm`; the clip `DefaultMale~1/Idle~amco$17.txt` -> `amco`
 fn codes_in(text: &str) -> impl Iterator<Item = &str> {
     let before_numbers = text.match_indices('$').filter(|(at, _)| {
-        let number = text.as_bytes().get(at + 1);
+        let number = text.as_bytes().get(at.saturating_add(1));
         number.is_some_and(u8::is_ascii_digit)
     });
     before_numbers.filter_map(|(at, _)| {
@@ -190,7 +190,7 @@ fn pointers_in(line: &str) -> impl Iterator<Item = (&str, &str)> {
         let rest = &line[start..];
         let end = rest[1..]
             .find(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '$')
-            .map_or(rest.len(), |at| at + 1);
+            .map_or(rest.len(), |at| at.saturating_add(1));
         let pointer = &rest[..end];
         let (code, _) = pointer[1..].split_once('$')?;
         Some((pointer, code))

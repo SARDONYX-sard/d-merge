@@ -72,7 +72,8 @@ impl Tree {
         }
         // Right after the last subtree of `common` that holds a parent.
         let holding = |child: usize| above.iter().any(|&parent| parent == child || self.is_under(parent, child));
-        let after = self.children[common].iter().rposition(|&child| holding(child)).map_or(0, |at| at + 1);
+        let after =
+            self.children[common].iter().rposition(|&child| holding(child)).map_or(0, |at| at.saturating_add(1));
         self.children[common].insert(after, node);
         self.parent[node] = Some(common);
     }
@@ -142,7 +143,7 @@ impl Stacking {
         let children = tree.children(index);
         let center = if let [first, .., last] = children {
             let top = self.place(tree, *first);
-            for &child in &children[1..children.len() - 1] {
+            for &child in &children[1..children.len().saturating_sub(1)] {
                 self.place(tree, child);
             }
             let bottom = self.place(tree, *last);
