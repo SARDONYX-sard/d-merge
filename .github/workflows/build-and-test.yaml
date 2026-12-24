@@ -19,8 +19,11 @@ env:
   BUILD_PROFILE: release-no-lto
   CARGO_TERM_COLOR: always
 
+# The `if` of the jobs: `cargo xtask pr` merges its pull requests (`pr/<sha>`) at once, and the push to `main` tests
+# the same code. (Of this repository only: a fork may have a branch of such a name.)
 jobs:
   lint:
+    if: ${{ !(startsWith(github.head_ref, 'pr/') && github.event.pull_request.head.repo.full_name == github.repository) }}
     strategy:
       matrix:
         platform: [macos-latest, windows-latest]
@@ -39,6 +42,7 @@ jobs:
         run: rustup component add clippy;cargo clippy --workspace -- -D warnings
 
   test:
+    if: ${{ !(startsWith(github.head_ref, 'pr/') && github.event.pull_request.head.repo.full_name == github.repository) }}
     strategy:
       fail-fast: false
       matrix:
@@ -69,6 +73,7 @@ jobs:
           path: ./dummy/
 
   egui:
+    if: ${{ !(startsWith(github.head_ref, 'pr/') && github.event.pull_request.head.repo.full_name == github.repository) }}
     strategy:
       fail-fast: false
       matrix:
