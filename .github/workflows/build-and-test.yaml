@@ -27,8 +27,6 @@ jobs:
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v6.0.2
-        with:
-          submodules: true
       - name: Setup environment
         uses: ./.github/actions/setup-deps
         with:
@@ -49,7 +47,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6.0.2
         with:
-          submodules: true
+          submodules: true # The tests compare with its templates.
       - name: Setup environment
         uses: ./.github/actions/setup-deps
         with:
@@ -88,8 +86,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@v6.0.2
-        with:
-          submodules: true
 
       - name: Setup environment
         uses: ./.github/actions/setup-deps

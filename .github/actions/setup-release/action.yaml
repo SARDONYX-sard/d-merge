@@ -23,16 +23,15 @@ runs:
         mkdir -p ./build/interface
         touch ./build/interface/.keep
 
+    # NOTE: No templates: the app makes them from the user's own Skyrim at its first start.
     - name: Compress outputs (Windows)
       if: runner.os == 'Windows'
       shell: pwsh
       run: |
         Move-Item -Path ./target/${{ inputs.build_profile }}/${{ inputs.app_name }}.exe -Destination './build'
-        Move-Item -Force -Path ./resource/assets -Destination ./build
 
     - name: Compress outputs (macOS/Linux)
       if: runner.os != 'Windows'
       shell: bash
       run: |
         mv ./target/${{ inputs.build_profile }}/${{ inputs.app_name }} ./build
-        mv ./resource/assets ./build
