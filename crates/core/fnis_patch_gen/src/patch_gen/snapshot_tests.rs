@@ -228,6 +228,17 @@ fn snapshot_chair() {
     );
 }
 
+/// It would patch `mt_behavior` of the 3rd person `character`, which is not theirs.
+#[test]
+fn a_chair_is_only_of_the_third_person() {
+    let chair = "ch sample_sit sample_sit.hkx\n+ d2 sample_sit2.hkx\n+ d3 sample_sit3.hkx\n+ d4 sample_sit4.hkx\n";
+    for behavior_object in ["draugr", "character/_1stperson"] {
+        let dump = generated(chair, behavior_object);
+        assert!(dump.contains("# error ") && dump.contains("furniture(fu, fuo, ch)"), "{dump}");
+        assert!(!dump.contains("mt_behavior"), "{dump}");
+    }
+}
+
 #[test]
 fn snapshot_furniture() {
     check(
