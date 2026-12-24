@@ -128,7 +128,7 @@ pub(in crate::ui) fn paint_links(painter: &egui::Painter, visuals: &egui::Visual
     painter.circle_filled(from, PICKED_DOT, visuals.selection.stroke.color);
 }
 
-impl RowConflicts<'_> {
+impl<'a> RowConflicts<'a> {
     /// `+`, `-` or `±`. Green: it overrides others, orange: others override it. `✓` in gray: all its
     /// conflicts are resolved in the user patch. `⚡`, like MO2: all it does loses, so its patch does
     /// nothing.
@@ -177,23 +177,31 @@ impl RowConflicts<'_> {
             self.links.clicked = Some(id.to_owned());
         }
 
-        let Some(picked) = self.scan.picked() else { return };
-        if picked == id {
-            self.links.picked = Some(rect);
-            return;
-        }
-
-        let (relation, max) = self.scan.relation_of(id);
-        if relation.count() == 0 {
-            return;
-        }
-        self.links.others.push((rect, relation));
-        self.links.max = max;
-
+        let Some((picked, relation)) = self.link(rect, id) else { return };
         let (wins, loses, resolved) = self.hovers;
         let (overrides, overridden) = (relation.overrides_picked, relation.overridden_by_picked);
         let hover = format!("{picked}\n{wins}: {overrides}\n{loses}: {overridden}\n{resolved}: {}", relation.resolved);
         response.clone().on_hover_text(hover);
+    }
+
+    /// Notes where the row of mod `id` is for the lines, if it is the picked mod's or something to it.
+    ///
+    /// `Some((picked mod, what it is to it))`: the latter.
+    pub(super) fn link(&mut self, rect: egui::Rect, id: &str) -> Option<(&'a str, Relation)> {
+        let scan = self.scan;
+        let picked = scan.picked()?;
+        if picked == id {
+            self.links.picked = Some(rect);
+            return None;
+        }
+
+        let (relation, max) = self.scan.relation_of(id);
+        if relation.count() == 0 {
+            return None;
+        }
+        self.links.others.push((rect, relation));
+        self.links.max = max;
+        Some((picked, relation))
     }
 
     /// The right-click menu of a part of mod `id`'s row: "show conflicts".

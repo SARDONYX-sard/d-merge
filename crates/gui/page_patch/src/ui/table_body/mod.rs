@@ -90,6 +90,9 @@ fn paint_background(
 
 impl TableBody<'_, '_> {
     /// Handle drag-and-drop reordering of mods and Shift-click range selection.
+    ///
+    /// Every row takes its place, as `egui_dnd` finds where to drop by them, but only the rows on screen
+    /// have their cells: with 300 mods, about 30 of them.
     pub(super) fn draggable(self, body: &mut egui_extras::TableBody) -> Option<CheckClick> {
         let Self { items, cells, conflicts } = self;
         let columns = Columns::of(cells.map(|cell| cell.span()));
@@ -103,6 +106,11 @@ impl TableBody<'_, '_> {
         let response = dnd.show_vec(items, |ui, item, handle, state| {
             let row_rect = egui::Rect::from_min_size(ui.min_rect().min, row_size);
             let row_rect = ui.allocate_rect(row_rect, egui::Sense::hover()).rect;
+            if !state.dragged && !ui.is_rect_visible(row_rect) {
+                conflicts.link(row_rect, &item.id); // A line goes to it all the same.
+                return;
+            }
+
             let visuals = ui.visuals();
             let tint = conflicts.tint(visuals, &item.id);
             paint_background(ui.painter(), visuals, row_rect, state.index, state.dragged, tint);
