@@ -1,0 +1,17 @@
+# The release notes GitHub makes of the pull requests merged since the last release.
+# `cargo xtask pr` gives each the label of its title's type (`xtask/src/pr.rs`).
+# ref: https://docs.github.com/en/repositories/releasing-projects-on-github/automatically-generated-release-notes
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+      - dependencies
+  categories:
+    - title: ":sparkles: New Features"
+      labels: [enhancement]
+    - title: ":bug: Bug Fixes"
+      labels: [bug]
+    - title: ":zap: Performance Improvements"
+      labels: [performance]
+    - title: Other Changes
+      labels: ["*"]

@@ -122,34 +122,25 @@ jobs:
           path: dist
 
       # --------------------
-      # changelog
-      # --------------------
-      - name: Generate changelog
-        id: changelog
-        uses: requarks/changelog-action@v1.10.3
-        with:
-          token: ${{ github.token }}
-          tag: ${{ github.ref_name }}
-
-      # --------------------
       # release
       # --------------------
+      # The notes: a line per pull request merged since the last release (`.github/release.yml`).
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
         run: |
-          cat > release_notes.md <<'EOF'
-          ${{ steps.changelog.outputs.changes }}
-          EOF
-
-          gh release create "${{ github.ref_name }}" dist/**/*.zip \
-            --title "${{ env.APP_NAME }} v${{ github.ref_name }}" \
-            --notes-file release_notes.md
+          gh release create "$TAG" dist/**/*.zip \
+            --title "${{ env.APP_NAME }} v$TAG" \
+            --generate-notes
 
       # --------------------
       # commit changelog
       # --------------------
       - name: Commit CHANGELOG.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -158,6 +149,16 @@ jobs:
           git checkout main
           git pull origin main
 
+          # The notes of the release, above those of the last one.
+          {
+            sed '/^## \[/,$d' CHANGELOG.md
+            echo "## [$TAG](https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG) - $(date +%F)"
+            gh release view "$TAG" --json body --jq .body | tr -d '\r' | sed "/^## What's Changed$/d"
+            echo
+            sed -n '/^## \[/,$p' CHANGELOG.md
+          } > CHANGELOG.new.md
+          mv CHANGELOG.new.md CHANGELOG.md
+
           git add CHANGELOG.md
-          git commit -m "docs: update CHANGELOG for ${{ github.ref_name }}" || exit 0
+          git commit -m "docs: update CHANGELOG for $TAG" || exit 0
           git push origin main
