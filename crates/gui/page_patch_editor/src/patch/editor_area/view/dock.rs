@@ -12,15 +12,15 @@
 
 use std::rc::Rc;
 
-use egui_dock_area::{DockArea, Dropped, GroupViewer, Node, TabDrags, Target};
+use egui_dock_area::{Moved, TabDrags, TabGroups, TabGroupsHost};
 use gui_shared::i18n::{I18nKey, I18nMap};
 
 use super::{EditorOut, preview::PreviewEvent};
 use crate::patch::{
     TabEvent,
     editor_area::{
-        EditorArea, EditorPane,
-        groups::{DragItem, GroupId, Parked},
+        EditorArea,
+        groups::{DragItem, GroupId},
     },
     problems::Problems,
     tool::{keys::Keys, selection::Selection, work_state::Work},
@@ -28,7 +28,7 @@ use crate::patch::{
 };
 
 /// Draws each group, with what they need.
-struct GroupsViewer<'a> {
+struct Host<'a> {
     area: &'a mut EditorArea,
     i18n: &'a I18nMap,
     work: &'a mut Work,
@@ -37,57 +37,58 @@ struct GroupsViewer<'a> {
     problems: (&'a mut Problems, &'a [ObjectChange]),
     /// What the active group asked of the rest; of the others, their files and edits.
     out: EditorOut,
-    /// A group was pressed: it becomes the active one.
-    pressed: Option<GroupId>,
 }
 
-impl GroupViewer for GroupsViewer<'_> {
-    type Group = GroupId;
+impl TabGroupsHost for Host<'_> {
     type Item = DragItem;
 
-    fn ui(&mut self, ui: &mut egui::Ui, group: &mut GroupId, drags: &mut TabDrags<'_, DragItem>) {
-        let group = *group;
-        let active = group == self.area.groups.active;
-        let out = if active {
-            self.draw(ui, group)
-        } else {
-            let Some(mut parked) = self.area.groups.parked.remove(&group) else { return };
-            parked.pane.take_settings_from(&self.area.pane);
-            let held = self.keys.set_aside();
-            self.area.away = Some(self.area.swap(self.sel, parked));
-            let out = self.draw(ui, group);
-            let active_state = self.area.away.take().unwrap_or_default();
-            let drawn = self.area.swap(self.sel, active_state);
-            self.area.groups.parked.insert(group, drawn);
-            self.keys.restore(held);
-            out
-        };
-        std::mem::take(&mut self.area.strip).report(drags);
-
-        if active {
-            self.out = out;
-        } else {
-            self.out.file = self.out.file.take().or(out.file);
-            self.out.edited.extend(out.edited);
-            let pressed = ui.input(|input| input.pointer.any_pressed());
-            let in_group = pressed && ui.rect_contains_pointer(ui.max_rect()) && !drags.dragging();
-            if in_group && self.area.groups.takes_focus(group) {
-                self.pressed = Some(group);
-            }
-        }
+    #[inline]
+    fn tab_groups(&mut self) -> &mut TabGroups<DragItem> {
+        &mut self.area.groups.layout
     }
 
-    fn title(&mut self, group: &GroupId) -> String {
-        let selected = if *group == self.area.groups.active {
-            self.sel.selected.clone()
+    fn group_ui(&mut self, ui: &mut egui::Ui, group: GroupId, drags: &mut TabDrags<'_, DragItem>) {
+        if group == self.area.groups.layout.active() {
+            self.out = self.draw(ui, group);
         } else {
-            self.area.groups.parked.get(group).and_then(|parked| parked.sel.selected.clone())
+            let out = self.draw_parked(ui, group);
+            self.out.file = self.out.file.take().or(out.file);
+            self.out.edited.extend(out.edited);
+        }
+        std::mem::take(&mut self.area.strip).report(drags);
+    }
+
+    fn group_title(&mut self, group: GroupId) -> String {
+        let selected = if group == self.area.groups.layout.active() {
+            self.sel.selected.as_ref()
+        } else {
+            self.area.groups.parked.get(&group).and_then(|parked| parked.sel.selected.as_ref())
         };
         selected.map_or_else(|| self.i18n.t(I18nKey::PatchPreviewTitle).to_owned(), |id| id.to_string())
     }
+
+    #[inline]
+    fn takes_focus(&self, group: GroupId) -> bool {
+        self.area.groups.takes_focus(group)
+    }
 }
 
-impl GroupsViewer<'_> {
+impl Host<'_> {
+    /// Another group than the active one: swapped in for it, without the keys.
+    fn draw_parked(&mut self, ui: &mut egui::Ui, group: GroupId) -> EditorOut {
+        let parked = self.area.take_parked(group);
+        let held = self.keys.set_aside();
+        self.area.away = Some(self.area.swap(self.sel, parked));
+
+        let out = self.draw(ui, group);
+
+        let active_state = self.area.away.take().unwrap_or_default();
+        let drawn = self.area.swap(self.sel, active_state);
+        self.area.groups.parked.insert(group, drawn);
+        self.keys.restore(held);
+        out
+    }
+
     /// One group, as the editor area draws it.
     fn draw(&mut self, ui: &mut egui::Ui, group: GroupId) -> EditorOut {
         self.area.drawing = group;
@@ -108,26 +109,20 @@ impl EditorArea {
     ) -> EditorOut {
         self.sync_side();
         self.go_where_open(sel);
-        let user_patch = work.user_patch;
-        let mut dock = std::mem::take(&mut self.groups.dock);
-        let mut viewer =
-            GroupsViewer { area: self, i18n, work, sel, keys, problems, out: EditorOut::default(), pressed: None };
-        let output = DockArea::new(("editor_groups", user_patch), &mut dock).show_inside(ui, &mut viewer);
-        let (out, pressed) = (viewer.out, viewer.pressed);
-        self.groups.dock = dock;
+        let id = ("editor_groups", work.user_patch);
+        let mut host = Host { area: self, i18n, work, sel, keys, problems, out: EditorOut::default() };
+        let output = TabGroups::show(ui, id, &mut host);
+        let out = host.out;
 
-        for node in output.closed {
-            self.take_closed(node);
+        self.load_active(sel); // another, if one was pressed, or the window of the active one closed
+        for group in output.closed {
+            self.take_closed(sel, group);
         }
         if let Some(group) = self.groups.to_close.take() {
             self.close_group(sel, group);
         }
-        if let Some(dropped) = output.dropped {
-            self.apply_drop(sel, dropped);
-            ui.ctx().request_repaint();
-        } else if let Some(group) = pressed {
-            self.activate(sel, group);
-            ui.ctx().request_repaint();
+        if let Some(moved) = output.moved {
+            self.apply_move(sel, moved);
         }
         self.drop_empty_groups(sel);
         out
@@ -159,64 +154,25 @@ impl EditorArea {
         match (self.pane.show_preview || merging, self.groups.side.is_some()) {
             (true, false) => {
                 // As VS Code's "Open Preview to the Side": a group of its own right of the active one.
-                let group = self.groups.new_id();
-                let mut pane = EditorPane::default();
-                pane.take_settings_from(&self.pane);
-                self.groups.parked.insert(group, Parked { pane, ..Parked::default() });
-                let at = self.groups.dock.groups().into_iter().find(|(_, id)| **id == self.groups.active);
-                let side = (egui_dock_area::Axis::Horizontal, egui_dock_area::Half::Second);
-                if let Some((place, _)) = at
-                    && self.groups.dock.put_beside(&place, side, group).is_ok()
-                {
-                    self.groups.side = Some((group, true));
-                }
+                let right = (egui_dock_area::Axis::Horizontal, egui_dock_area::Half::Second);
+                let group = self.groups.layout.open_beside(self.groups.layout.active(), right);
+                self.groups.side = group.map(|group| (group, true));
             }
             (false, true) => self.groups.side = None,
             _ => {}
         }
     }
 
-    /// Does what a dropped tab asked: see the module docs.
-    fn apply_drop(&mut self, sel: &mut Selection, Dropped { item, from, target }: Dropped<DragItem>) {
-        let group_at = |dock: &egui_dock_area::Dock<GroupId, DragItem>, place: &egui_dock_area::Place| {
-            dock.groups().into_iter().find(|(at, _)| at == place).map(|(_, group)| *group)
-        };
-        let Some(from) = group_at(&self.groups.dock, &from) else { return };
-        let to = match target {
-            Target::Join(place, _) => match group_at(&self.groups.dock, &place) {
-                Some(to) if to != from => to,
-                _ => return, // among its own tabs: they stay as they are
-            },
-            Target::Beside(place, axis, half) => {
-                let group = self.new_group();
-                if self.groups.dock.put_beside(&place, (axis, half), group).is_err() {
-                    self.groups.parked.remove(&group);
-                    return;
-                }
-                group
+    /// The dropped tab goes to its group, shown there; among its own group's tabs, it stays as it is.
+    fn apply_move(&mut self, sel: &mut Selection, Moved { item, from, to }: Moved<DragItem>) {
+        if from != to {
+            match item {
+                DragItem::Object(behavior, id) => self.move_object(sel, (from, to), (behavior, &id)),
+                DragItem::View(at) => self.move_view(sel, (from, to), at),
+                DragItem::Side => self.groups.side = Some((to, true)),
             }
-            Target::NewWindow(at) => {
-                let group = self.new_group();
-                self.groups.dock.open_window(group, at);
-                group
-            }
-        };
-
-        match item {
-            DragItem::Object(behavior, id) => self.move_object(sel, (from, to), (behavior, &id)),
-            DragItem::View(at) => self.move_view(sel, (from, to), at),
-            DragItem::Side => self.groups.side = Some((to, true)),
         }
         self.activate(sel, to);
-    }
-
-    /// A new group, parked, with the active one's settings. Returns its number.
-    fn new_group(&mut self) -> GroupId {
-        let group = self.groups.new_id();
-        let mut pane = EditorPane::default();
-        pane.take_settings_from(&self.pane);
-        self.groups.parked.insert(group, Parked { pane, ..Parked::default() });
-        group
     }
 
     /// Object `id`'s tab moves from group `from` to `to`, with its editor state, shown there.
@@ -262,16 +218,17 @@ impl EditorArea {
         }
     }
 
-    /// A window closed: the tabs of its groups come back to the active group, the side tab too.
-    fn take_closed(&mut self, node: Node<GroupId>) {
-        for (_, group) in node.groups() {
-            if self.groups.has_side(*group) {
-                self.groups.side = Some((self.groups.active, false));
-            }
-            let Some(parked) = self.groups.parked.remove(group) else { continue };
-            for tab in parked.tabs.all() {
-                self.tabs.restore(tab.group, &tab.id, tab.pinned);
-            }
+    /// The window of `group` closed: its tabs come back to the active group, the side tab too.
+    fn take_closed(&mut self, sel: &mut Selection, group: GroupId) {
+        if self.groups.has_side(group) {
+            self.groups.side = Some((self.groups.layout.active(), false));
+        }
+        let Some(parked) = self.groups.parked.remove(&group) else { return };
+        for tab in parked.tabs.all() {
+            self.tabs.restore(tab.group, &tab.id, tab.pinned);
+        }
+        if sel.selected.is_none() {
+            (sel.active, sel.selected) = (parked.sel.active, parked.sel.selected);
         }
     }
 
@@ -310,7 +267,7 @@ impl EditorArea {
 
 #[cfg(test)]
 mod tests {
-    use egui_dock_area::{Axis, Half, Place};
+    use egui_dock_area::{Axis, Dropped, Half, Place, Target};
 
     use super::*;
 
@@ -330,7 +287,9 @@ mod tests {
 
     fn drop(area: &mut EditorArea, sel: &mut Selection, (from, target): (Place, Target), id: &str) {
         let item = DragItem::Object(0, id.to_owned());
-        area.apply_drop(sel, Dropped { item, from, target });
+        let moved = area.groups.layout.place(Dropped { item, from, target }).unwrap();
+        area.load_active(sel);
+        area.apply_move(sel, moved);
         area.drop_empty_groups(sel);
     }
 
@@ -341,7 +300,7 @@ mod tests {
         let (mut area, mut sel) = area_of_two();
         let beside = Target::Beside(Place::default(), Axis::Horizontal, Half::Second);
         drop(&mut area, &mut sel, (Place::default(), beside), "#b");
-        assert_eq!(area.groups.dock.groups().len(), 2);
+        assert_eq!(area.groups.layout.ids().count(), 2);
         assert_eq!((ids(&area), sel.selected.as_deref()), (vec!["#b".to_owned()], Some("#b")), "the new group");
         let left = &area.groups.parked[&0];
         assert_eq!(left.tabs.of(0).map(|tab| tab.id.as_str()).collect::<Vec<_>>(), ["#a"]);
@@ -350,7 +309,7 @@ mod tests {
         let first = Place::new(egui_dock_area::Area::Main, vec![Half::First]);
         let second = Place::new(egui_dock_area::Area::Main, vec![Half::Second]);
         drop(&mut area, &mut sel, (second, Target::Join(first, 1)), "#b");
-        assert_eq!(area.groups.dock.groups().len(), 1, "the emptied group went");
+        assert_eq!(area.groups.layout.ids().count(), 1, "the emptied group went");
         assert_eq!(ids(&area), ["#a", "#b"]);
         assert_eq!(sel.selected.as_deref(), Some("#b"));
     }
@@ -362,7 +321,7 @@ mod tests {
         let (mut area, mut sel) = area_of_two();
         area.pane.show_preview = true;
         area.sync_side();
-        let groups: Vec<GroupId> = area.groups.dock.groups().into_iter().map(|(_, group)| *group).collect();
+        let groups: Vec<GroupId> = area.groups.layout.ids().collect();
         assert_eq!(groups.len(), 2);
         assert_eq!(area.groups.side, Some((groups[1], true)), "right of the active group, shown");
 
@@ -370,7 +329,7 @@ mod tests {
         area.sync_side();
         area.drop_empty_groups(&mut sel);
         assert_eq!(area.groups.side, None);
-        assert_eq!(area.groups.dock.groups().len(), 1);
+        assert_eq!(area.groups.layout.ids().count(), 1);
     }
 
     /// An object another group has a tab of is shown there when selected: not opened twice.
@@ -379,14 +338,14 @@ mod tests {
         let (mut area, mut sel) = area_of_two();
         let beside = Target::Beside(Place::default(), Axis::Horizontal, Half::Second);
         drop(&mut area, &mut sel, (Place::default(), beside), "#b");
-        let with_b = area.groups.active;
+        let with_b = area.groups.layout.active();
         area.activate(&mut sel, 0);
         assert_eq!(sel.selected.as_deref(), Some("#a"));
         area.pane.opened = Some((0, "#a".to_owned())); // as its editor was drawn
 
         sel.selected = Some(Rc::from("#b")); // e.g. clicked in the tree
         area.go_where_open(&mut sel);
-        assert_eq!(area.groups.active, with_b);
+        assert_eq!(area.groups.layout.active(), with_b);
         assert_eq!(sel.selected.as_deref(), Some("#b"));
         assert_eq!(area.groups.parked[&0].sel.selected.as_deref(), Some("#a"), "the other group kept its own");
     }
@@ -395,10 +354,10 @@ mod tests {
     #[test]
     fn another_tab_clicked_hides_the_side_tab() {
         let (mut area, mut sel) = area_of_two();
-        area.groups.side = Some((area.groups.active, true));
+        area.groups.side = Some((area.groups.layout.active(), true));
         let show = TabEvent::Object(egui_widgets::TabAction::Show, "#a".to_owned());
         area.apply_tab_event(&mut sel, Some(show), "#b");
-        assert_eq!(area.groups.side, Some((area.groups.active, false)));
+        assert_eq!(area.groups.side, Some((area.groups.layout.active(), false)));
         assert_eq!(sel.selected.as_deref(), Some("#a"));
     }
 
@@ -408,13 +367,13 @@ mod tests {
         let (mut area, mut sel) = area_of_two();
         let beside = Target::Beside(Place::default(), Axis::Horizontal, Half::Second);
         drop(&mut area, &mut sel, (Place::default(), beside), "#b");
-        let with_b = area.groups.active;
+        let with_b = area.groups.layout.active();
 
         area.close_group(&mut sel, with_b);
-        assert_eq!(area.groups.dock.groups().len(), 1);
-        assert_eq!((area.groups.active, sel.selected.as_deref()), (0, Some("#a")), "the other is active");
+        assert_eq!(area.groups.layout.ids().count(), 1);
+        assert_eq!((area.groups.layout.active(), sel.selected.as_deref()), (0, Some("#a")), "the other is active");
         area.close_group(&mut sel, 0);
-        assert_eq!(area.groups.dock.groups().len(), 1, "the last stays");
+        assert_eq!(area.groups.layout.ids().count(), 1, "the last stays");
     }
 
     /// A press on the group showing the side tab leaves the active group as it is: the preview
@@ -426,8 +385,36 @@ mod tests {
         area.sync_side();
         let (side, _) = area.groups.side.unwrap();
         assert!(!area.groups.takes_focus(side), "the preview's group");
-        assert!(area.groups.takes_focus(area.groups.active));
+        assert!(area.groups.takes_focus(area.groups.layout.active()));
         area.groups.side = Some((side, false));
         assert!(area.groups.takes_focus(side), "another of its tabs shown");
+    }
+
+    /// The only tab dragged out to a window: the main area's group stays, empty, and takes it back.
+    #[test]
+    fn a_tab_comes_back_to_an_empty_main_area() {
+        let (mut area, mut sel) = (EditorArea::default(), Selection::default());
+        area.tabs.restore(0, "#a", true);
+        sel.selected = Some(Rc::from("#a"));
+        drop(&mut area, &mut sel, (Place::default(), Target::NewWindow(egui::Rect::ZERO)), "#a");
+        assert_eq!((area.groups.layout.ids().count(), area.groups.layout.active()), (2, 1));
+
+        let window = Place::new(egui_dock_area::Area::Window(1), Vec::new());
+        drop(&mut area, &mut sel, (window, Target::Join(Place::default(), 0)), "#a");
+        assert_eq!((area.groups.layout.ids().collect::<Vec<_>>(), ids(&area)), (vec![0], vec!["#a".to_owned()]));
+        assert_eq!(sel.selected.as_deref(), Some("#a"));
+    }
+
+    /// The window of the active group closed: its tabs come to the main area's group.
+    #[test]
+    fn the_tabs_of_a_closed_window_come_back() {
+        let (mut area, mut sel) = area_of_two();
+        drop(&mut area, &mut sel, (Place::default(), Target::NewWindow(egui::Rect::ZERO)), "#b");
+        let window = area.groups.layout.active();
+
+        assert!(area.groups.layout.close(window), "as the dock does");
+        area.load_active(&mut sel);
+        area.take_closed(&mut sel, window);
+        assert_eq!((ids(&area), sel.selected.as_deref()), (vec!["#a".to_owned(), "#b".to_owned()], Some("#a")));
     }
 }
