@@ -2,8 +2,9 @@
 //!
 //! FNIS has no such lines for creatures, so the meaning is d-merge's own, after the kill moves of the game:
 //! the creature is the second actor (the tracks `2_...` of the file), as the troll is in
-//! `Paired_1HMKillMoveTrollA.hkx`. The first actor, the human, is not added by this: a mod adds it with a
-//! line of the human list, or a script plays it.
+//! `Paired_1HMKillMoveTrollA.hkx`. The first actor, the human, is not added by this: the mod has the
+//! same line in its human list too, with the same event and a copy of the file. An Idle with the event `pa_<event>`
+//! then starts both: the human plays `pa_<event>`, and the creature `<event>`.
 //!
 //! ```text
 //! FNIS_<mod>_troll_List.txt:  km -D3.0 MyTrollKill my_kill.hkx
@@ -138,7 +139,7 @@ pub(super) fn new_creature_paired_patches<'a>(
             "fGetToMarkTime": 0.0,
             "fMarkErrorThreshold": 0.1,
             "bLeadCharacter": true,
-            "bReorientSupportChar": false,
+            "bReorientSupportChar": true, // as all kill moves of the game have it
             "bApplyMotionFromRoot": false,
             "sAnimationBindingIndex": -1
         }),

@@ -23,7 +23,7 @@ one #Sample$2
     fGetToMarkTime: 0.000000
     fMarkErrorThreshold: 0.100000
     bLeadCharacter: true
-    bReorientSupportChar: false
+    bReorientSupportChar: true
     bApplyMotionFromRoot: false
     sAnimationBindingIndex: -1
   }
