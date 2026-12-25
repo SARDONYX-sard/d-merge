@@ -2,6 +2,7 @@
 use std::borrow::Cow;
 
 use fast_hash::HashSet;
+use stdx::text::cmp_ignore_case;
 
 use crate::{
     adsf::AdsfPatch,
@@ -89,8 +90,8 @@ pub(crate) fn add_one_list<'a>(
         conversion_jobs.push(job);
     }
     if !animation_paths.is_empty() {
-        let mut animations: Vec<_> = animation_paths.into_iter().collect();
-        animations.sort_unstable(); // NOTE: The addition of animations has been tested to work in any order, but just to be safe.
+        // NOTE: The addition of animations has been tested to work in any order.
+        let animations = unique_files(animation_paths);
 
         conversion_jobs.extend(hkx::prepare_conversion_jobs(&animations, owned_data, config));
         add_animation_paths(&animations, owned_data, &mut acc.borrowed_patches);
@@ -100,6 +101,16 @@ pub(crate) fn add_one_list<'a>(
     acc.asdsf_patches.extend(asdsf_patches);
     acc.furniture_groups.extend(furniture_group_root_indexes);
     acc.conversion_jobs.extend(conversion_jobs);
+}
+
+/// Each file once. The game ignores the case of a path, and so does FNIS here.
+///
+/// e.g. `["run.hkx", "a.hkx", "Run.hkx", "a.hkx"]` -> `["a.hkx", "Run.hkx"]`
+fn unique_files(mut files: Vec<&str>) -> Vec<&str> {
+    // `then_with`: which spelling stays must not depend on the order in the list.
+    files.sort_unstable_by(|a, b| cmp_ignore_case(a, b).then_with(|| a.cmp(b)));
+    files.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+    files
 }
 
 /// Adds patches to `mt_behavior.xml`.
@@ -175,5 +186,17 @@ fn add_master_patches<'a>(
             owned_data.priority,
         );
         entry.extend(patches);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unique_files;
+
+    #[test]
+    fn a_file_comes_once_whatever_its_case() {
+        let expected = ["..\\b.hkx", "a.hkx", "Run.hkx"];
+        assert_eq!(unique_files(vec!["run.hkx", "a.hkx", "Run.hkx", "..\\b.hkx", "a.hkx"]), expected);
+        assert_eq!(unique_files(vec!["Run.hkx", "..\\b.hkx", "a.hkx", "run.hkx"]), expected, "in any order");
     }
 }

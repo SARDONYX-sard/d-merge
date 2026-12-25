@@ -59,7 +59,7 @@ use crate::{
 /// A patch with borrowed references to a single FNIS_*_List.txt file.
 #[derive(Debug, Default)]
 pub(super) struct OneListPatch<'a> {
-    /// A set of raw animation path entries extracted from FNIS list files.
+    /// Raw animation path entries extracted from FNIS list files. The same file can come more than once.
     ///
     /// Each element represents a relative path (e.g. `"..\\sample.hkx"`)
     ///
@@ -76,9 +76,7 @@ pub(super) struct OneListPatch<'a> {
     /// `hkbCharacterStringData.animationNames` of each default behavior file
     /// (e.g. `defaultmale.xml`) as fully qualified paths such as
     /// `Animations\FNISSample\..\sample.hkx`.
-    ///
-    /// TODO: Names that differ only in case are the same file.
-    pub animation_paths: HashSet<&'a str>,
+    pub animation_paths: Vec<&'a str>,
     /// `hkbBehaviorGraphStringData.eventNames` of each master file(e.g. `0_master.xml`).
     ///
     /// Names that are there already can come again: `behavior_merge` leaves them out, also if only the case differs.
@@ -114,7 +112,7 @@ impl<'a> OneListPatch<'a> {
     /// Makes the character know the file, unless it does already (`-k`).
     fn register_file(&mut self, flags: FNISAnimFlags, anim_file: &'a str) {
         if flags.should_register_anim_file() {
-            self.animation_paths.insert(anim_file);
+            self.animation_paths.push(anim_file);
         }
     }
 

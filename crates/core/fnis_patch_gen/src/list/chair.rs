@@ -33,7 +33,7 @@ pub(super) fn add<'a>(
     }
 
     // NOTE: chair animation must be new file. See fnis_list
-    out.animation_paths.insert(chair.start.anim_file);
+    out.animation_paths.push(chair.start.anim_file);
     out.animation_paths.extend(chair.sequenced.as_slice());
 
     out.add_to_mt_behavior(new_chair_patches(chair, owned_data));
