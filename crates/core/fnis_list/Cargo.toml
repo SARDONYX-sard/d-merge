@@ -18,5 +18,8 @@ bitflags = { workspace = true }
 # workspace members
 skyrim_anim_data = { workspace = true }
 
+[dev-dependencies]
+auto_charset = { workspace = true }
+
 [lints]
 workspace = true

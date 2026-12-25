@@ -1549,6 +1549,7 @@ checksum = "8ce81f49ae8a0482e4c55ea62ebbd7e5a686af544c00b9d090bba3ff9be97b3d"
 name = "fnis_list"
 version = "0.0.0"
 dependencies = [
+ "auto_charset",
  "bitflags 2.13.2",
  "skyrim_anim_data",
 ]
