@@ -372,7 +372,9 @@ mod tests {
         for name in game_templates::missing(&dir) {
             let path = dir.join(name);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(path, "old").unwrap();
+            // Animation data must be readable: this one has no projects.
+            let content = if name.ends_with(".bin") { "DMANIM01\0\0\0\0" } else { "old" };
+            std::fs::write(path, content).unwrap();
         }
 
         let counts = (&AtomicUsize::new(0), count);
