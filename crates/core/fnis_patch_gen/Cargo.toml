@@ -13,7 +13,6 @@ repository.workspace   = true
 rust-version.workspace = true
 
 [dependencies]
-dashmap            = { workspace = true, features = ["rayon", "serde"] }
 fast_hash          = { workspace = true }
 indexmap           = { workspace = true }
 phf                = { workspace = true, features = ["macros"] }

@@ -961,8 +961,6 @@ dependencies = [
  "lock_api 0.4.14",
  "once_cell",
  "parking_lot_core 0.9.12",
- "rayon",
- "serde",
 ]
 
 [[package]]
@@ -1563,7 +1561,6 @@ dependencies = [
  "array_patch",
  "auto_charset",
  "behavior_merge_types",
- "dashmap",
  "fast_hash",
  "fnis_list",
  "hkx_io",

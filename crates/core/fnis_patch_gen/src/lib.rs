@@ -11,15 +11,21 @@
 //! # Usage (from `behavior_merge`)
 //! 1. [`collect::collect_all_fnis_injections`]: find each FNIS mod's list file, behavior and animations
 //! 2. [`collect_borrowed_patches`]: turn them into behavior / adsf / asdsf patches + hkx conversion jobs
+mod aggregate;
+mod alternate;
 pub mod collect;
 pub mod errors;
-mod patch_gen;
+mod generate;
+mod generated_behaviors;
+mod global;
+mod havok;
+mod list;
+mod output;
+#[cfg(test)]
+mod snapshot_tests;
 
 // The shared modules are imported at the root, so paths read the same as in `behavior_merge`.
 // e.g., `crate::config::Config`, `crate::patches::BehaviorPatchesMap`
 use behavior_merge_types::{Config, OutPutTarget, ParserMode, PriorityMap, adsf, asdsf, config, patches, template_key};
 
-pub use self::{
-    errors::Error,
-    patch_gen::{FNISIoJobRunner, collect_borrowed_patches},
-};
+pub use self::{errors::Error, generate::collect_borrowed_patches, output::FNISIoJobRunner};

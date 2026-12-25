@@ -34,7 +34,7 @@ fn run(args: &[String]) -> Result {
         "behavior-table" => behavior_table::run(&ws),
         "behaviors" => {
             let input = rest.first().map_or_else(|| ws.join("dummy/debug/behaviors_table.json"), |path| ws.join(path));
-            let output = ws.join("crates/core/fnis_patch_gen/src/patch_gen/generated_behaviors.rs");
+            let output = ws.join("crates/core/fnis_patch_gen/src/generated_behaviors.rs");
             behaviors::run(&input, &output)
         }
         "nemesis-indexes" => nemesis_indexes::run(&ws),

@@ -6,7 +6,7 @@ use crate::{
     PriorityMap,
     collect::owned::{OwnedFnisInjection, collect_fnis_injection},
     errors::Error,
-    patch_gen::generated_behaviors::{AUXBONES, BehaviorEntry, CREATURES, HUMANOID, PLANTS_ACTIVATORS, SKELETONS},
+    generated_behaviors::{AUXBONES, BehaviorEntry, CREATURES, HUMANOID, PLANTS_ACTIVATORS, SKELETONS},
 };
 
 static ALL_ENTRIES: LazyLock<Vec<&'static BehaviorEntry>> = LazyLock::new(|| {
