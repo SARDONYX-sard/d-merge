@@ -285,10 +285,22 @@ fn anim_event_hack<'a>(namespace: &str, anim_event: &'a str) -> Cow<'a, str> {
     if namespace == "FNISFlyer" { Cow::Owned(format!("{namespace}_{anim_event}")) } else { Cow::Borrowed(anim_event) }
 }
 
+/// The name of the clip generator that FNIS for modders writes: the game finds the motion of a clip by it.
+///
+/// `$M1$_$FXb$` of its `FNIS_Behavior_TEMPLATE.txt`: the namespace, then the file without its extension. Not the
+/// event, which may have another name.
+///
+/// e.g. `FNISFlyer`, `FNISfl_BackUp2_fm.hkx` -> `FNISFlyer_FNISfl_BackUp2_fm`
+fn clip_name(namespace: &str, anim_file: &str) -> String {
+    let file = anim_file.rsplit(['\\', '/']).next().unwrap_or(anim_file);
+    let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
+    format!("{namespace}_{stem}")
+}
+
 fn new_adsf_patch<'a>(owned_data: &'a OwnedFnisInjection, fnis_animation: FNISAnimation<'a>) -> Vec<AdsfPatch<'a>> {
     use crate::adsf::PatchKind;
 
-    let FNISAnimation { flag_set, anim_event, motions, rotations, .. } = fnis_animation;
+    let FNISAnimation { flag_set, anim_file, motions, rotations, .. } = fnis_animation;
 
     // Since there is no need to output adsf if there are no rotation (RD) or motion (MD) syntaxes,
     // skip it.
@@ -298,14 +310,13 @@ fn new_adsf_patch<'a>(owned_data: &'a OwnedFnisInjection, fnis_animation: FNISAn
 
     let priority = owned_data.priority;
     let namespace = &owned_data.namespace;
-    let anim_event = anim_event_hack(namespace, anim_event);
 
     // To link them, `translation` and `rotation` must always use the same ID.
     // use Nemesis variable(`ALltAdsf` is implemented to automatically assign IDs during serialization, so it's fine.)
     let clip_id: Cow<'a, str> = Cow::Borrowed(owned_data.next_adsf_id());
 
     let anim_block = PatchKind::AddClip(Clip {
-        name: anim_event,
+        name: Cow::Owned(clip_name(namespace, anim_file)),
         clip_id: clip_id.clone(),
         play_back_speed: Cow::Borrowed("1"),
         crop_start_local_time: Cow::Borrowed("0"),

@@ -335,6 +335,25 @@ mod as_fnis {
         rest.split([',', '\n', ' ', '}']).next().unwrap()
     }
 
+    /// Without it, FNIS Flyer does not work in the game. Its motions are named by the file, as those of all mods.
+    #[test]
+    fn the_events_of_fnis_flyer_have_its_namespace_in_front() {
+        let list = "b FNISfl_ToggleACon_Fwd FNISfl_Fwd1_acon.hkx\nMD 1.5 0 30 0\n";
+        let injections = [injection(list, "character", "FNISFlyer")];
+        let config = Config::default();
+        let (patches, adsf, asdsf, _jobs, errors) = collect_borrowed_patches(&injections, &config);
+        let dump = dump(&patches, &adsf, &asdsf, &errors);
+
+        assert!(dump.lines().any(|line| line.trim() == "FNISFlyer_FNISfl_ToggleACon_Fwd"), "{dump}");
+        assert_eq!(value(&dump, &["AddClip(Clip {"], "name: "), "\"FNISFlyer_FNISfl_Fwd1_acon\"");
+    }
+
+    #[test]
+    fn a_motion_is_of_the_clip_named_by_its_file() {
+        let dump = generated("b sample_event other_file.hkx\nMD 1.5 0 30 0\n", "character");
+        assert_eq!(value(&dump, &["AddClip(Clip {"], "name: "), "\"Sample_other_file\"");
+    }
+
     #[test]
     fn the_plain_event_of_a_pair_is_the_npcs() {
         for (kind, transitions) in [("km", "#0789"), ("pa", "#0725")] {
