@@ -1,6 +1,5 @@
 use fnis_list::combinator::anim_var::{AnimVar, Value};
 use hkx_patch::hkx_value;
-use rayon::prelude::*;
 
 use crate::{
     collect::owned::OwnedFnisInjection,
@@ -31,7 +30,7 @@ pub(super) fn new_push_anim_vars_patch<'a>(
             priority,
             hkx_value!(
                 values
-                    .par_iter()
+                    .iter()
                     .map(|anim_var| {
                         let value = match anim_var.value {
                             Value::Bool(b) => {
@@ -57,7 +56,7 @@ pub(super) fn new_push_anim_vars_patch<'a>(
             priority,
             hkx_value!(
                 values
-                    .par_iter()
+                    .iter()
                     .map(|anim_var| {
                         let value_type = match anim_var.value {
                             Value::Bool(_) => "VARIABLE_TYPE_BOOL",

@@ -9,7 +9,6 @@ use fnis_list::{
         sequenced::SequencedAnimation,
     },
 };
-use rayon::prelude::*;
 use skyrim_anim_data::{
     adsf::{Clip, Key, Motion},
     asdsf::{AnimInfo, AnimSet, SetPatch},
@@ -112,14 +111,14 @@ pub(super) fn generate_patch<'a>(
     for pattern in list.patterns {
         match pattern {
             SyntaxPattern::AnimVar(anim_var) => {
-                seq_master_patches.par_extend(new_push_anim_vars_patch(&[anim_var], owned_data));
+                seq_master_patches.extend(new_push_anim_vars_patch(&[anim_var], owned_data));
             }
             SyntaxPattern::AltAnim(alt_animation) => {
                 let (jobs, errs) = super::alternate::alt_anim_to_oar(owned_data, alt_animation, config);
                 if !errs.is_empty() {
                     return Err(FnisPatchGenerationError::FailedToConvertAltAnimToOAR { errors: errs });
                 }
-                conversion_jobs.par_extend(jobs);
+                conversion_jobs.extend(jobs);
             }
             SyntaxPattern::PairAndKillMove(paired_and_kill_anim) => {
                 // NOTE: It seems FNIS doesn't support `_1stperson` kill moves.
@@ -147,8 +146,8 @@ pub(super) fn generate_patch<'a>(
                         );
                         nested_behavior_patches.push((nested, one, seq));
                     } else {
-                        one_master_patches.par_extend(one);
-                        seq_master_patches.par_extend(seq);
+                        one_master_patches.extend(one);
+                        seq_master_patches.extend(seq);
                     }
                     continue;
                 }
@@ -171,8 +170,8 @@ pub(super) fn generate_patch<'a>(
                     FNISPairedType::KilMove => new_kill_patches(paired_and_kill_anim, owned_data),
                     FNISPairedType::Paired => new_pair_patches(paired_and_kill_anim, owned_data),
                 };
-                one_master_patches.par_extend(one);
-                seq_master_patches.par_extend(seq);
+                one_master_patches.extend(one);
+                seq_master_patches.extend(seq);
             }
             SyntaxPattern::Chair(chair_animation) => {
                 // It goes to `mt_behavior`, that of the 3rd person `character`: others would patch a behavior that is not theirs.
@@ -187,8 +186,8 @@ pub(super) fn generate_patch<'a>(
                 all_anim_files.extend(chair_animation.sequenced.as_slice());
 
                 let (one, seq) = new_chair_patches(&chair_animation, owned_data);
-                one_mt_behavior_patches.par_extend(one);
-                seq_mt_behavior_patches.par_extend(seq);
+                one_mt_behavior_patches.extend(one);
+                seq_mt_behavior_patches.extend(seq);
             }
             SyntaxPattern::Furniture(furniture_animation) => {
                 if !owned_data.behavior_entry.is_3rd_person_character() {
@@ -203,8 +202,8 @@ pub(super) fn generate_patch<'a>(
 
                 // NOTE: Based on the temporal_log, it appears Furniture does not need to register its animation with behaviors like `defaultmale.xml`.
                 let (one, seq, group_root_index) = new_furniture_one_group_patches(&furniture_animation, owned_data);
-                one_mt_behavior_patches.par_extend(one);
-                seq_mt_behavior_patches.par_extend(seq);
+                one_mt_behavior_patches.extend(one);
+                seq_mt_behavior_patches.extend(seq);
                 furniture_group_root_indexes.push(group_root_index);
             }
             SyntaxPattern::Sequenced(sequenced_animation) => {
@@ -212,7 +211,7 @@ pub(super) fn generate_patch<'a>(
 
                 all_anim_files.extend(anim_files);
                 all_events.extend(events);
-                all_adsf_patches.par_extend(adsf_patches);
+                all_adsf_patches.extend(adsf_patches);
             }
             SyntaxPattern::OffsetArm(fnis_animation) => {
                 if !owned_data.behavior_entry.is_3rd_person_character() {
@@ -228,9 +227,9 @@ pub(super) fn generate_patch<'a>(
                 }
 
                 let (one, seq) = new_offset_arm_patches(&fnis_animation, owned_data);
-                one_mt_behavior_patches.par_extend(one);
-                seq_mt_behavior_patches.par_extend(seq);
-                all_adsf_patches.par_extend(new_adsf_patch(owned_data, fnis_animation));
+                one_mt_behavior_patches.extend(one);
+                seq_mt_behavior_patches.extend(seq);
+                all_adsf_patches.extend(new_adsf_patch(owned_data, fnis_animation));
             }
             SyntaxPattern::Basic(fnis_animation) | SyntaxPattern::AnimObject(fnis_animation) => {
                 let FNISAnimation { flag_set, anim_event, anim_file, .. } = &fnis_animation;
@@ -334,13 +333,13 @@ fn new_adsf_patch<'a>(owned_data: &'a OwnedFnisInjection, fnis_animation: FNISAn
         crop_end_local_time: Cow::Borrowed("0"),
         trigger_names: flag_set
             .triggers
-            .into_par_iter()
+            .into_iter()
             .map(|Trigger { event, time }| Cow::Owned(format!("{event}:{time}")))
             .collect(),
     });
 
     let motion_block = {
-        let rotations: Vec<Key<'a>> = rotations.into_par_iter().map(|rotation| rotation.into_key()).collect();
+        let rotations: Vec<Key<'a>> = rotations.into_iter().map(|rotation| rotation.into_key()).collect();
 
         let duration = match (motions.last(), rotations.last()) {
             (None, None) => Cow::Borrowed("0.000000"), // NOTE: Unreachable. The empty check has already been done above.

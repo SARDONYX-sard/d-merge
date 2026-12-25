@@ -1,5 +1,4 @@
 use hkx_patch::{Literal, hkx_value};
-use rayon::prelude::*;
 
 use crate::patch_gen::{
     Patch,
@@ -36,7 +35,7 @@ pub(crate) fn new_push_alt_anim_values_seq_patch<'a>(priority: usize) -> [Patch<
             array_of("#0107", "hkbVariableValueSet", "wordVariableValues"),
             priority,
             hkx_value!(
-                keys.par_iter()
+                keys.iter()
                     .map(|_| {
                         hkx_value!({
                             "value": 0
@@ -49,7 +48,7 @@ pub(crate) fn new_push_alt_anim_values_seq_patch<'a>(priority: usize) -> [Patch<
             array_of(behavior_graph_index, "hkbBehaviorGraphData", "variableInfos"),
             priority,
             hkx_value!(
-                keys.par_iter()
+                keys.iter()
                     .map(|_| {
                         hkx_value!({
                             "role": {

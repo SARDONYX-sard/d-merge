@@ -67,7 +67,6 @@ use std::{
 };
 
 use fnis_list::patterns::alt_anim::AlternateAnimation;
-use rayon::prelude::*;
 
 use self::group_names::AAGroupName;
 use crate::{
@@ -149,7 +148,7 @@ pub(super) fn alt_anim_to_oar<'a>(
             continue;
         };
 
-        let group_jobs = (0..registered_slots_count).into_par_iter().flat_map(|slot| {
+        let group_jobs = (0..registered_slots_count).flat_map(|slot| {
             // NOTE: group_config_dir will ultimately own the directory. It’s fine to clone it here.
             let group_config_dir = format!("{prefix}{group_name}_{}", slot.saturating_add(1)); // Honestly, there’s no need to start from 1 (for compatibility reasons, I’ll keep the rules I established in the past).
             let slot_output_dir = output_dir.join(&group_config_dir);
@@ -157,7 +156,7 @@ pub(super) fn alt_anim_to_oar<'a>(
             // hkx jobs
             let mut jobs: Vec<_> = group
                 .animations
-                .par_iter()
+                .iter()
                 .map(|animation| {
                     let (input_path, output_inner, is_male_subdir) =
                         resolve_animation_path(owned_data, &prefix, slot, animation);
@@ -188,7 +187,7 @@ pub(super) fn alt_anim_to_oar<'a>(
             jobs
         });
 
-        ret_jobs.par_extend(group_jobs);
+        ret_jobs.extend(group_jobs);
     }
 
     (ret_jobs, errors)

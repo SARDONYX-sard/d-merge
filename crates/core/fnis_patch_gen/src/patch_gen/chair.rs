@@ -3,7 +3,6 @@
 //! # How to Read the FNIS Template for Chair
 use fnis_list::patterns::chair::FNISChairAnimation;
 use hkx_patch::hkx_value;
-use rayon::prelude::*;
 
 use crate::{
     collect::owned::OwnedFnisInjection,
@@ -52,7 +51,7 @@ pub(super) fn new_chair_patches<'a>(
         new_push_events_seq_patch(events, "#0083", "#0085", priority)
     });
     if !start_animation.flag_set.anim_vars.is_empty() {
-        seq_patches.par_extend(new_push_values_seq_patch(
+        seq_patches.extend(new_push_values_seq_patch(
             &start_animation.flag_set.anim_vars,
             "#0083",
             "#0084",

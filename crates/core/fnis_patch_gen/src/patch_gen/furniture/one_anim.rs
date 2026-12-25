@@ -14,7 +14,6 @@ use fnis_list::combinator::{
     fnis_animation::FNISAnimation,
 };
 use hkx_patch::{Literal, hkx_value};
-use rayon::prelude::*;
 
 use crate::{
     collect::owned::OwnedFnisInjection,
@@ -105,7 +104,7 @@ pub(super) fn new_furniture_one_anim_patches<'a>(
         new_push_events_seq_patch(events, "#0083", "#0085", priority)
     });
     if !is_empty_anim_vars {
-        seq_patches.par_extend(new_push_values_seq_patch(
+        seq_patches.extend(new_push_values_seq_patch(
             &animation.flag_set.anim_vars,
             "#0083",
             "#0084",
@@ -417,7 +416,7 @@ fn new_values_from_triggers<'a>(
     current_phase: FurniturePhase,
 ) -> Vec<Literal<'a>> {
     let mut values: Vec<Literal> = vec![];
-    values.par_extend(triggers.par_iter().map(|Trigger { event, time }| {
+    values.extend(triggers.iter().map(|Trigger { event, time }| {
         hkx_value!({
             "localTime": *time, // $&TT$
             "event": {
@@ -510,7 +509,7 @@ pub(crate) fn new_push_values_seq_patch<'a>(
             priority,
             hkx_value!(
                 values
-                    .par_iter()
+                    .iter()
                     .map(|_| {
                         hkx_value!({
                             "value": 0
@@ -524,7 +523,7 @@ pub(crate) fn new_push_values_seq_patch<'a>(
             priority,
             hkx_value!(
                 values
-                    .par_iter()
+                    .iter()
                     .map(|_| {
                         hkx_value!({
                             "role": {

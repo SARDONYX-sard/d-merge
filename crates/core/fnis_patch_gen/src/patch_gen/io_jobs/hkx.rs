@@ -257,7 +257,7 @@ pub(crate) fn prepare_conversion_jobs(
     let output_dir = &config.output_dir;
 
     animations
-        .par_iter()
+        .iter()
         .map(|anim| {
             let anim_file = anim.replace("\\", "/"); // normalize path separators
             let input_path = owned_data.animations_mod_dir.join(&anim_file);

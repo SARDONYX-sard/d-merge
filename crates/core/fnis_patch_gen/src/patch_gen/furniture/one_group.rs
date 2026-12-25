@@ -1,7 +1,6 @@
 //! To learn the additional method, "FNIS Behavior SE 7.6\tools\GenerateFNIS_for_Users\templates\mt_behavior_TEMPLATE.txt"
 use fnis_list::{combinator::flags::FNISAnimFlags, patterns::furniture::FurnitureAnimation};
 use hkx_patch::hkx_value;
-use rayon::prelude::*;
 
 use crate::{
     collect::owned::OwnedFnisInjection,
@@ -71,8 +70,8 @@ pub(crate) fn new_furniture_one_group_patches<'a>(
             next_event_name,
         );
 
-        one_patches.par_extend(one);
-        seq_patches.par_extend(seq);
+        one_patches.extend(one);
+        seq_patches.extend(seq);
     }
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -203,7 +202,7 @@ pub(crate) fn new_furniture_one_group_patches<'a>(
 
         one_patches.push({
             let bindings: Vec<_> = first_animation_vars
-                .par_iter()
+                .iter()
                 .take(5) // `BSIsActiveModifier` has `bIsActive0` to `bIsActive4`
                 .enumerate()
                 .map(|(i, var)| {

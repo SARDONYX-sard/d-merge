@@ -6,7 +6,6 @@ use fnis_list::{
     patterns::pair_and_kill::{ActorRole, AnimObject, FNISPairedAndKillAnimation},
 };
 use hkx_patch::{Literal, hkx_value};
-use rayon::prelude::*;
 
 use crate::{
     collect::owned::OwnedFnisInjection,
@@ -267,7 +266,7 @@ fn player_patches<'a>(paired: &PairedAnimation<'a, '_>, one_patches: &mut Patche
         //  156: NPCPairedStop
         //  616: NPCKillMoveEnd
         // 1070: NPCPairEnd (159: PairEnd)
-        triggers.par_extend([156, 616, 1070].par_iter().map(|&id| {
+        triggers.extend([156, 616, 1070].iter().map(|&id| {
             hkx_value!({
                 "localTime": duration, // $-D$
                 "event": {
@@ -467,7 +466,7 @@ fn npc_patches<'a>(paired: &PairedAnimation<'a, '_>, one_patches: &mut Patches<'
         //    622: 2_KillMoveEnd
         //    167: 2_KillActor
         //   1120: 2_PairEnd
-        triggers.par_extend([622, 167, 1120].par_iter().map(|&id| {
+        triggers.extend([622, 167, 1120].iter().map(|&id| {
             hkx_value!({
                 "localTime": duration,
                 "event": {
@@ -706,7 +705,7 @@ fn new_values_from_triggers<'a>(event_id: i32, triggers: &[Trigger<'a>]) -> Vec<
         "isAnnotation": false
     }));
 
-    values.par_extend(triggers.par_iter().map(|Trigger { event, time }| {
+    values.extend(triggers.iter().map(|Trigger { event, time }| {
         hkx_value!({
             "localTime": *time, // $&TT1$
             "event": {

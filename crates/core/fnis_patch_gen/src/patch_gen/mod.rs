@@ -117,11 +117,11 @@ impl<'a> LocalAgg<'a> {
     fn merge(mut self, other: Self) -> Self {
         self.borrowed_patches.merge(other.borrowed_patches);
 
-        self.behavior_index_map.0.par_extend(other.behavior_index_map.0);
-        self.adsf_patches.par_extend(other.adsf_patches);
-        self.asdsf_patches.par_extend(other.asdsf_patches);
-        self.furniture_groups.par_extend(other.furniture_groups);
-        self.conversion_jobs.par_extend(other.conversion_jobs);
+        self.behavior_index_map.0.extend(other.behavior_index_map.0);
+        self.adsf_patches.extend(other.adsf_patches);
+        self.asdsf_patches.extend(other.asdsf_patches);
+        self.furniture_groups.extend(other.furniture_groups);
+        self.conversion_jobs.extend(other.conversion_jobs);
 
         self
     }
@@ -140,6 +140,8 @@ pub fn collect_borrowed_patches<'a>(
     let reporter =
         StatusReportCounter::new(&config.status_report, ReportType::GeneratingFnisPatches, mods_patches.len());
 
+    // Only the lists are done in parallel. What one list has is too little: `par_iter` in there took longer
+    // than `iter` (151 lists, 12 threads: 15 ms instead of 11 ms).
     let (patches, mut errors): (Vec<_>, Vec<_>) = mods_patches.par_iter().partition_map(|owned_data| {
         match parse_fnis_list
             .parse(&owned_data.list_content)
@@ -237,9 +239,9 @@ fn add_one_list<'a>(
     }
     if !animation_paths.is_empty() {
         let mut animations: Vec<_> = animation_paths.into_iter().collect();
-        animations.par_sort_unstable(); // NOTE: The addition of animations has been tested to work in any order, but just to be safe.
+        animations.sort_unstable(); // NOTE: The addition of animations has been tested to work in any order, but just to be safe.
 
-        conversion_jobs.par_extend(io_jobs::hkx::prepare_conversion_jobs(&animations, owned_data, config));
+        conversion_jobs.extend(io_jobs::hkx::prepare_conversion_jobs(&animations, owned_data, config));
         add_animation_paths(&animations, owned_data, &mut acc.borrowed_patches);
     }
 
@@ -308,13 +310,13 @@ fn add_master_patches<'a>(
     entry.extend(new_injectable_mod_root_behavior(owned_data));
 
     // Insert patches for FNIS_*_List.txt
-    // additions only, there won't be any duplicate keys, so we should be able to use `par_extend`.
+    // additions only, there won't be any duplicate keys, so we should be able to use `extend_unique`.
     entry.one.extend_unique(one);
     entry.extend(seq);
 
     if !events.is_empty() {
         let mut events: Vec<_> = events.into_iter().collect();
-        events.par_sort_unstable();
+        events.sort_unstable();
         let patches = new_push_events_seq_patch(
             events,
             entry_of_behavior.master_string_data_index,
@@ -375,7 +377,7 @@ fn apply_alternate_animations(
     config: &Config,
     errors: &mut Vec<Error>,
 ) -> Option<alternate::aa_config::BaseMap> {
-    if !conversion_jobs.par_iter().any(|job| matches!(job, AnimIoJob::FnisAANamespaceConfig(_))) {
+    if !conversion_jobs.iter().any(|job| matches!(job, AnimIoJob::FnisAANamespaceConfig(_))) {
         return None;
     }
     match alternate::aa_config::build_aa_config_from_jobs(conversion_jobs, &config.output_dir) {
@@ -493,7 +495,7 @@ fn new_push_anim_seq_patch<'a>(
         let index = behavior_entry.default_behavior_index;
 
         let animations: Vec<String> =
-            animations.par_iter().map(|anim_file| format!("Animations\\{namespace}\\{anim_file}")).collect();
+            animations.iter().map(|anim_file| format!("Animations\\{namespace}\\{anim_file}")).collect();
 
         new_seq_push(array_of(index, "hkbCharacterStringData", "animationNames"), priority, hkx_value!(animations))
     };

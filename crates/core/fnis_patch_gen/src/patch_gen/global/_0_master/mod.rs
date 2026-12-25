@@ -1,7 +1,6 @@
 pub(crate) mod alternate;
 
 use hkx_patch::hkx_value;
-use rayon::prelude::*;
 
 use crate::patch_gen::{Patches, new_class_patch};
 
@@ -62,7 +61,7 @@ pub(crate) fn new_global_master_patch<'a>(priority: usize) -> Patches<'a> {
     ];
 
     let mut patches: Patches<'a> = SINGLE_EVENTS
-        .par_iter()
+        .iter()
         .map(|&(class_index, id, payload)| {
             new_class_patch(
                 class_index,
@@ -110,7 +109,7 @@ pub(crate) fn new_global_master_patch<'a>(priority: usize) -> Patches<'a> {
             "data": "Camera3rd [Cam3]"
         }),
     );
-    patches.par_extend([multi_event_2529, multi_event_2534, camera_event_2531]);
+    patches.extend([multi_event_2529, multi_event_2534, camera_event_2531]);
 
     patches
 }

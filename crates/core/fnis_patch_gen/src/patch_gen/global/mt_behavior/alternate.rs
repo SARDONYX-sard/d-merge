@@ -1,7 +1,6 @@
 //! For `character/behaviors/mt_behavior.xml` 1 file patch
 
 use hkx_patch::hkx_value;
-use rayon::prelude::*;
 
 use crate::patch_gen::{Patches, classes::new_blend, new_class_patch};
 
@@ -42,7 +41,7 @@ pub(super) fn new_mt_global_patch<'a>(priority: usize) -> Patches<'a> {
     ];
 
     let mut patches: Patches<'a> = single_events
-        .par_iter()
+        .iter()
         .map(|&(class_index, id)| {
             new_class_patch(
                 class_index,
