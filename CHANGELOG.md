@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0-beta.1](https://github.com/SARDONYX-sard/d-merge/releases/tag/3.0.0-beta.1) - 2026-12-25
+<!-- Release notes generated using configuration in .github/release.yml at 3.0.0-beta.1 -->
+
+### :sparkles: New Features
+* feat(gui): pick the language of the OS from `locales` next to the exe by @SARDONYX-sard in https://github.com/SARDONYX-sard/d-merge/pull/301
+### :bug: Bug Fixes
+* fix(gui): make the animation data of an old version again by @SARDONYX-sard in https://github.com/SARDONYX-sard/d-merge/pull/299
+### :zap: Performance Improvements
+* perf(gui): read only the first bytes of the animation data at the start by @SARDONYX-sard in https://github.com/SARDONYX-sard/d-merge/pull/300
+
+
+**Full Changelog**: https://github.com/SARDONYX-sard/d-merge/compare/3.0.0-beta.0...3.0.0-beta.1
+
 ## [3.0.0-beta.0](https://github.com/SARDONYX-sard/d-merge/releases/tag/3.0.0-beta.0) - 2026-12-25
 <!-- Release notes generated using configuration in .github/release.yml at 3.0.0-beta.0 -->
 
