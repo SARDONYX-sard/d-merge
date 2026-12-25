@@ -195,7 +195,11 @@ fn parse_patch<'a>(patch: &'a OwnedAnimPatch, file: AnimFile<'_>) -> Result<Adsf
 
         ParserType::AddAnim => Clip::parse(text, counts).map(PatchKind::AddClip),
         ParserType::IndexedAnim { name_clip } if !has_changes(text) => {
-            Clip::parse(text, counts).map(|clip| PatchKind::PutClip { name_clip, clip })
+            Clip::parse(text, counts).map(|clip| match clip.clip_id.contains('$') {
+                // Of a file without the id in its name (Pandora syntax). The id is made up, as that of its motion.
+                true => PatchKind::AddClip(clip),
+                false => PatchKind::PutClip { name_clip, clip },
+            })
         }
         ParserType::IndexedAnim { name_clip } => {
             ClipPatch::parse(text, priority).map(|patch| PatchKind::EditClip { name_clip, patch })
@@ -309,6 +313,16 @@ mod tests {
         let (text, errors) = merged(&[(0, "P/jump", "Jump\n42\n5\n4\n4\n0\n"), (0, "P/Run", "Run\n8\n5\n4\n4\n0\n")]);
         assert!(errors.is_empty(), "{errors:?}");
         assert!(text.contains("Jump\n42\n5\n4\n4\n0\n\nRun\n7\n1\n0\n0\n0\n\nRun\n8\n5\n4\n4\n0\n\n"), "{text}");
+    }
+
+    /// The id is only in the file of the clip, not in its name.
+    #[test]
+    fn a_new_clip_of_pandora_has_the_id_of_its_motion() {
+        let (text, errors) = merged(&[(0, "P/Fly", "Fly\nm$0\n1\n0\n0\n0\n"), (0, "P/m$0", "m$0\n3\n1\n3 0 0 0\n0\n")]);
+        assert!(errors.is_empty(), "{errors:?}");
+        assert!(!text.contains("m$0"), "{text}");
+        assert!(text.contains("Fly\n1656\n1\n0\n0\n0\n\n"), "{text}");
+        assert!(text.contains("1656\n3\n1\n3 0 0 0\n0\n\n"), "{text}");
     }
 
     #[test]
