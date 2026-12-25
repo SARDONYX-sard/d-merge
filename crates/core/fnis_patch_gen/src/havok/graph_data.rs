@@ -2,7 +2,7 @@
 //! at the same position of other arrays.
 use std::borrow::Cow;
 
-use fnis_list::combinator::flags::AnimVar;
+use fnis_list::line::flags::AnimVar;
 use hkx_patch::hkx_value;
 
 use crate::havok::{Patch, array_of, new_seq_push};

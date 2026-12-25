@@ -1,108 +1,66 @@
-//! - FNIS Sequenced Animation: s|so [-<option,option,...>] <AnimEvent> <AnimFile> [<AnimObject> ...]
-
-use winnow::{
-    ModalResult, Parser,
-    combinator::fail,
-    error::{StrContext, StrContextValue},
-};
-
-use crate::combinator::{
-    comment::skip_ws_and_comments0,
-    fnis_animation::{FNISAnimation, parse_fnis_animation},
+//! Furniture: `fu` or `fuo`, and two or more `+`.
+//!
+//! ```text
+//! fu -a       Kneel_Enter Kneel_Enter.hkx                      sits down: plays once
+//! +  -o,B1.2  Kneel_Loop  Kneel_Loop.hkx  AnimObjectTankard    repeats, until something sends `Kneel_Exit`
+//! +  -a       Kneel_Exit  Kneel_Exit.hkx                       gets up: plays once
+//! ```
+//!
+//! The first and the last must have `-a`. Those between them can have it or not, as in a
+//! [sequence](super::sequenced).
+//!
+//! The AnimObjects of the second animation above, if the third has the same:
+//!
+//! | Animation | `fu`                 | `fuo` ("optimized")   |
+//! |-----------|----------------------|-----------------------|
+//! | second    | appears, disappears  | appears               |
+//! | third     | appears, disappears  | disappears            |
+use crate::{
+    error::{Problem, Wrong},
+    line::{anim_types::FNISAnimType, flags::FNISAnimFlags, fnis_animation::FNISAnimation},
+    patterns::read_group,
+    reader::Lines,
 };
 
 /// Furniture animation
 #[derive(Debug, PartialEq)]
 pub struct FurnitureAnimation<'a> {
-    /// furniture animations
+    /// At least 3
     pub animations: Vec<FNISAnimation<'a>>,
 }
 
-pub(crate) fn parse_furniture_animation<'a>(input: &mut &'a str) -> ModalResult<FurnitureAnimation<'a>> {
-    parse_furniture_animations_inner
-        .context(StrContext::Label("Furniture Animation"))
-        .context(StrContext::Expected(StrContextValue::Description(
-            r"- The first animation must be Furniture/FurnitureOptimized and acyclic (-a).
-- The last animation must be acyclic (-a).
-- The second-to-last animation should be cyclic (not -a).
-- At least 3 animations are required.
-
-# Example
-fu -a Kneel_Enter Kneel_Enter.hkx
-+ -o,B1.2 Kneel_Loop1 Kneel_Loop1.hkx myAnimObject1 myAnimObject2
-+ -o Kneel_Loop2 Kneel_Loop2.hkx myAnimObject1 myAnimObject2
-+ -a,o Kneel_Exit Kneel_Exit.hkx myAnimObject1 myAnimObject2",
-        )))
-        .parse_next(input)
-}
-
-fn parse_furniture_animations_inner<'a>(input: &mut &'a str) -> ModalResult<FurnitureAnimation<'a>> {
-    use crate::combinator::{anim_types::FNISAnimType::*, flags::FNISAnimFlags};
-
-    let seq_start_anim = parse_fnis_animation
-        .verify(|anim| {
-            let is_furniture = matches!(anim.anim_type, Furniture | FurnitureOptimized);
-            let is_acyclic = anim.flag_set.flags.contains(FNISAnimFlags::Acyclic);
-            is_furniture && is_acyclic
-        })
-        .parse_next(input)?;
-
-    let mut animations = vec![];
-    animations.push(seq_start_anim);
-
-    // NOTE: To avoid intermediate allocations of `Vec` caused by using `repeat`, manually perform the loop.
-    loop {
-        skip_ws_and_comments0.parse_next(input)?;
-        match parse_fnis_animation.verify(|anim| matches!(anim.anim_type, SequencedContinued)).parse_next(input) {
-            Ok(anim) => animations.push(anim),
-            Err(winnow::error::ErrMode::Backtrack(_)) => break, // End if no further action.
-            Err(e) => return Err(e),
-        }
-    }
-
-    if animations.len() < 3 {
-        return fail.parse_next(input)?;
-    }
-
-    if let Some(last) = animations.last()
-        && !last.flag_set.flags.contains(FNISAnimFlags::Acyclic)
-    {
-        return fail.parse_next(input)?;
+/// `None` if the next line is no `fu` or `fuo`.
+pub(crate) fn read_furniture<'a>(lines: &mut Lines<'a>) -> Result<Option<FurnitureAnimation<'a>>, Wrong<'a>> {
+    let place = lines.first_word().unwrap_or_default();
+    let Some(animations) = read_group(lines, [FNISAnimType::Furniture, FNISAnimType::FurnitureOptimized])? else {
+        return Ok(None);
     };
 
-    // Omitted since already checked initially
-    {
-        let lasts = &animations[animations.len().saturating_sub(2)..animations.len()]; // Second to last
-        let is_last_second_acyclic = lasts[0].flag_set.flags.contains(FNISAnimFlags::Acyclic);
-        let is_last_acyclic = lasts[1].flag_set.flags.contains(FNISAnimFlags::Acyclic);
-        if is_last_second_acyclic && !is_last_acyclic {
-            return fail.parse_next(input)?;
-        }
-    }
+    let [first, _middle, .., last] = animations.as_slice() else {
+        return Err(Problem::ShortFurniture.at(place));
+    };
 
-    Ok(FurnitureAnimation { animations })
+    let repeats = |animation: &FNISAnimation<'_>| !animation.flag_set.flags.contains(FNISAnimFlags::Acyclic);
+    if repeats(first) {
+        return Err(Problem::FurnitureStartLoops.at(place));
+    }
+    if repeats(last) {
+        return Err(Problem::FurnitureEndLoops.at(last.anim_event));
+    }
+    Ok(Some(FurnitureAnimation { animations }))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        combinator::{
-            anim_types::FNISAnimType,
-            flags::{FNISAnimFlagSet, FNISAnimFlags},
-        },
-        test_helpers::must_parse,
-    };
+    use crate::line::flags::FNISAnimFlagSet;
 
     #[test]
-    fn test_parse_fnis_animation_valid() {
-        let parsed = must_parse(
-            parse_furniture_animation,
-            r"fu -a Kneel_Enter Kneel_Enter.hkx
+    fn a_furniture_has_all_plus_lines() {
+        let list = r"fu -a Kneel_Enter Kneel_Enter.hkx
 + -o,B1.2 Kneel_Loop1 Kneel_Loop1.hkx myAnimObject1 myAnimObject2
 + -o Kneel_Loop2 Kneel_Loop2.hkx myAnimObject1 myAnimObject2
-+ -a,o Kneel_Exit Kneel_Exit.hkx myAnimObject1 myAnimObject2",
-        );
++ -a,o Kneel_Exit Kneel_Exit.hkx myAnimObject1 myAnimObject2";
 
         let expected = FurnitureAnimation {
             animations: vec![
@@ -169,6 +127,12 @@ mod tests {
             ],
         };
 
-        assert_eq!(parsed, expected);
+        assert_eq!(read_furniture(&mut Lines::new(list)), Ok(Some(expected)));
+    }
+
+    #[test]
+    fn those_in_the_middle_can_play_once() {
+        let list = "fuo -a A a.hkx\n+ -a B b.hkx\n+ -a C c.hkx";
+        assert_eq!(read_furniture(&mut Lines::new(list)).unwrap().unwrap().animations.len(), 3);
     }
 }

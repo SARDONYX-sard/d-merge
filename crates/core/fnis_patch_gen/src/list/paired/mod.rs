@@ -6,7 +6,7 @@ mod pair;
 use std::borrow::Cow;
 
 use fnis_list::{
-    combinator::{Trigger, flags::FNISAnimFlags},
+    line::{Trigger, flags::FNISAnimFlags},
     patterns::pair_and_kill::{FNISPairedAndKillAnimation, FNISPairedType},
 };
 use hkx_patch::{Literal, hkx_value};

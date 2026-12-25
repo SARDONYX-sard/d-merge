@@ -1,6 +1,6 @@
 //! What each animation of a group does when it starts and ends: the marks of [`super`].
 use fnis_list::{
-    combinator::{anim_types::FNISAnimType, flags::FNISAnimFlags, fnis_animation::FNISAnimation},
+    line::{anim_types::FNISAnimType, flags::FNISAnimFlags, fnis_animation::FNISAnimation},
     patterns::furniture::FurnitureAnimation,
 };
 
@@ -115,7 +115,7 @@ fn same_objects(a: &[&str], b: &[&str]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use fnis_list::combinator::flags::FNISAnimFlagSet;
+    use fnis_list::line::flags::FNISAnimFlagSet;
 
     use super::*;
 

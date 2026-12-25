@@ -2,7 +2,7 @@
 use fnis_list::parse_fnis_list;
 use rayon::{iter::Either, prelude::*};
 use snafu::ResultExt;
-use winnow::Parser;
+use winnow_ext::ReadableError;
 
 use crate::{
     adsf::AdsfPatch,
@@ -35,9 +35,8 @@ pub fn collect_borrowed_patches<'a>(
     // Only the lists are done in parallel. What one list has is too little: `par_iter` in there took longer
     // than `iter` (151 lists, 12 threads: 15 ms instead of 11 ms).
     let (patches, mut errors): (Vec<_>, Vec<_>) = mods_patches.par_iter().partition_map(|owned_data| {
-        match parse_fnis_list
-            .parse(&owned_data.list_content)
-            .map_err(|e| winnow_ext::ReadableError::from_parse(e))
+        match parse_fnis_list(&owned_data.list_content)
+            .map_err(|error| ReadableError::from_display(&error, &owned_data.list_content, error.position()))
             .with_context(|_| FailedParseFnisModListSnafu { path: owned_data.to_list_path() })
             .and_then(|list| {
                 #[cfg(feature = "tracing")]

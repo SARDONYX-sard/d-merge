@@ -14,7 +14,6 @@ rust-version.workspace = true
 
 [dependencies]
 bitflags = { workspace = true }
-winnow   = { workspace = true }
 
 # workspace members
 skyrim_anim_data = { workspace = true }

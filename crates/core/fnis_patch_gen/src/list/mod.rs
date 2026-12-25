@@ -43,7 +43,7 @@ use std::borrow::Cow;
 use fast_hash::HashSet;
 use fnis_list::{
     FNISList, SyntaxPattern,
-    combinator::{Trigger, flags::FNISAnimFlags},
+    line::{Trigger, flags::FNISAnimFlags},
 };
 
 use crate::{

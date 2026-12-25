@@ -10,7 +10,7 @@
 //! +  -a     Kneel_Exit  Kneel_Exit.hkx               last (`L`)
 //! ```
 //!
-//! The first and the last play once (`-a`), and the last but one repeats. (`fnis_list` checks it.)
+//! The first and the last play once (`-a`). Those between them repeat, unless they have `-a` too.
 //!
 //! What goes on when an animation ends:
 //!

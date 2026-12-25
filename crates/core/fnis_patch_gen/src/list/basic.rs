@@ -3,7 +3,7 @@
 //! So only what is outside of that behavior is made here.
 use std::borrow::Cow;
 
-use fnis_list::combinator::fnis_animation::FNISAnimation;
+use fnis_list::line::fnis_animation::FNISAnimation;
 
 use crate::{
     collect::owned::OwnedFnisInjection,

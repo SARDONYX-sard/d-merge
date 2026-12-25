@@ -1,7 +1,7 @@
 //! For `animationdatasinglefile.txt`: how an animation moves the actor (`MD`, `RD`).
 use std::borrow::Cow;
 
-use fnis_list::combinator::{Trigger, fnis_animation::FNISAnimation};
+use fnis_list::line::{Trigger, fnis_animation::FNISAnimation};
 use skyrim_anim_data::adsf::{Clip, Key, Motion};
 
 use crate::{
@@ -36,9 +36,8 @@ pub(super) fn new_adsf_patch<'a>(
 ) -> Vec<AdsfPatch<'a>> {
     let FNISAnimation { flag_set, anim_file, motions, rotations, .. } = fnis_animation;
 
-    // Since there is no need to output adsf if there are no rotation (RD) or motion (MD) syntaxes,
-    // skip it.
-    if motions.is_empty() && rotations.is_empty() {
+    // As FNIS: the last `MD`, also when `RD` goes on longer. (`fnis_list` lets no `RD` be there without an `MD`.)
+    let Some(duration) = motions.last().map(|motion| motion.time.clone()) else {
         return vec![];
     };
 
@@ -64,12 +63,6 @@ pub(super) fn new_adsf_patch<'a>(
 
     let motion_block = {
         let rotations: Vec<Key<'a>> = rotations.into_iter().map(|rotation| rotation.into_key()).collect();
-
-        let duration = match (motions.last(), rotations.last()) {
-            (None, None) => Cow::Borrowed("0.000000"), // NOTE: Unreachable. The empty check has already been done above.
-            (Some(md), _) => md.time.clone(),          // As FNIS: the last `MD`, also when `RD` goes on longer.
-            (None, Some(rd)) => rd.time.clone(),       // FNIS has an error here: it wants `MD` first.
-        };
 
         PatchKind::AddMotion(Motion { clip_id, duration, translations: motions, rotations })
     };

@@ -527,7 +527,6 @@ mod as_fnis {
             value(&dump, &["AddMotion("], "duration: ").to_owned()
         };
         assert_eq!(duration("MD 1.5 0 30 0\nRD 2.5 90\n"), "\"1.5\"");
-        assert_eq!(duration("RD 2.5 90\n"), "\"2.5\"");
     }
 
     #[test]

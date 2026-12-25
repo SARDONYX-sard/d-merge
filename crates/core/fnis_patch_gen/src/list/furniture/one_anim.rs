@@ -1,7 +1,7 @@
 //! The classes of one animation of a group. See [`super`].
 use std::borrow::Cow;
 
-use fnis_list::combinator::{Trigger, flags::FNISAnimFlags, fnis_animation::FNISAnimation};
+use fnis_list::line::{Trigger, flags::FNISAnimFlags, fnis_animation::FNISAnimation};
 use hkx_patch::{Literal, hkx_value};
 
 use crate::{

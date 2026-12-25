@@ -1,4 +1,4 @@
-use fnis_list::combinator::anim_var::{AnimVar, Value};
+use fnis_list::line::anim_var::{AnimVar, Value};
 use hkx_patch::hkx_value;
 
 use crate::{

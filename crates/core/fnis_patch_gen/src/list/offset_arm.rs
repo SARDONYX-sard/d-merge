@@ -1,7 +1,7 @@
 //! Offset arm animations: `ofa` of a list, into `mt_behavior.xml`.
 //!
 //! From `mt_behavior_TEMPLATE.txt` of FNIS. How to read it: see [`crate::list`].
-use fnis_list::combinator::{flags::FNISAnimFlags, fnis_animation::FNISAnimation};
+use fnis_list::line::{flags::FNISAnimFlags, fnis_animation::FNISAnimation};
 use hkx_patch::hkx_value;
 
 use crate::{

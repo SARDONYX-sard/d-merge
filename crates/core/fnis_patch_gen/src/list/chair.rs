@@ -409,31 +409,15 @@ fn new_event_property_array_ri1<'a>(
     new_event_array(class_index, priority, hkx_value!(events))
 }
 
-/// Builds exactly 5 animation file paths.
-///
-/// Missing sequenced animations reuse the last available animation.
-///
-/// - [playground](https://play.rust-lang.org/?version=stable&mode=debug&edition=2024&gist=88299202103d425264e60e69244cf9e9)
+/// The paths of the start, the base, both variants, and the base again.
 fn build_anim_files(namespace: &str, chair: &FNISChairAnimation) -> [String; 5] {
-    let FNISChairAnimation { start, sequenced } = chair;
-    let start_anim_file = start.anim_file;
-
-    core::array::from_fn(|i| {
-        let anim_file = match i {
-            0 => &start_anim_file,
-            i => sequenced
-                .get(i.saturating_sub(1)) // get(0), get(1), ...
-                .or_else(|| sequenced.first()) // get(0)
-                .unwrap_or(&start_anim_file),
-        };
-
-        format!("Animations\\{namespace}\\{anim_file}")
-    })
+    let [base, variant1, variant2] = chair.sequenced;
+    [chair.start.anim_file, base, variant1, variant2, base].map(|file| format!("Animations\\{namespace}\\{file}"))
 }
 
 #[cfg(test)]
 mod tests {
-    use fnis_list::combinator::{
+    use fnis_list::line::{
         anim_types::FNISAnimType,
         flags::{FNISAnimFlagSet, FNISAnimFlags},
         fnis_animation::FNISAnimation,
@@ -459,7 +443,7 @@ mod tests {
                 motions: vec![],
                 rotations: vec![],
             },
-            sequenced: vec!["test_base.hkx", "test_variant1.hkx", "test_variant2.hkx"],
+            sequenced: ["test_base.hkx", "test_variant1.hkx", "test_variant2.hkx"],
         };
 
         let result = build_anim_files("TestNamespace", &chair);

@@ -1,7 +1,4 @@
-//! `FNIS_<mod name>_List.txt` parser
-//!
-//! See FNIS for Modders pdf
-//!
+//! What one line of a list can be.
 //!
 //! 5. Syntax of AnimLists(From `FNIS for Modders_V6.2.pdf` by fore)
 //!
@@ -20,24 +17,11 @@
 //! ```
 pub mod anim_types;
 pub mod anim_var;
-pub mod comment;
 pub mod flags;
 pub mod fnis_animation;
 pub mod motion;
 pub mod rotation;
 pub mod version;
-
-use winnow::{ModalResult, Parser as _, token::take_till};
-
-/// take till space, tab
-pub(crate) fn take_till_space<'a>(input: &mut &'a str) -> ModalResult<&'a str> {
-    take_till(1.., [' ', '\t']).parse_next(input)
-}
-
-/// take till comment start(`'`), space, tab, or line_ending
-pub(crate) fn take_till_fnis_ignores<'a>(input: &mut &'a str) -> ModalResult<&'a str> {
-    take_till(1.., [' ', '\t', '\r', '\n', '\'']).parse_next(input)
-}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Trigger<'a> {

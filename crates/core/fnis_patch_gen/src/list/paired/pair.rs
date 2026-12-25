@@ -1,5 +1,5 @@
 use fnis_list::{
-    combinator::Trigger,
+    line::Trigger,
     patterns::pair_and_kill::{ActorRole, AnimObject, FNISPairedAndKillAnimation},
 };
 use hkx_patch::hkx_value;
