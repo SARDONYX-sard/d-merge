@@ -74,6 +74,21 @@ impl<'a> Place<'a> {
         Ok(place)
     }
 
+    /// A field of an element of the array that this is, e.g. `.../transitions/[3]/flags`.
+    ///
+    /// # Errors
+    /// This is not an array of structs, or they have no such field.
+    pub fn in_element(mut self, element: usize, field: &str) -> Result<Self> {
+        let class = self.innermost_field().filter(|_| self.is_array()).and_then(|field| field.class);
+        let class = class.ok_or(Reason::NotAnArray)?;
+        let Some((index, _)) = class.field(field) else {
+            return Err(Reason::NoSuchField { class: class.name, field: field.to_owned() });
+        };
+        self.enter_index(element);
+        self.enter_field(index);
+        Ok(self)
+    }
+
     pub(crate) fn enter_field(&mut self, index: usize) {
         self.steps.push(Step::Field(index));
     }
@@ -204,14 +219,18 @@ mod tests {
     #[test]
     fn a_place_is_written_as_its_path() {
         assert_eq!(Place::object("#mod$1".into()).to_string(), "#mod$1");
-        let mut place = Place::field("#0205", "hkbStateMachineTransitionInfoArray", "transitions").unwrap();
-        assert!(place.is_array());
+        let array = Place::field("#0205", "hkbStateMachineTransitionInfoArray", "transitions").unwrap();
+        assert!(array.is_array());
+        let mut place = array.clone();
         place.enter_index(3);
         assert_eq!(place.end(), End::Element);
         let transition = place.innermost_field().and_then(|field| field.class).unwrap();
         place.enter_field(transition.field("eventId").unwrap().0);
         assert_eq!(place.to_string(), "#0205/hkbStateMachineTransitionInfoArray/transitions/[3]/eventId");
         assert_eq!(place.innermost_field().map(|field| field.name), Some("eventId"));
+        assert_eq!(array.clone().in_element(3, "eventId").unwrap(), place);
+        assert!(array.in_element(3, "event").is_err());
+        assert!(place.in_element(0, "eventId").is_err());
 
         let mut place = Place::field("#0016", "hkbFootIkControlsModifier", "errorOutTranslation").unwrap();
         place.enter_number(2);

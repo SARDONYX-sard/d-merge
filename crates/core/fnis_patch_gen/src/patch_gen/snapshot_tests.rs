@@ -183,6 +183,32 @@ fn snapshot_basic_of_a_creature() {
     check("basic_creature", "b sample_idle sample_idle.hkx\n", "draugr");
 }
 
+/// Without its way back, the troll plays an animation only once. See `way_back`.
+#[test]
+fn snapshot_basic_of_a_troll() {
+    check("basic_troll", "b sample_idle sample_idle.hkx\n", "troll");
+}
+
+/// The behaviors of mods for the chaurus end with an event that the game does not have. See `way_back`.
+#[test]
+fn snapshot_basic_of_a_chaurus() {
+    check("basic_chaurus", "b sample_idle sample_idle.hkx\n", "chaurus");
+}
+
+#[test]
+fn the_way_back_is_added_once_for_all_mods() {
+    let list = "b sample_idle sample_idle.hkx\n";
+    for creature in ["troll", "dwarvenspider"] {
+        let injections = [injection(list, creature, "One"), injection(list, creature, "Two")];
+        let config = Config::default();
+        let (patches, adsf, asdsf, _jobs, errors) = collect_borrowed_patches(&injections, &config);
+        let dump = dump(&patches, &adsf, &asdsf, &errors);
+        assert_eq!(dump.matches("/flags").count(), 1, "{dump}");
+        let of_fnis = usize::from(creature == "dwarvenspider");
+        assert_eq!(dump.lines().filter(|line| line.trim() == "FNISDefault").count(), of_fnis, "{dump}");
+    }
+}
+
 /// The creature as the second actor, in the state machine of its kill moves. See `creature_paired`.
 #[test]
 fn snapshot_kill_move_of_a_creature() {

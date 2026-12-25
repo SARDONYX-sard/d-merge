@@ -15,6 +15,7 @@ mod pair;
 mod skeleton_arm_fix;
 #[cfg(test)]
 pub(crate) mod snapshot_tests;
+mod way_back;
 
 use std::borrow::Cow;
 
@@ -174,6 +175,7 @@ pub fn collect_borrowed_patches<'a>(
         .reduce(LocalAgg::new, |a, b| a.merge(b));
 
     add_global_patches(&mut borrowed_patches, furniture_groups);
+    way_back::add_ways_back(&mut borrowed_patches);
 
     let aa_base_map = apply_alternate_animations(&mut borrowed_patches, &conversion_jobs, config, &mut errors);
     #[cfg(feature = "tracing")]

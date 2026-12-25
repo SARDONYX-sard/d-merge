@@ -1,0 +1,50 @@
+# template meshes/actors/chaurus/behaviors/chaurusbehavior.bin
+one #Sample$1
+  priority=7 hkbBehaviorReferenceGenerator {
+    variableBindingSet: null
+    userData: 0
+    name: FNIS_ROOT_BFR_Sample_7
+    behaviorName: Behaviors\FNIS_Sample_Behavior.hkx
+  }
+one #Sample$2
+  priority=7 hkbStateMachineStateInfo {
+    variableBindingSet: null
+    listeners: []
+    enterNotifyEvents: null
+    exitNotifyEvents: null
+    transitions: null
+    generator: #Sample$1
+    name: FNIS_State#Sample$2
+    stateId: 1311301462
+    probability: 1.000000
+    enable: true
+  }
+seq #0091/hkbBehaviorGraphStringData/eventNames
+  priority=7 push [
+    sample_idle
+  ]
+  priority=0 push [
+    FNISDefault
+  ]
+seq #0093/hkbBehaviorGraphData/eventInfos
+  priority=7 push [
+    {flags: 0}
+  ]
+  priority=0 push [
+    {flags: 0}
+  ]
+seq #0171/hkbStateMachineTransitionInfoArray/transitions
+  priority=0 push [
+    {triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #0174, condition: null, eventId: $eventID[FNISDefault]$, toStateId: 0, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION}
+  ]
+seq #0509/hkbStateMachine/states
+  priority=7 push [
+    #Sample$2
+  ]
+# template meshes/actors/chaurus/characters/chaurus.bin
+seq #0024/hkbCharacterStringData/animationNames
+  priority=7 push [
+    Animations\Sample\sample_idle.hkx
+  ]
+# index meshes/actors/chaurus/behaviors/chaurusbehavior.bin BehaviorIndexes { string_data: "#0091", behavior_graph: Some("#0093") }
+# next class #Sample$3

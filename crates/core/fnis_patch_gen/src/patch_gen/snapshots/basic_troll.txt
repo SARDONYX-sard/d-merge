@@ -1,0 +1,42 @@
+# template meshes/actors/troll/behaviors/trollbehavior.bin
+one #0271/hkbStateMachineTransitionInfoArray/transitions/[4]/flags
+  priority=0 FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION
+one #Sample$1
+  priority=7 hkbBehaviorReferenceGenerator {
+    variableBindingSet: null
+    userData: 0
+    name: FNIS_ROOT_BFR_Sample_7
+    behaviorName: Behaviors\FNIS_Sample_Behavior.hkx
+  }
+one #Sample$2
+  priority=7 hkbStateMachineStateInfo {
+    variableBindingSet: null
+    listeners: []
+    enterNotifyEvents: null
+    exitNotifyEvents: null
+    transitions: null
+    generator: #Sample$1
+    name: FNIS_State#Sample$2
+    stateId: 1311301462
+    probability: 1.000000
+    enable: true
+  }
+seq #0089/hkbBehaviorGraphStringData/eventNames
+  priority=7 push [
+    sample_idle
+  ]
+seq #0091/hkbBehaviorGraphData/eventInfos
+  priority=7 push [
+    {flags: 0}
+  ]
+seq #0724/hkbStateMachine/states
+  priority=7 push [
+    #Sample$2
+  ]
+# template meshes/actors/troll/characters/troll.bin
+seq #0029/hkbCharacterStringData/animationNames
+  priority=7 push [
+    Animations\Sample\sample_idle.hkx
+  ]
+# index meshes/actors/troll/behaviors/trollbehavior.bin BehaviorIndexes { string_data: "#0089", behavior_graph: Some("#0091") }
+# next class #Sample$3

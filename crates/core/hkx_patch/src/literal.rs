@@ -134,6 +134,19 @@ impl<'a> Literal<'a> {
         }
     }
 
+    /// The value of `field`.
+    ///
+    /// # Panics
+    /// As [`Self::into_object`].
+    #[must_use]
+    #[track_caller]
+    pub fn into_value(self, field: &'static Field) -> Value<'a> {
+        match self.value_of(field) {
+            Ok(value) => value,
+            Err(message) => mistake(field.name, &message),
+        }
+    }
+
     fn fields_of(self, class: &'static Class) -> Result<Box<[Value<'a>]>, String> {
         let Self::Fields(fields) = self else {
             return Err(format!("expected the fields of `{}`, but got {self:?}", class.name));
