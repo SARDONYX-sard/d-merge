@@ -84,6 +84,14 @@ pub async fn collect_all_fnis_injections(
                 #[cfg(feature = "tracing")]
                 tracing::debug!(namespace, priority, base_dir = entry.base_dir, "Spawning FNIS injection task");
 
+                // Creatures of one folder (`canine`: dog and wolf) share the folders of the mods. A mod may
+                // have the list of only one of them.
+                if is_list_of_another_creature(&ns_path, entry, namespace) {
+                    #[cfg(feature = "tracing")]
+                    tracing::trace!(namespace, entry.behavior_object, "Skipping a creature without a list");
+                    continue;
+                }
+
                 let namespace = namespace.to_string();
                 let entry: &'static BehaviorEntry = entry;
 
@@ -121,6 +129,17 @@ pub async fn collect_all_fnis_injections(
     tracing::debug!(succeeded = oks.len(), failed = errs.len(), "FNIS injection collection complete");
 
     (oks, errs)
+}
+
+/// `entry` has no list in `ns_path`, but another behavior of the same folder has one.
+///
+/// Without any list, it is not skipped: the missing list is an error then.
+fn is_list_of_another_creature(ns_path: &std::path::Path, entry: &BehaviorEntry, namespace: &str) -> bool {
+    let has_list = |entry: &BehaviorEntry| ns_path.join(owned::list_file_name(entry, namespace)).is_file();
+    !has_list(entry)
+        && ALL_ENTRIES
+            .iter()
+            .any(|other| other.base_dir == entry.base_dir && !std::ptr::eq(*other, entry) && has_list(other))
 }
 
 #[cfg(test)]

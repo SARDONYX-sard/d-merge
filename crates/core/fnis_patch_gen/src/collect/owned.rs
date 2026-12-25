@@ -310,6 +310,16 @@ where
     ))
 }
 
+/// The list of a mod for one behavior: `FNIS_<namespace>_List.txt`, or `FNIS_<namespace>_<creature>_List.txt`.
+///
+/// e.g. `FNIS_FNISZoo_wolf_List.txt` in `meshes/actors/canine/animations/FNISZoo`.
+pub(crate) fn list_file_name(behavior_entry: &BehaviorEntry, namespace: &str) -> String {
+    match behavior_entry.is_humanoid() {
+        true => format!("FNIS_{namespace}_List.txt"),
+        false => format!("FNIS_{namespace}_{}_List.txt", behavior_entry.behavior_object),
+    }
+}
+
 /// Load all FNIS list files for a given namespace using glob.
 ///
 /// Supports:
@@ -325,12 +335,7 @@ async fn load_fnis_list_file(
     behavior_entry: &'static BehaviorEntry,
     namespace: &str,
 ) -> Result<String, FnisError> {
-    let list_path_string = if behavior_entry.is_humanoid() {
-        format!("{}/FNIS_{namespace}_List.txt", animations_mod_dir.display())
-    } else {
-        let creature_object_name = behavior_entry.behavior_object;
-        format!("{}/FNIS_{namespace}_{creature_object_name}_List.txt", animations_mod_dir.display())
-    };
+    let list_path_string = format!("{}/{}", animations_mod_dir.display(), list_file_name(behavior_entry, namespace));
 
     // NOTE: Since there are mod files that are not UTF-8, we need to support them.
     let content = fs::read(&list_path_string)
