@@ -22,7 +22,7 @@ use hkx_patch::{Edit, Place, Value, field_text};
 
 use super::{
     collect_borrowed_patches,
-    generated_behaviors::{CREATURES, HUMANOID},
+    generated_behaviors::{CREATURES, HUMANOID, SKELETONS},
 };
 use crate::{
     adsf::AdsfPatch, asdsf::AsdsfPatch, collect::owned::OwnedFnisInjection, config::Config, patches::PatchCollection,
@@ -108,6 +108,7 @@ fn injection(list_content: &str, behavior_object: &str, namespace: &str) -> Owne
     let behavior_entry = HUMANOID
         .get(behavior_object)
         .or_else(|| CREATURES.get(behavior_object))
+        .or_else(|| SKELETONS.get(behavior_object))
         .unwrap_or_else(|| panic!("unknown behavior object: {behavior_object}"));
     OwnedFnisInjection::new(
         Path::new("meshes/actors/character/animations").join(namespace),
@@ -180,6 +181,24 @@ fn snapshot_basic_of_the_first_person() {
 #[test]
 fn snapshot_basic_of_a_creature() {
     check("basic_creature", "b sample_idle sample_idle.hkx\n", "draugr");
+}
+
+/// The creature as the second actor, in the state machine of its kill moves. See `creature_paired`.
+#[test]
+fn snapshot_kill_move_of_a_creature() {
+    check("kill_move_creature", "km -D3.5,Tsound.play/1.5 sample_kill sample_kill.hkx\n", "troll");
+}
+
+#[test]
+fn snapshot_paired_of_a_creature() {
+    check("paired_creature", "pa -D2.0 sample_pair sample_pair.hkx\n", "troll");
+}
+
+/// A creature with a state machine for each kill move, or none, is not known yet: an error.
+#[test]
+fn a_kill_move_of_an_unknown_creature_is_an_error() {
+    let dump = generated("km -D3.5 sample_kill sample_kill.hkx\n", "giant");
+    assert!(dump.contains("# error "), "{dump}");
 }
 
 #[test]

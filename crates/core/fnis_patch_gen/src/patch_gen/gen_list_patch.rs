@@ -21,9 +21,15 @@ use crate::{
     collect::owned::OwnedFnisInjection,
     errors::FnisPatchGenerationError,
     patch_gen::{
-        Patches, anim_var::new_push_anim_vars_patch, chair::new_chair_patches,
-        furniture::one_group::new_furniture_one_group_patches, io_jobs::AnimIoJob, kill_move::new_kill_patches,
-        offset_arm::new_offset_arm_patches, pair::new_pair_patches,
+        Patches,
+        anim_var::new_push_anim_vars_patch,
+        chair::new_chair_patches,
+        creature_paired::{kill_move_machine, new_creature_paired_patches},
+        furniture::one_group::new_furniture_one_group_patches,
+        io_jobs::AnimIoJob,
+        kill_move::new_kill_patches,
+        offset_arm::new_offset_arm_patches,
+        pair::new_pair_patches,
     },
 };
 
@@ -110,9 +116,19 @@ pub(super) fn generate_patch<'a>(
             SyntaxPattern::PairAndKillMove(paired_and_kill_anim) => {
                 // NOTE: It seems FNIS doesn't support `_1stperson` kill moves.
                 if owned_data.behavior_entry.behavior_object != "character" {
-                    return Err(FnisPatchGenerationError::UnsupportedPairAndKillMoveForCreature {
-                        path: owned_data.to_list_path(),
-                    });
+                    // A creature as the second actor: see `creature_paired`. Not FNIS: it has no such lines.
+                    let Some(machine) = kill_move_machine(owned_data.behavior_entry.behavior_object) else {
+                        return Err(FnisPatchGenerationError::UnsupportedPairAndKillMoveForCreature {
+                            path: owned_data.to_list_path(),
+                        });
+                    };
+                    if paired_and_kill_anim.flag_set.flags.should_check_anim_file() {
+                        all_anim_files.insert(paired_and_kill_anim.anim_file);
+                    }
+                    let (one, seq) = new_creature_paired_patches(&paired_and_kill_anim, machine, owned_data);
+                    one_master_patches.par_extend(one);
+                    seq_master_patches.par_extend(seq);
+                    continue;
                 }
 
                 let FNISPairedAndKillAnimation { kind, flag_set, anim_file, anim_event, .. } = &paired_and_kill_anim;
