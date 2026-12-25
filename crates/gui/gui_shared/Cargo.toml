@@ -26,6 +26,7 @@ semver      = { workspace = true, features = ["serde"] }
 serde       = { workspace = true }
 snafu       = { workspace = true }
 sonic-rs    = { workspace = true }
+sys-locale  = { workspace = true }
 tracing     = { workspace = true, optional = true }
 
 # workspace members
