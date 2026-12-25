@@ -24,7 +24,8 @@ use crate::{
     lines::WriteLine as _,
 };
 
-const MAGIC: &[u8; 8] = b"DMANIM01";
+/// The first bytes of the file. They tell its version too: another format has others.
+pub const MAGIC: &[u8; 8] = b"DMANIM01";
 
 /// The projects of a file in its order: the name, e.g. `DefaultMale.txt`, and the text.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
