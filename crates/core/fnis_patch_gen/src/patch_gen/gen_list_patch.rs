@@ -12,7 +12,7 @@ use fnis_list::{
 use rayon::prelude::*;
 use skyrim_anim_data::{
     adsf::{Clip, Key, Motion},
-    asdsf::{AnimInfo, AnimSet},
+    asdsf::{AnimInfo, AnimSet, SetPatch},
 };
 
 use crate::{
@@ -24,8 +24,9 @@ use crate::{
         Patches,
         anim_var::new_push_anim_vars_patch,
         chair::new_chair_patches,
-        creature_paired::{kill_move_machine, new_creature_paired_patches},
+        creature_paired::{KillMoveMachine, kill_move_machine, new_creature_paired_patches},
         furniture::one_group::new_furniture_one_group_patches,
+        generated_behaviors::DRAUGR_SKELETON,
         io_jobs::AnimIoJob,
         kill_move::new_kill_patches,
         offset_arm::new_offset_arm_patches,
@@ -125,6 +126,11 @@ pub(super) fn generate_patch<'a>(
                     if paired_and_kill_anim.flag_set.flags.should_check_anim_file() {
                         all_anim_files.insert(paired_and_kill_anim.anim_file);
                     }
+                    all_asdsf_patches.extend(new_creature_asdsf_patch(
+                        owned_data,
+                        machine,
+                        paired_and_kill_anim.anim_file,
+                    ));
                     let (one, seq) = new_creature_paired_patches(&paired_and_kill_anim, machine, owned_data);
                     one_master_patches.par_extend(one);
                     seq_master_patches.par_extend(seq);
@@ -383,15 +389,7 @@ fn new_asdsf_patch<'a>(
     let priority = owned_data.priority;
     let namespace = &owned_data.namespace;
 
-    // NOTE: need lowercase
-    let lower_anim_file = format!("meshes\\actors\\character\\animations\\{namespace}\\{anim_file}").to_lowercase();
-    let (parent, file_stem) = split_game_path(&lower_anim_file);
-
-    let anim_info = AnimInfo {
-        hashed_path: skyrim_crc::calc_crc32(parent),
-        hashed_file_name: skyrim_crc::calc_crc32(file_stem),
-        ascii_extension: AnimInfo::HKX,
-    };
+    let anim_info = new_anim_info(owned_data, anim_file);
 
     // It seems there's no problem with using the same ID for both players and NPCs.
     let id = owned_data.next_asdsf_id();
@@ -423,6 +421,52 @@ fn new_asdsf_patch<'a>(
         AsdsfPatch { target: "DefaultMaleData~DefaultMale", id: namespace, priority, patch: npc_patch },
         AsdsfPatch { target: "DefaultMaleData~DefaultMale", id: namespace, priority, patch: player_patch },
     ]
+}
+
+/// An animation of the list file, as `animationsetdatasinglefile.txt` has it.
+fn new_anim_info(owned_data: &OwnedFnisInjection, anim_file: &str) -> AnimInfo {
+    let base_dir = owned_data.behavior_entry.base_dir.replace('/', "\\");
+    let namespace = &owned_data.namespace;
+
+    // NOTE: need lowercase
+    let lower_anim_file = format!("meshes\\{base_dir}\\animations\\{namespace}\\{anim_file}").to_lowercase();
+    let (parent, file_stem) = split_game_path(&lower_anim_file);
+
+    AnimInfo {
+        hashed_path: skyrim_crc::calc_crc32(parent),
+        hashed_file_name: skyrim_crc::calc_crc32(file_stem),
+        ascii_extension: AnimInfo::HKX,
+    }
+}
+
+/// A creature has the files of its kill moves in the set that is always there, not in one for each event as
+/// a human: most creatures have only that set.
+fn new_creature_asdsf_patch<'a>(
+    owned_data: &'a OwnedFnisInjection,
+    machine: KillMoveMachine,
+    anim_file: &str,
+) -> Vec<AsdsfPatch<'a>> {
+    let anim_info = new_anim_info(owned_data, anim_file);
+    let priority = owned_data.priority;
+
+    let entry = owned_data.behavior_entry;
+    let skeleton = entry.is_draugr().then_some(DRAUGR_SKELETON.anim_data_key);
+    core::iter::once(entry.anim_data_key)
+        .chain(skeleton)
+        .map(|key| {
+            // `TrollProject~1` -> `TrollProjectData~TrollProject`
+            let project = key.split_once('~').map_or(key, |(project, _)| project);
+            AsdsfPatch {
+                target: owned_data.keep(format!("{project}Data~{project}")),
+                id: &owned_data.namespace,
+                priority,
+                patch: crate::asdsf::PatchKind::EditSet {
+                    file_name: machine.anim_set,
+                    patch: SetPatch::push_anim_infos(vec![anim_info], priority),
+                },
+            }
+        })
+        .collect()
 }
 
 /// Splits a path as the game writes it into its directory and the file name without its extension.

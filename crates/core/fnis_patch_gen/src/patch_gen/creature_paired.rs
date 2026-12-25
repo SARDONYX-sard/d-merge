@@ -17,6 +17,9 @@
 //! The clip sends what those of the game send, at the end (`-D`): `2_KillMoveEnd`, `2_KillActor` (only `km`)
 //! and `2_PairEnd`; `2_KillMoveStart` at the start (only `km`); and the events of `-T`.
 //!
+//! The file is also added to the set of `animationsetdatasinglefile.txt` that the creature always has, where
+//! the game has those of its own kill moves: without it the creature does not play the animation.
+//!
 //! Only the creatures whose kill moves are in one state machine of their master behavior are known (see
 //! [`kill_move_machine`]). Those with a state machine for each kill move (giant, riekling, ...) and those
 //! whose kill moves are in another file (bear, wolf, sabrecat: `quadrupedbehavior.hkx`) are not yet.
@@ -40,6 +43,9 @@ use crate::{
 pub(crate) struct KillMoveMachine {
     pub state_machine: &'static str,
     pub wildcards: &'static str,
+    /// The set of `animationsetdatasinglefile.txt` without triggers and conditions. The game has the files of
+    /// the kill moves in it.
+    pub anim_set: &'static str,
 }
 
 /// Of the master behavior of a creature, by the name of its behavior object.
@@ -48,19 +54,19 @@ pub(crate) struct KillMoveMachine {
 /// with the prefix `2_`, and whose `wildcardTransitions` go to them on their events.
 #[must_use]
 pub(crate) const fn kill_move_machine(behavior_object: &str) -> Option<KillMoveMachine> {
-    let (state_machine, wildcards) = match behavior_object.as_bytes() {
-        b"troll" => ("#0216", "#0193"),
-        b"falmer" => ("#0198", "#0170"),
-        b"spriggan" => ("#0197", "#0198"),
-        b"draugr" => ("#0346", "#0320"),
-        b"hagraven" => ("#0222", "#0204"),
-        b"frostbitespider" => ("#0180", "#0162"),
-        b"dwarvensteamcenturion" => ("#0195", "#0176"),
-        b"chaurusflyer" => ("#0255", "#0237"),
-        b"dragon" => ("#1459", "#1460"),
+    let (state_machine, wildcards, anim_set) = match behavior_object.as_bytes() {
+        b"troll" => ("#0216", "#0193", "FullCharacter.txt"),
+        b"falmer" => ("#0198", "#0170", "BaseSet.txt"),
+        b"spriggan" => ("#0197", "#0198", "FullCharacter.txt"),
+        b"draugr" => ("#0346", "#0320", "Draugr_MTSolo.txt"),
+        b"hagraven" => ("#0222", "#0204", "FullCharacter.txt"),
+        b"frostbitespider" => ("#0180", "#0162", "FullCharacter.txt"),
+        b"dwarvensteamcenturion" => ("#0195", "#0176", "Centurion_MTSolo.txt"),
+        b"chaurusflyer" => ("#0255", "#0237", "FullCharacter.txt"),
+        b"dragon" => ("#1459", "#1460", "FullCharacter.txt"),
         _ => return None,
     };
-    Some(KillMoveMachine { state_machine, wildcards })
+    Some(KillMoveMachine { state_machine, wildcards, anim_set })
 }
 
 /// The events at the end of a kill move of the game, sent by the clip of the second actor.
@@ -189,7 +195,8 @@ mod tests {
 
     #[test]
     fn known_creatures() {
-        assert_eq!(kill_move_machine("troll"), Some(KillMoveMachine { state_machine: "#0216", wildcards: "#0193" }));
+        let troll = KillMoveMachine { state_machine: "#0216", wildcards: "#0193", anim_set: "FullCharacter.txt" };
+        assert_eq!(kill_move_machine("troll"), Some(troll));
         // A state machine for each kill move: not yet.
         assert_eq!(kill_move_machine("giant"), None);
     }

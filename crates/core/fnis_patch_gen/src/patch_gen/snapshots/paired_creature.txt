@@ -96,4 +96,5 @@ seq #0029/hkbCharacterStringData/animationNames
     Animations\Sample\sample_pair.hkx
   ]
 # index meshes/actors/troll/behaviors/trollbehavior.bin BehaviorIndexes { string_data: "#0089", behavior_graph: Some("#0091") }
+# asdsf AsdsfPatch { target: "TrollProjectData~TrollProject", id: "Sample", priority: 7, patch: EditSet { file_name: "FullCharacter.txt", patch: SetPatch { triggers: ListPatch { fields: [], entries: [] }, conditions: ListPatch { fields: [], entries: [] }, attacks: ListPatch { fields: [], entries: [] }, clip_names: {}, anim_infos: ListPatch { fields: [], entries: [Ranked { priority: 7, value: Push { values: [AnimInfo { hashed_path: 967053393, hashed_file_name: 3739979208, ascii_extension: 7891816 }] } }] } } } }
 # next class #Sample$7
