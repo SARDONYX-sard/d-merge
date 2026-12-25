@@ -2,7 +2,7 @@
 
 use std::{collections::BTreeMap, ops::Range};
 
-use array_patch::{OutOfRange, Ranked};
+use array_patch::{ArrayEdit, OutOfRange, Ranked};
 use serde::Serialize;
 
 use super::{AnimInfo, AnimSet, Attack, Condition, is_version};
@@ -36,6 +36,13 @@ fn is_attack_trigger(line: &str) -> bool {
 }
 
 impl<'a> SetPatch<'a> {
+    /// More hkx to load with the set.
+    #[must_use]
+    pub fn push_anim_infos(values: Vec<AnimInfo>, priority: usize) -> Self {
+        let entries = vec![Ranked::new(ArrayEdit::Push { values }, priority)];
+        Self { anim_infos: ListPatch { fields: Vec::new(), entries }, ..Self::default() }
+    }
+
     /// # Errors
     /// The patch does not fit to the lines of a set.
     pub fn parse(patch: &'a str, priority: usize) -> Result<Self> {
@@ -146,8 +153,6 @@ impl<'a> SetPatch<'a> {
 
 #[cfg(test)]
 mod tests {
-    use array_patch::ArrayEdit;
-
     use super::*;
     use crate::Counts;
 
@@ -306,6 +311,17 @@ mod tests {
         assert!(merged.apply(&mut set).is_empty());
         assert_eq!(set.conditions[0].value_b, 9);
         assert_eq!(set.attacks[1].clip_names, ["B1", "B2", "B3"]);
+    }
+
+    #[test]
+    fn anim_infos_of_two_mods_are_pushed() {
+        let info = |hashed_path| AnimInfo { hashed_path, hashed_file_name: 1, ascii_extension: AnimInfo::HKX };
+        let all = template();
+        let mut set = AnimSet::parse(&all).unwrap();
+        let mut patch = SetPatch::push_anim_infos(vec![info(91)], 0);
+        patch.merge(SetPatch::push_anim_infos(vec![info(92)], 1));
+        assert!(patch.apply(&mut set).is_empty());
+        assert_eq!(set.anim_infos.iter().map(|info| info.hashed_path).collect::<Vec<_>>(), [10, 20, 91, 92]);
     }
 
     #[test]

@@ -782,32 +782,47 @@ pub(super) fn new_push_transitions_seq_patch<'a, const N: usize>(
         .iter()
         .zip(root_state_names.iter().copied())
         .map(|(event_name, root_state_name)| {
-            hkx_value!({
-                "triggerInterval": {
-                    "enterEventId": -1,
-                    "exitEventId": -1,
-                    "enterTime": 0.0,
-                    "exitTime": 0.0
-                },
-                "initiateInterval": {
-                    "enterEventId": -1,
-                    "exitEventId": -1,
-                    "enterTime": 0.0,
-                    "exitTime": 0.0
-                },
-                "transition": transition_index,
-                "condition": "#0000",
-                // eventId is Nemesis variable, derived from `events`
-                "eventId": format!("$eventID[{event_name}]$"),
-                // toStateId must match root_event (NOT the event)
-                "toStateId": calculate_hash(root_state_name),
-                "fromNestedStateId": 0,
-                "toNestedStateId": 0,
-                "priority": 0,
-                "flags": "FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION"
-            })
+            // toStateId must match root_event (NOT the event)
+            new_transition(transition_index, event_name, calculate_hash(root_state_name), WILDCARD_FLAGS)
         })
         .collect();
 
     new_seq_push(array_of(index, "hkbStateMachineTransitionInfoArray", "transitions"), priority, transitions.into())
+}
+
+/// Of a transition from any state, also for the state machines above.
+pub(super) const WILDCARD_FLAGS: &str = "FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION";
+
+/// An element of `hkbStateMachineTransitionInfoArray.transitions`.
+///
+/// `effect`: `hkbBlendingTransitionEffect` or null.
+pub(super) fn new_transition<'a>(
+    effect: &'a str,
+    event_name: &str,
+    to_state_id: i32,
+    flags: &'static str,
+) -> Literal<'a> {
+    hkx_value!({
+        "triggerInterval": {
+            "enterEventId": -1,
+            "exitEventId": -1,
+            "enterTime": 0.0,
+            "exitTime": 0.0
+        },
+        "initiateInterval": {
+            "enterEventId": -1,
+            "exitEventId": -1,
+            "enterTime": 0.0,
+            "exitTime": 0.0
+        },
+        "transition": effect,
+        "condition": "#0000",
+        // eventId is Nemesis variable, derived from `event_name`
+        "eventId": format!("$eventID[{event_name}]$"),
+        "toStateId": to_state_id,
+        "fromNestedStateId": 0,
+        "toNestedStateId": 0,
+        "priority": 0,
+        "flags": flags
+    })
 }

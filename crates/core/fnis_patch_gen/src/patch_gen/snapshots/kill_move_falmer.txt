@@ -1,0 +1,206 @@
+# template meshes/actors/falmer/behaviors/falmerbehavior.bin
+one #Sample$1
+  priority=7 hkbStateMachineStateInfo {
+    variableBindingSet: null
+    listeners: []
+    enterNotifyEvents: null
+    exitNotifyEvents: null
+    transitions: null
+    generator: #Sample$2
+    name: FNIS_Sample_sample_kill
+    stateId: 1408924229
+    probability: 1.000000
+    enable: true
+  }
+one #Sample$10
+  priority=7 hkbModifierGenerator {
+    variableBindingSet: null
+    userData: 1
+    name: FNIS_Sample_sample_kill_ModGen
+    modifier: #Sample$11
+    generator: #Sample$13
+  }
+one #Sample$11
+  priority=7 BSIsActiveModifier {
+    variableBindingSet: #Sample$12
+    userData: 2
+    name: FNIS_Sample_sample_kill_ActiveModifier
+    enable: true
+    bIsActive0: false
+    bInvertActive0: false
+    bIsActive1: false
+    bInvertActive1: true
+    bIsActive2: false
+    bInvertActive2: false
+    bIsActive3: false
+    bInvertActive3: false
+    bIsActive4: false
+    bInvertActive4: false
+  }
+one #Sample$12
+  priority=7 hkbVariableBindingSet {
+    bindings: [{memberPath: bIsActive0, variableIndex: $variableID[bIsSynced]$, bitIndex: -1, bindingType: BINDING_TYPE_VARIABLE}]
+    indexOfBindingToEnable: -1
+  }
+one #Sample$13
+  priority=7 hkbStateMachine {
+    variableBindingSet: null
+    userData: 0
+    name: FNIS_Sample_sample_kill_Behavior
+    eventToSendWhenStateOrTransitionChanges: {id: -1, payload: null}
+    startStateChooser: null
+    startStateId: 1408924229
+    returnToPreviousStateEventId: -1
+    randomTransitionEventId: -1
+    transitionToNextHigherStateEventId: -1
+    transitionToNextLowerStateEventId: -1
+    syncVariableIndex: -1
+    wrapAroundStateId: false
+    maxSimultaneousTransitions: 32
+    startStateMode: START_STATE_MODE_DEFAULT
+    selfTransitionMode: SELF_TRANSITION_MODE_NO_TRANSITION
+    states: [#Sample$1]
+    wildcardTransitions: #Sample$14
+  }
+one #Sample$14
+  priority=7 hkbStateMachineTransitionInfoArray {
+    transitions: [{triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: null, condition: null, eventId: $eventID[sample_kill]$, toStateId: 1408924229, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION}]
+  }
+one #Sample$15
+  priority=7 hkbBehaviorReferenceGenerator {
+    variableBindingSet: null
+    userData: 0
+    name: FNIS_ROOT_BFR_Sample_7
+    behaviorName: Behaviors\FNIS_Sample_Behavior.hkx
+  }
+one #Sample$16
+  priority=7 hkbStateMachineStateInfo {
+    variableBindingSet: null
+    listeners: []
+    enterNotifyEvents: null
+    exitNotifyEvents: null
+    transitions: null
+    generator: #Sample$15
+    name: FNIS_State#Sample$16
+    stateId: 1337471554
+    probability: 1.000000
+    enable: true
+  }
+one #Sample$2
+  priority=7 BSSynchronizedClipGenerator {
+    variableBindingSet: null
+    userData: 0
+    name: sample_kill
+    pClipGenerator: #Sample$3
+    SyncAnimPrefix: 2_
+    bSyncClipIgnoreMarkPlacement: false
+    fGetToMarkTime: 0.000000
+    fMarkErrorThreshold: 0.100000
+    bLeadCharacter: true
+    bReorientSupportChar: true
+    bApplyMotionFromRoot: false
+    sAnimationBindingIndex: -1
+  }
+one #Sample$3
+  priority=7 hkbClipGenerator {
+    variableBindingSet: null
+    userData: 0
+    name: Paired_FNIS_Sample_sample_kill
+    animationName: Animations\Sample\sample_kill.hkx
+    triggers: #Sample$4
+    cropStartAmountLocalTime: 0.000000
+    cropEndAmountLocalTime: 0.000000
+    startTime: 0.000000
+    playbackSpeed: 1.000000
+    enforcedDuration: 0.000000
+    userControlledTimeFraction: 0.000000
+    animationBindingIndex: -1
+    mode: MODE_SINGLE_PLAY
+    flags: 0
+  }
+one #Sample$4
+  priority=7 hkbClipTriggerArray {
+    triggers: [{localTime: 0.000000, event: {id: $eventID[2_KillMoveStart]$, payload: null}, relativeToEndOfClip: false, acyclic: false, isAnnotation: false}, {localTime: 1.500000, event: {id: $eventID[sound.play]$, payload: null}, relativeToEndOfClip: false, acyclic: false, isAnnotation: false}, {localTime: 3.500000, event: {id: $eventID[2_KillMoveEnd]$, payload: null}, relativeToEndOfClip: false, acyclic: false, isAnnotation: false}, {localTime: 3.500000, event: {id: $eventID[2_KillActor]$, payload: null}, relativeToEndOfClip: false, acyclic: false, isAnnotation: false}, {localTime: 3.500000, event: {id: $eventID[2_PairEnd]$, payload: null}, relativeToEndOfClip: false, acyclic: false, isAnnotation: false}]
+  }
+one #Sample$5
+  priority=7 hkbStateMachineStateInfo {
+    variableBindingSet: null
+    listeners: []
+    enterNotifyEvents: #Sample$6
+    exitNotifyEvents: #Sample$7
+    transitions: #Sample$8
+    generator: #Sample$10
+    name: FNIS_Sample_sample_kill_Paired
+    stateId: 185443065
+    probability: 1.000000
+    enable: true
+  }
+one #Sample$6
+  priority=7 hkbStateMachineEventPropertyArray {
+    events: [{id: $eventID[HeadTrackingOff]$, payload: null}, {id: $eventID[AddRagdollToWorld]$, payload: null}]
+  }
+one #Sample$7
+  priority=7 hkbStateMachineEventPropertyArray {
+    events: [{id: $eventID[returnToDefault]$, payload: null}]
+  }
+one #Sample$8
+  priority=7 hkbStateMachineTransitionInfoArray {
+    transitions: [{triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #Sample$9, condition: null, eventId: $eventID[pairedStop]$, toStateId: 2, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_DISABLE_CONDITION}, {triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #Sample$9, condition: null, eventId: $eventID[2_pairedStop]$, toStateId: 2, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_DISABLE_CONDITION}]
+  }
+one #Sample$9
+  priority=7 hkbBlendingTransitionEffect {
+    variableBindingSet: null
+    userData: 0
+    name: FNIS_Sample_sample_kill_ExitBlend
+    selfTransitionMode: SELF_TRANSITION_MODE_CONTINUE_IF_CYCLIC_BLEND_IF_ACYCLIC
+    eventMode: EVENT_MODE_PROCESS_ALL
+    duration: 0.200000
+    toGeneratorStartTimeFraction: 0.000000
+    flags: FLAG_IGNORE_FROM_WORLD_FROM_MODEL
+    endMode: END_MODE_NONE
+    blendCurve: BLEND_CURVE_SMOOTH
+  }
+seq #0099/hkbBehaviorGraphStringData/eventNames
+  priority=7 push [
+    sample_kill
+    2_PairEnd
+    2_KillMoveStart
+    2_KillMoveEnd
+    2_KillActor
+    sound.play
+    HeadTrackingOff
+    AddRagdollToWorld
+    returnToDefault
+    pairedStop
+    2_pairedStop
+  ]
+seq #0101/hkbBehaviorGraphData/eventInfos
+  priority=7 push [
+    {flags: 0}
+    {flags: 0}
+    {flags: 0}
+    {flags: 0}
+    {flags: 0}
+    {flags: 0}
+    {flags: 0}
+    {flags: 0}
+    {flags: 0}
+    {flags: 0}
+    {flags: 0}
+  ]
+seq #1294/hkbStateMachine/states
+  priority=7 push [
+    #Sample$5
+  ]
+seq #1314/hkbStateMachine/states
+  priority=7 push [
+    #Sample$16
+  ]
+# template meshes/actors/falmer/characters/falmer.bin
+seq #0029/hkbCharacterStringData/animationNames
+  priority=7 push [
+    Animations\Sample\sample_kill.hkx
+  ]
+# index meshes/actors/falmer/behaviors/falmerbehavior.bin BehaviorIndexes { string_data: "#0099", behavior_graph: Some("#0101") }
+# asdsf AsdsfPatch { target: "FalmerProjectData~FalmerProject", id: "Sample", priority: 7, patch: EditSet { file_name: "BaseSet.txt", patch: SetPatch { triggers: ListPatch { fields: [], entries: [] }, conditions: ListPatch { fields: [], entries: [] }, attacks: ListPatch { fields: [], entries: [] }, clip_names: {}, anim_infos: ListPatch { fields: [], entries: [Ranked { priority: 7, value: Push { values: [AnimInfo { hashed_path: 2461405154, hashed_file_name: 3499673032, ascii_extension: 7891816 }] } }] } } } }
+# next class #Sample$17

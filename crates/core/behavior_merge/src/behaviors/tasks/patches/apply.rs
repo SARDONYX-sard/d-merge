@@ -21,10 +21,10 @@ pub(crate) fn apply_patches<'a>(
     config: &Config,
 ) -> Vec<Error> {
     if config.debug.output_patch_json
-        && let Err(err) = write_debug_json_patch(&config.output_dir, key, &patches)
+        && let Err(_error) = write_debug_json_patch(&config.output_dir, key, &patches)
     {
         #[cfg(feature = "tracing")]
-        tracing::error!("{err}");
+        tracing::error!("{_error}");
     }
 
     let HkxPatchMaps { one: one_patch_map, seq: seq_patch_map } = patches;

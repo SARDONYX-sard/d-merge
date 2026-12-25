@@ -287,8 +287,8 @@ seq #0029/hkbCharacterStringData/animationNames
   ]
 # index meshes/actors/character/behaviors/0_master.bin BehaviorIndexes { string_data: "#0106", behavior_graph: Some("#0108") }
 # index meshes/actors/character/behaviors/mt_behavior.bin BehaviorIndexes { string_data: "#0083", behavior_graph: Some("#0085") }
-# adsf AdsfPatch { target: "DefaultMale~1", id: "Sample", priority: 7, patch: AddClip(Clip { name: "sample_walk", clip_id: "#FNIS_Sample$1", play_back_speed: "1", crop_start_local_time: "0", crop_end_local_time: "0", trigger_names: [] }) }
+# adsf AdsfPatch { target: "DefaultMale~1", id: "Sample", priority: 7, patch: AddClip(Clip { name: "Sample_sample_walk", clip_id: "#FNIS_Sample$1", play_back_speed: "1", crop_start_local_time: "0", crop_end_local_time: "0", trigger_names: [] }) }
 # adsf AdsfPatch { target: "DefaultMale~1", id: "Sample", priority: 7, patch: AddMotion(Motion { clip_id: "#FNIS_Sample$1", duration: "3.5", translations: [Key { time: "2.9333", text: "0 0 30" }, Key { time: "3.5", text: "1 2 40" }], rotations: [Key { time: "2.9333", text: "0 0 0.000000 1.000000" }, Key { time: "3.5", text: "0 0 0.7 0.7" }] }) }
-# adsf AdsfPatch { target: "DefaultFemale~1", id: "Sample", priority: 7, patch: AddClip(Clip { name: "sample_walk", clip_id: "#FNIS_Sample$1", play_back_speed: "1", crop_start_local_time: "0", crop_end_local_time: "0", trigger_names: [] }) }
+# adsf AdsfPatch { target: "DefaultFemale~1", id: "Sample", priority: 7, patch: AddClip(Clip { name: "Sample_sample_walk", clip_id: "#FNIS_Sample$1", play_back_speed: "1", crop_start_local_time: "0", crop_end_local_time: "0", trigger_names: [] }) }
 # adsf AdsfPatch { target: "DefaultFemale~1", id: "Sample", priority: 7, patch: AddMotion(Motion { clip_id: "#FNIS_Sample$1", duration: "3.5", translations: [Key { time: "2.9333", text: "0 0 30" }, Key { time: "3.5", text: "1 2 40" }], rotations: [Key { time: "2.9333", text: "0 0 0.000000 1.000000" }, Key { time: "3.5", text: "0 0 0.7 0.7" }] }) }
 # next class #Sample$3

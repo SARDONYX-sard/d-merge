@@ -2,6 +2,7 @@ mod alternate;
 mod anim_var;
 mod chair;
 mod classes;
+mod creature_paired;
 mod dummy_esp;
 mod furniture;
 mod gen_list_patch;
@@ -14,6 +15,7 @@ mod pair;
 mod skeleton_arm_fix;
 #[cfg(test)]
 pub(crate) mod snapshot_tests;
+mod way_back;
 
 use std::borrow::Cow;
 
@@ -28,6 +30,7 @@ use winnow::Parser;
 pub use self::io_jobs::FNISIoJobRunner;
 use self::{
     classes::StateInfo,
+    creature_paired::NestedBehavior,
     gen_list_patch::{OneListPatch, generate_patch},
     generated_behaviors::{BehaviorEntry, DEFAULT_FEMALE, DRAUGR_SKELETON},
     global::{
@@ -44,7 +47,7 @@ use crate::{
     config::{Config, ReportType, StatusReportCounter},
     errors::{Error, FailedParseFnisModListSnafu},
     patches::{BehaviorIndexMap, BehaviorIndexes, BehaviorPatchesMap, PatchCollection},
-    template_key::{THREAD_PERSON_0_MASTER_KEY, THREAD_PERSON_MT_BEHAVIOR_KEY},
+    template_key::{THREAD_PERSON_0_MASTER_KEY, THREAD_PERSON_MT_BEHAVIOR_KEY, TemplateKey},
 };
 
 /// What a mod does at one place, and the mod's priority.
@@ -172,6 +175,7 @@ pub fn collect_borrowed_patches<'a>(
         .reduce(LocalAgg::new, |a, b| a.merge(b));
 
     add_global_patches(&mut borrowed_patches, furniture_groups);
+    way_back::add_ways_back(&mut borrowed_patches);
 
     let aa_base_map = apply_alternate_animations(&mut borrowed_patches, &conversion_jobs, config, &mut errors);
     #[cfg(feature = "tracing")]
@@ -215,12 +219,16 @@ fn add_one_list<'a>(
         seq_master_patches,
         one_mt_behavior_patches,
         seq_mt_behavior_patches,
+        nested_behavior_patches,
         furniture_group_root_indexes,
         mut conversion_jobs,
     } = patches;
 
     if owned_data.behavior_entry.is_3rd_person_character() {
         add_mt_behavior_patches(acc, one_mt_behavior_patches, seq_mt_behavior_patches);
+    }
+    for (behavior, one, seq) in nested_behavior_patches {
+        add_nested_behavior_patches(acc, behavior, one, seq);
     }
     add_master_patches(acc, owned_data, one_master_patches, seq_master_patches, events);
 
@@ -252,6 +260,24 @@ fn add_mt_behavior_patches<'a>(acc: &mut LocalAgg<'a>, one: Patches<'a>, seq: Pa
     });
 
     entry.extend(one);
+    entry.extend(seq);
+}
+
+/// Adds patches to a behavior that the master behavior refers to, e.g. `quadrupedbehavior.xml` of the bear.
+fn add_nested_behavior_patches<'a>(
+    acc: &mut LocalAgg<'a>,
+    behavior: &'static NestedBehavior,
+    one: Patches<'a>,
+    seq: Patches<'a>,
+) {
+    // Safety: the path of a template of the game.
+    let key = unsafe { TemplateKey::new_unchecked(Cow::Borrowed(behavior.template)) };
+    acc.behavior_index_map.0.entry(key.clone()).or_insert(BehaviorIndexes {
+        string_data: Cow::Borrowed(behavior.string_data_index),
+        behavior_graph: Some(Cow::Borrowed(behavior.behavior_graph_index)),
+    });
+    let entry = acc.borrowed_patches.0.entry(key).or_default();
+    entry.one.extend_unique(one);
     entry.extend(seq);
 }
 

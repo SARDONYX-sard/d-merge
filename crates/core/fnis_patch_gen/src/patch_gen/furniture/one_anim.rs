@@ -93,11 +93,14 @@ pub(super) fn new_furniture_one_anim_patches<'a>(
     let mut seq_patches = vec![];
 
     seq_patches.extend({
-        let events: Vec<Cow<'a, str>> = if matches!(current_phase, FurniturePhase::End(_)) {
+        let mut events: Vec<Cow<'a, str>> = if matches!(current_phase, FurniturePhase::End(_)) {
             vec![event_name.into(), format!("{}_DONE", event_name).into()]
         } else {
             vec![event_name.into()]
         };
+        // The clip sends the events of `-T` (see `new_values_from_triggers`), so the behavior must have them:
+        // FNIS adds them to `eventNames` too (`$aae$` of `mt_behavior_TEMPLATE.txt`).
+        events.extend(animation.flag_set.triggers.iter().map(|trigger| Cow::Borrowed(trigger.event)));
 
         new_push_events_seq_patch(events, "#0083", "#0085", priority)
     });

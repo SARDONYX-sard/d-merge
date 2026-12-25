@@ -1,0 +1,102 @@
+# template meshes/actors/troll/behaviors/trollbehavior.bin
+one #0271/hkbStateMachineTransitionInfoArray/transitions/[4]/flags
+  priority=0 FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION
+one #Sample$1
+  priority=7 hkbStateMachineStateInfo {
+    variableBindingSet: null
+    listeners: []
+    enterNotifyEvents: null
+    exitNotifyEvents: null
+    transitions: null
+    generator: #Sample$2
+    name: FNIS_Sample_sample_pair
+    stateId: 1175328836
+    probability: 1.000000
+    enable: true
+  }
+one #Sample$2
+  priority=7 BSSynchronizedClipGenerator {
+    variableBindingSet: null
+    userData: 0
+    name: sample_pair
+    pClipGenerator: #Sample$3
+    SyncAnimPrefix: 2_
+    bSyncClipIgnoreMarkPlacement: false
+    fGetToMarkTime: 0.000000
+    fMarkErrorThreshold: 0.100000
+    bLeadCharacter: true
+    bReorientSupportChar: true
+    bApplyMotionFromRoot: false
+    sAnimationBindingIndex: -1
+  }
+one #Sample$3
+  priority=7 hkbClipGenerator {
+    variableBindingSet: null
+    userData: 0
+    name: Paired_FNIS_Sample_sample_pair
+    animationName: Animations\Sample\sample_pair.hkx
+    triggers: #Sample$4
+    cropStartAmountLocalTime: 0.000000
+    cropEndAmountLocalTime: 0.000000
+    startTime: 0.000000
+    playbackSpeed: 1.000000
+    enforcedDuration: 0.000000
+    userControlledTimeFraction: 0.000000
+    animationBindingIndex: -1
+    mode: MODE_SINGLE_PLAY
+    flags: 0
+  }
+one #Sample$4
+  priority=7 hkbClipTriggerArray {
+    triggers: [{localTime: 2.000000, event: {id: $eventID[2_PairEnd]$, payload: null}, relativeToEndOfClip: false, acyclic: false, isAnnotation: false}]
+  }
+one #Sample$5
+  priority=7 hkbBehaviorReferenceGenerator {
+    variableBindingSet: null
+    userData: 0
+    name: FNIS_ROOT_BFR_Sample_7
+    behaviorName: Behaviors\FNIS_Sample_Behavior.hkx
+  }
+one #Sample$6
+  priority=7 hkbStateMachineStateInfo {
+    variableBindingSet: null
+    listeners: []
+    enterNotifyEvents: null
+    exitNotifyEvents: null
+    transitions: null
+    generator: #Sample$5
+    name: FNIS_State#Sample$6
+    stateId: 823950850
+    probability: 1.000000
+    enable: true
+  }
+seq #0089/hkbBehaviorGraphStringData/eventNames
+  priority=7 push [
+    sample_pair
+    2_PairEnd
+  ]
+seq #0091/hkbBehaviorGraphData/eventInfos
+  priority=7 push [
+    {flags: 0}
+    {flags: 0}
+  ]
+seq #0193/hkbStateMachineTransitionInfoArray/transitions
+  priority=7 push [
+    {triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: null, condition: null, eventId: $eventID[sample_pair]$, toStateId: 1175328836, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION}
+  ]
+seq #0216/hkbStateMachine/states
+  priority=7 push [
+    #Sample$1
+  ]
+seq #0724/hkbStateMachine/states
+  priority=7 push [
+    #Sample$6
+  ]
+# template meshes/actors/troll/characters/troll.bin
+seq #0029/hkbCharacterStringData/animationNames
+  priority=7 push [
+    Animations\Sample\sample_pair.hkx
+  ]
+# index meshes/actors/troll/behaviors/trollbehavior.bin BehaviorIndexes { string_data: "#0089", behavior_graph: Some("#0091") }
+# asdsf AsdsfPatch { target: "TrollProjectData~TrollProject", id: "Sample", priority: 7, patch: EditSet { file_name: "FullCharacter.txt", patch: SetPatch { triggers: ListPatch { fields: [], entries: [] }, conditions: ListPatch { fields: [], entries: [] }, attacks: ListPatch { fields: [], entries: [] }, clip_names: {}, anim_infos: ListPatch { fields: [], entries: [Ranked { priority: 7, value: Push { values: [AnimInfo { hashed_path: 967053393, hashed_file_name: 3739979208, ascii_extension: 7891816 }] } }] } } } }
+# next class #Sample$7

@@ -12,7 +12,7 @@ use fnis_list::{
 use rayon::prelude::*;
 use skyrim_anim_data::{
     adsf::{Clip, Key, Motion},
-    asdsf::{AnimInfo, AnimSet},
+    asdsf::{AnimInfo, AnimSet, SetPatch},
 };
 
 use crate::{
@@ -21,9 +21,18 @@ use crate::{
     collect::owned::OwnedFnisInjection,
     errors::FnisPatchGenerationError,
     patch_gen::{
-        Patches, anim_var::new_push_anim_vars_patch, chair::new_chair_patches,
-        furniture::one_group::new_furniture_one_group_patches, io_jobs::AnimIoJob, kill_move::new_kill_patches,
-        offset_arm::new_offset_arm_patches, pair::new_pair_patches,
+        Patches,
+        anim_var::new_push_anim_vars_patch,
+        chair::new_chair_patches,
+        creature_paired::{
+            KillMoveHost, KillMovePlace, NestedBehavior, creature_kill_moves, new_creature_paired_patches,
+        },
+        furniture::one_group::new_furniture_one_group_patches,
+        generated_behaviors::DRAUGR_SKELETON,
+        io_jobs::AnimIoJob,
+        kill_move::new_kill_patches,
+        offset_arm::new_offset_arm_patches,
+        pair::new_pair_patches,
     },
 };
 
@@ -68,6 +77,10 @@ pub(super) struct OneListPatch<'a> {
     /// Add/Replace/Remove array field patches to master file(e.g. `mt_behavior.xml`).
     pub seq_mt_behavior_patches: Patches<'a>,
 
+    /// Add/Replace one field/class, then array field patches to a behavior that the master refers to
+    /// (e.g. `quadrupedbehavior.xml` of the bear).
+    pub nested_behavior_patches: Vec<(&'static NestedBehavior, Patches<'a>, Patches<'a>)>,
+
     /// One group of furniture syntax must be pushed to the states of the Furniture root.
     /// Therefore, it is placed here to be pushed when the furniture root is generated.
     pub furniture_group_root_indexes: Vec<&'a str>,
@@ -92,6 +105,7 @@ pub(super) fn generate_patch<'a>(
     let mut seq_master_patches = vec![];
     let mut one_mt_behavior_patches = vec![];
     let mut seq_mt_behavior_patches = vec![];
+    let mut nested_behavior_patches = vec![];
     let mut furniture_group_root_indexes = vec![];
     let mut conversion_jobs = vec![];
 
@@ -110,9 +124,33 @@ pub(super) fn generate_patch<'a>(
             SyntaxPattern::PairAndKillMove(paired_and_kill_anim) => {
                 // NOTE: It seems FNIS doesn't support `_1stperson` kill moves.
                 if owned_data.behavior_entry.behavior_object != "character" {
-                    return Err(FnisPatchGenerationError::UnsupportedPairAndKillMoveForCreature {
-                        path: owned_data.to_list_path(),
-                    });
+                    // A creature as the second actor: see `creature_paired`. Not FNIS: it has no such lines.
+                    let Some(kill_moves) = creature_kill_moves(owned_data.behavior_entry.behavior_object) else {
+                        return Err(FnisPatchGenerationError::UnsupportedPairAndKillMoveForCreature {
+                            path: owned_data.to_list_path(),
+                        });
+                    };
+                    if paired_and_kill_anim.flag_set.flags.should_check_anim_file() {
+                        all_anim_files.insert(paired_and_kill_anim.anim_file);
+                    }
+                    all_asdsf_patches.extend(new_creature_asdsf_patch(
+                        owned_data,
+                        kill_moves.anim_set,
+                        paired_and_kill_anim.anim_file,
+                    ));
+                    let (one, seq) = new_creature_paired_patches(&paired_and_kill_anim, kill_moves.place, owned_data);
+                    if let KillMovePlace::Host(KillMoveHost { behavior: Some(nested), .. }) = kill_moves.place {
+                        // The master behavior is what the game and scripts talk to: it needs the events too.
+                        all_events.insert(Cow::Borrowed(paired_and_kill_anim.anim_event));
+                        all_events.extend(
+                            paired_and_kill_anim.flag_set.triggers.iter().map(|trigger| Cow::Borrowed(trigger.event)),
+                        );
+                        nested_behavior_patches.push((nested, one, seq));
+                    } else {
+                        one_master_patches.par_extend(one);
+                        seq_master_patches.par_extend(seq);
+                    }
+                    continue;
                 }
 
                 let FNISPairedAndKillAnimation { kind, flag_set, anim_file, anim_event, .. } = &paired_and_kill_anim;
@@ -201,7 +239,10 @@ pub(super) fn generate_patch<'a>(
                     all_anim_files.insert(*anim_file);
                 }
                 // NOTE: According to the log, FNIS does not register events in `Basic`/`Sequenced`.
-                all_events.insert(anim_event_hack(&owned_data.namespace, anim_event));
+                all_events.insert(Cow::Borrowed(*anim_event));
+                // The events of `-T`: the mod's behavior sends them, and a script can only wait for an event
+                // that the master has. FNIS adds them: `$aae$` (additional AnimEvents) of `0_master_TEMPLATE.txt`.
+                all_events.extend(flag_set.triggers.iter().map(|trigger| Cow::Borrowed(trigger.event)));
 
                 all_adsf_patches.extend(new_adsf_patch(owned_data, fnis_animation));
             }
@@ -217,6 +258,7 @@ pub(super) fn generate_patch<'a>(
         seq_master_patches,
         one_mt_behavior_patches,
         seq_mt_behavior_patches,
+        nested_behavior_patches,
         furniture_group_root_indexes,
         conversion_jobs,
     })
@@ -239,6 +281,10 @@ fn collect_seq_patch<'a>(
                 files.insert(*anim_file);
             }
             events.insert(Cow::Borrowed(*anim_event));
+            // See `Basic`: the events of `-T`.
+            for trigger in &flag_set.triggers {
+                events.insert(Cow::Borrowed(trigger.event));
+            }
 
             new_adsf_patch(owned_data, fnis_animation)
         })
@@ -247,25 +293,25 @@ fn collect_seq_patch<'a>(
     (files, events, adsf_patches)
 }
 
-/// HACK:
-/// Animation event name registered in behavior graph:
+/// The name of the clip generator that FNIS for modders writes: the game finds the motion of a clip by it.
 ///
-/// | Correct                       | Wrong               |
-/// |-------------------------------|---------------------|
-/// | `FNISFlyer_FNISfl_BackUp2_fm` | `FNISfl_BackUp2_fm` |
+/// `$M1$_$FXb$` of its `FNIS_Behavior_TEMPLATE.txt`: the namespace, then the file without its extension. Not the
+/// event, which may have another name.
 ///
-/// - FNIS_*_List.txt entry: `+ FNISfl_BackUp2 FNISfl_BackUp2.hkx`
-/// - At least for FNISFlyer, FNIS prepends `<namespace>_` at behavior
-///   generation time (confirmed from FNIS-generated behavior output)
-///   Whether this applies to other mods is not yet verified.
-fn anim_event_hack<'a>(namespace: &str, anim_event: &'a str) -> Cow<'a, str> {
-    if namespace == "FNISFlyer" { Cow::Owned(format!("{namespace}_{anim_event}")) } else { Cow::Borrowed(anim_event) }
+/// Without the namespace, the actor does not move (found with FNIS Flyer). Events never have it: neither in the behavior
+/// of a mod nor in its scripts.
+///
+/// e.g. `FNISFlyer`, `FNISfl_BackUp2_fm.hkx` -> `FNISFlyer_FNISfl_BackUp2_fm`
+fn clip_name(namespace: &str, anim_file: &str) -> String {
+    let file = anim_file.rsplit(['\\', '/']).next().unwrap_or(anim_file);
+    let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
+    format!("{namespace}_{stem}")
 }
 
 fn new_adsf_patch<'a>(owned_data: &'a OwnedFnisInjection, fnis_animation: FNISAnimation<'a>) -> Vec<AdsfPatch<'a>> {
     use crate::adsf::PatchKind;
 
-    let FNISAnimation { flag_set, anim_event, motions, rotations, .. } = fnis_animation;
+    let FNISAnimation { flag_set, anim_file, motions, rotations, .. } = fnis_animation;
 
     // Since there is no need to output adsf if there are no rotation (RD) or motion (MD) syntaxes,
     // skip it.
@@ -275,14 +321,13 @@ fn new_adsf_patch<'a>(owned_data: &'a OwnedFnisInjection, fnis_animation: FNISAn
 
     let priority = owned_data.priority;
     let namespace = &owned_data.namespace;
-    let anim_event = anim_event_hack(namespace, anim_event);
 
     // To link them, `translation` and `rotation` must always use the same ID.
     // use Nemesis variable(`ALltAdsf` is implemented to automatically assign IDs during serialization, so it's fine.)
     let clip_id: Cow<'a, str> = Cow::Borrowed(owned_data.next_adsf_id());
 
     let anim_block = PatchKind::AddClip(Clip {
-        name: anim_event,
+        name: Cow::Owned(clip_name(namespace, anim_file)),
         clip_id: clip_id.clone(),
         play_back_speed: Cow::Borrowed("1"),
         crop_start_local_time: Cow::Borrowed("0"),
@@ -349,15 +394,7 @@ fn new_asdsf_patch<'a>(
     let priority = owned_data.priority;
     let namespace = &owned_data.namespace;
 
-    // NOTE: need lowercase
-    let lower_anim_file = format!("meshes\\actors\\character\\animations\\{namespace}\\{anim_file}").to_lowercase();
-    let (parent, file_stem) = split_game_path(&lower_anim_file);
-
-    let anim_info = AnimInfo {
-        hashed_path: skyrim_crc::calc_crc32(parent),
-        hashed_file_name: skyrim_crc::calc_crc32(file_stem),
-        ascii_extension: AnimInfo::HKX,
-    };
+    let anim_info = new_anim_info(owned_data, anim_file);
 
     // It seems there's no problem with using the same ID for both players and NPCs.
     let id = owned_data.next_asdsf_id();
@@ -389,6 +426,52 @@ fn new_asdsf_patch<'a>(
         AsdsfPatch { target: "DefaultMaleData~DefaultMale", id: namespace, priority, patch: npc_patch },
         AsdsfPatch { target: "DefaultMaleData~DefaultMale", id: namespace, priority, patch: player_patch },
     ]
+}
+
+/// An animation of the list file, as `animationsetdatasinglefile.txt` has it.
+fn new_anim_info(owned_data: &OwnedFnisInjection, anim_file: &str) -> AnimInfo {
+    let base_dir = owned_data.behavior_entry.base_dir.replace('/', "\\");
+    let namespace = &owned_data.namespace;
+
+    // NOTE: need lowercase
+    let lower_anim_file = format!("meshes\\{base_dir}\\animations\\{namespace}\\{anim_file}").to_lowercase();
+    let (parent, file_stem) = split_game_path(&lower_anim_file);
+
+    AnimInfo {
+        hashed_path: skyrim_crc::calc_crc32(parent),
+        hashed_file_name: skyrim_crc::calc_crc32(file_stem),
+        ascii_extension: AnimInfo::HKX,
+    }
+}
+
+/// A creature has the files of its kill moves in the set that is always there, not in one for each event as
+/// a human: most creatures have only that set.
+fn new_creature_asdsf_patch<'a>(
+    owned_data: &'a OwnedFnisInjection,
+    anim_set: &'static str,
+    anim_file: &str,
+) -> Vec<AsdsfPatch<'a>> {
+    let anim_info = new_anim_info(owned_data, anim_file);
+    let priority = owned_data.priority;
+
+    let entry = owned_data.behavior_entry;
+    let skeleton = entry.is_draugr().then_some(DRAUGR_SKELETON.anim_data_key);
+    core::iter::once(entry.anim_data_key)
+        .chain(skeleton)
+        .map(|key| {
+            // `TrollProject~1` -> `TrollProjectData~TrollProject`
+            let project = key.split_once('~').map_or(key, |(project, _)| project);
+            AsdsfPatch {
+                target: owned_data.keep(format!("{project}Data~{project}")),
+                id: &owned_data.namespace,
+                priority,
+                patch: crate::asdsf::PatchKind::EditSet {
+                    file_name: anim_set,
+                    patch: SetPatch::push_anim_infos(vec![anim_info], priority),
+                },
+            }
+        })
+        .collect()
 }
 
 /// Splits a path as the game writes it into its directory and the file name without its extension.

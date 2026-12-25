@@ -22,7 +22,7 @@ use hkx_patch::{Edit, Place, Value, field_text};
 
 use super::{
     collect_borrowed_patches,
-    generated_behaviors::{CREATURES, HUMANOID},
+    generated_behaviors::{CREATURES, HUMANOID, SKELETONS},
 };
 use crate::{
     adsf::AdsfPatch, asdsf::AsdsfPatch, collect::owned::OwnedFnisInjection, config::Config, patches::PatchCollection,
@@ -108,6 +108,7 @@ fn injection(list_content: &str, behavior_object: &str, namespace: &str) -> Owne
     let behavior_entry = HUMANOID
         .get(behavior_object)
         .or_else(|| CREATURES.get(behavior_object))
+        .or_else(|| SKELETONS.get(behavior_object))
         .unwrap_or_else(|| panic!("unknown behavior object: {behavior_object}"));
     OwnedFnisInjection::new(
         Path::new("meshes/actors/character/animations").join(namespace),
@@ -180,6 +181,62 @@ fn snapshot_basic_of_the_first_person() {
 #[test]
 fn snapshot_basic_of_a_creature() {
     check("basic_creature", "b sample_idle sample_idle.hkx\n", "draugr");
+}
+
+/// Without its way back, the troll plays an animation only once. See `way_back`.
+#[test]
+fn snapshot_basic_of_a_troll() {
+    check("basic_troll", "b sample_idle sample_idle.hkx\n", "troll");
+}
+
+/// The behaviors of mods for the chaurus end with an event that the game does not have. See `way_back`.
+#[test]
+fn snapshot_basic_of_a_chaurus() {
+    check("basic_chaurus", "b sample_idle sample_idle.hkx\n", "chaurus");
+}
+
+#[test]
+fn the_way_back_is_added_once_for_all_mods() {
+    let list = "b sample_idle sample_idle.hkx\n";
+    for creature in ["troll", "dwarvenspider"] {
+        let injections = [injection(list, creature, "One"), injection(list, creature, "Two")];
+        let config = Config::default();
+        let (patches, adsf, asdsf, _jobs, errors) = collect_borrowed_patches(&injections, &config);
+        let dump = dump(&patches, &adsf, &asdsf, &errors);
+        assert_eq!(dump.matches("/flags").count(), 1, "{dump}");
+        let of_fnis = usize::from(creature == "dwarvenspider");
+        assert_eq!(dump.lines().filter(|line| line.trim() == "FNISDefault").count(), of_fnis, "{dump}");
+    }
+}
+
+/// The creature as the second actor, in the state machine of its kill moves. See `creature_paired`.
+#[test]
+fn snapshot_kill_move_of_a_creature() {
+    check("kill_move_creature", "km -D3.5,Tsound.play/1.5 sample_kill sample_kill.hkx\n", "troll");
+}
+
+#[test]
+fn snapshot_paired_of_a_creature() {
+    check("paired_creature", "pa -D2.0 sample_pair sample_pair.hkx\n", "troll");
+}
+
+/// A state of its own beside that of the kill moves of the game.
+#[test]
+fn snapshot_kill_move_of_a_falmer() {
+    check("kill_move_falmer", "km -D3.5,Tsound.play/1.5 sample_kill sample_kill.hkx\n", "falmer");
+}
+
+/// The same in `quadrupedbehavior`. The master has only the events.
+#[test]
+fn snapshot_paired_of_a_quadruped() {
+    check("paired_quadruped", "pa -D2.0,Tsound.play/1.5 sample_pair sample_pair.hkx\n", "bear");
+}
+
+/// A creature without kill moves in the game: an error.
+#[test]
+fn a_kill_move_of_an_unknown_creature_is_an_error() {
+    let dump = generated("km -D3.5 sample_kill sample_kill.hkx\n", "chicken");
+    assert!(dump.contains("# error "), "{dump}");
 }
 
 #[test]
@@ -316,6 +373,26 @@ mod as_fnis {
         rest.split([',', '\n', ' ', '}']).next().unwrap()
     }
 
+    /// Else FNIS Flyer does not move in the game. Its scripts send the event as it is in the list.
+    #[test]
+    fn the_clips_of_fnis_flyer_have_its_namespace_in_front_but_not_its_events() {
+        let list = "b FNISfl_ToggleACon_Fwd FNISfl_Fwd1_acon.hkx\nMD 1.5 0 30 0\n";
+        let injections = [injection(list, "character", "FNISFlyer")];
+        let config = Config::default();
+        let (patches, adsf, asdsf, _jobs, errors) = collect_borrowed_patches(&injections, &config);
+        let dump = dump(&patches, &adsf, &asdsf, &errors);
+
+        assert!(dump.lines().any(|line| line.trim() == "FNISfl_ToggleACon_Fwd"), "{dump}");
+        assert!(!dump.contains("FNISFlyer_FNISfl_ToggleACon_Fwd"), "{dump}");
+        assert_eq!(value(&dump, &["AddClip(Clip {"], "name: "), "\"FNISFlyer_FNISfl_Fwd1_acon\"");
+    }
+
+    #[test]
+    fn a_motion_is_of_the_clip_named_by_its_file() {
+        let dump = generated("b sample_event other_file.hkx\nMD 1.5 0 30 0\n", "character");
+        assert_eq!(value(&dump, &["AddClip(Clip {"], "name: "), "\"Sample_other_file\"");
+    }
+
     #[test]
     fn the_plain_event_of_a_pair_is_the_npcs() {
         for (kind, transitions) in [("km", "#0789"), ("pa", "#0725")] {
@@ -344,5 +421,25 @@ mod as_fnis {
     fn a_real_variable_is_its_bits() {
         let dump = generated("AnimVar Sample REAL 1.5\n", "character");
         assert_eq!(value(&dump, &["/wordVariableValues"], "value: "), "1069547520"); // 0x3FC00000
+    }
+}
+
+/// `anim_data_key` is written by hand: a wrong one sends the motion of a creature to another one.
+#[test]
+fn the_animation_data_of_a_behavior_is_of_a_project_in_its_folder() {
+    let projects = skyrim_anim_data::projects::vanilla_projects();
+    for entry in HUMANOID.values().chain(CREATURES.values()).chain(SKELETONS.values()) {
+        let dir = entry.base_dir.replace('/', "\\");
+        let of_folder: Vec<String> = projects
+            .iter()
+            .filter(|project| project.behavior_path.rsplit_once('\\').is_some_and(|(parent, _)| parent == dir))
+            .map(|project| format!("{}~1", project.name))
+            .collect();
+        assert!(
+            of_folder.iter().any(|key| key == entry.anim_data_key),
+            "{}: {} is not one of {of_folder:?}",
+            entry.behavior_object,
+            entry.anim_data_key
+        );
     }
 }

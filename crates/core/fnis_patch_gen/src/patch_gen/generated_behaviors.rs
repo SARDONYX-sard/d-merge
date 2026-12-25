@@ -250,7 +250,7 @@ pub(crate) static CREATURES: phf::Map<&'static str, BehaviorEntry> = phf::phf_ma
         master_string_data_index: "#0091",
         master_behavior_graph_index: "#0093",
         master_value_set_index: "#0092",
-        anim_data_key: "ChickenProject~1",
+        anim_data_key: "ChaurusProject~1",
     },
     "chaurusflyer" => BehaviorEntry {
         behavior_object: "chaurusflyer",
