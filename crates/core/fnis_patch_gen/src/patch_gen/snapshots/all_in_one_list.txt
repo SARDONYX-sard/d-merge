@@ -961,7 +961,7 @@ one #Sample$15
     syncVariableIndex: -1
     wrapAroundStateId: false
     maxSimultaneousTransitions: 32
-    startStateMode: START_STATE_MODE_DEFAULT
+    startStateMode: START_STATE_MODE_RANDOM
     selfTransitionMode: SELF_TRANSITION_MODE_NO_TRANSITION
     states: [#Sample$16, #Sample$18, #Sample$20]
     wildcardTransitions: #1117
@@ -1180,7 +1180,7 @@ one #Sample$33
   }
 one #Sample$34
   priority=7 hkbClipTriggerArray {
-    triggers: [{localTime: 0.000000, event: {id: $eventID[sample_loop]$, payload: null}, relativeToEndOfClip: false, acyclic: false, isAnnotation: false}]
+    triggers: [{localTime: -0.300000, event: {id: $eventID[sample_loop]$, payload: null}, relativeToEndOfClip: true, acyclic: false, isAnnotation: false}]
   }
 one #Sample$35
   priority=7 hkbStateMachineStateInfo {
@@ -1194,14 +1194,6 @@ one #Sample$35
     stateId: 2
     probability: 1.000000
     enable: true
-  }
-one #Sample$36
-  priority=7 hkbStateMachineEventPropertyArray {
-    events: [{id: 20, payload: null}]
-  }
-one #Sample$37
-  priority=7 hkbStateMachineEventPropertyArray {
-    events: []
   }
 one #Sample$38
   priority=7 hkbStateMachineTransitionInfoArray {
@@ -1257,10 +1249,6 @@ one #Sample$44
     stateId: 3
     probability: 1.000000
     enable: true
-  }
-one #Sample$45
-  priority=7 hkbStateMachineEventPropertyArray {
-    events: [{id: 20, payload: null}]
   }
 one #Sample$46
   priority=7 hkbStateMachineEventPropertyArray {
@@ -1485,4 +1473,8 @@ seq #0029/hkbCharacterStringData/animationNames
 # asdsf AsdsfPatch { target: "DefaultFemaleData~DefaultFemale", id: "Sample", priority: 7, patch: AddSet { file_name: "PlayerFNIS_Sample_2Start.txt", set: AnimSet { triggers: ["pa_sample_kill"], conditions: [], attacks: [], anim_infos: [AnimInfo { hashed_path: 1697945044, hashed_file_name: 3499673032, ascii_extension: 7891816 }] }, replaces: true } }
 # asdsf AsdsfPatch { target: "DefaultMaleData~DefaultMale", id: "Sample", priority: 7, patch: AddSet { file_name: "NPCFNIS_Sample_2Start.txt", set: AnimSet { triggers: ["sample_kill"], conditions: [], attacks: [], anim_infos: [AnimInfo { hashed_path: 1697945044, hashed_file_name: 3499673032, ascii_extension: 7891816 }] }, replaces: true } }
 # asdsf AsdsfPatch { target: "DefaultMaleData~DefaultMale", id: "Sample", priority: 7, patch: AddSet { file_name: "PlayerFNIS_Sample_2Start.txt", set: AnimSet { triggers: ["pa_sample_kill"], conditions: [], attacks: [], anim_infos: [AnimInfo { hashed_path: 1697945044, hashed_file_name: 3499673032, ascii_extension: 7891816 }] }, replaces: true } }
+# asdsf AsdsfPatch { target: "DefaultFemaleData~DefaultFemale", id: "Sample", priority: 7, patch: EditSet { file_name: "H2HDual.txt", patch: SetPatch { triggers: ListPatch { fields: [], entries: [] }, conditions: ListPatch { fields: [], entries: [] }, attacks: ListPatch { fields: [], entries: [] }, clip_names: {}, anim_infos: ListPatch { fields: [], entries: [Ranked { priority: 7, value: Push { values: [AnimInfo { hashed_path: 1697945044, hashed_file_name: 3499673032, ascii_extension: 7891816 }] } }] } } } }
+# asdsf AsdsfPatch { target: "DefaultFemaleData~DefaultFemale", id: "Sample", priority: 7, patch: EditSet { file_name: "H2HSolo.txt", patch: SetPatch { triggers: ListPatch { fields: [], entries: [] }, conditions: ListPatch { fields: [], entries: [] }, attacks: ListPatch { fields: [], entries: [] }, clip_names: {}, anim_infos: ListPatch { fields: [], entries: [Ranked { priority: 7, value: Push { values: [AnimInfo { hashed_path: 1697945044, hashed_file_name: 3499673032, ascii_extension: 7891816 }] } }] } } } }
+# asdsf AsdsfPatch { target: "DefaultMaleData~DefaultMale", id: "Sample", priority: 7, patch: EditSet { file_name: "H2HDual.txt", patch: SetPatch { triggers: ListPatch { fields: [], entries: [] }, conditions: ListPatch { fields: [], entries: [] }, attacks: ListPatch { fields: [], entries: [] }, clip_names: {}, anim_infos: ListPatch { fields: [], entries: [Ranked { priority: 7, value: Push { values: [AnimInfo { hashed_path: 1697945044, hashed_file_name: 3499673032, ascii_extension: 7891816 }] } }] } } } }
+# asdsf AsdsfPatch { target: "DefaultMaleData~DefaultMale", id: "Sample", priority: 7, patch: EditSet { file_name: "H2HSolo.txt", patch: SetPatch { triggers: ListPatch { fields: [], entries: [] }, conditions: ListPatch { fields: [], entries: [] }, attacks: ListPatch { fields: [], entries: [] }, clip_names: {}, anim_infos: ListPatch { fields: [], entries: [Ranked { priority: 7, value: Push { values: [AnimInfo { hashed_path: 1697945044, hashed_file_name: 3499673032, ascii_extension: 7891816 }] } }] } } } }
 # next class #Sample$109

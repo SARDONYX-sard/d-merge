@@ -363,8 +363,8 @@ fn npc_patches<'a>(paired: &PairedAnimation<'a, '_>, one_patches: &mut Patches<'
 
     // $RI+21
     //
-    // NOTE: Although it does not exist in the template,
-    // 956(`2_pairedStop`) was included along with the duration in `temporary_logs`.(0_master_TEMPLATE.txt:5237 )
+    // 956(`2_pairedStop`) is not in the template: FNIS adds `T2_pairedstop/D` to the options of each `pa` when it
+    // reads the list (`ReadAnimationFile` of 7.6).
     one_patches.push(new_clip_trigger_array_patch(
         class_indexes[21],
         &[956],

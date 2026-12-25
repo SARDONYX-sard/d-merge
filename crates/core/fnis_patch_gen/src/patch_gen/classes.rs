@@ -85,6 +85,8 @@ pub(super) struct StateMachine<'a> {
     pub start_state_id: i32,
     /// The event that goes to a random state. `-1`: none.
     pub random_transition_event_id: i32,
+    /// `START_STATE_MODE_DEFAULT`: starts with `start_state_id`. `START_STATE_MODE_RANDOM`: with any of `states`.
+    pub start_state_mode: &'static str,
     /// `hkbStateMachineTransitionInfoArray`: transitions from any state.
     pub wildcard_transitions: &'a str,
 }
@@ -98,6 +100,7 @@ impl Default for StateMachine<'_> {
             variable_binding_set: NULL,
             start_state_id: 0,
             random_transition_event_id: -1,
+            start_state_mode: "START_STATE_MODE_DEFAULT",
             wildcard_transitions: NULL,
         }
     }
@@ -113,6 +116,7 @@ impl<'a> StateMachine<'a> {
             variable_binding_set,
             start_state_id,
             random_transition_event_id,
+            start_state_mode,
             wildcard_transitions,
         } = self;
         new_class_patch(
@@ -136,7 +140,7 @@ impl<'a> StateMachine<'a> {
                 "syncVariableIndex": -1,
                 "wrapAroundStateId": false,
                 "maxSimultaneousTransitions": 32,
-                "startStateMode": "START_STATE_MODE_DEFAULT",
+                "startStateMode": start_state_mode,
                 "selfTransitionMode": "SELF_TRANSITION_MODE_NO_TRANSITION",
                 "states": states,
                 "wildcardTransitions": wildcard_transitions

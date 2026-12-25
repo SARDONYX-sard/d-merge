@@ -35,29 +35,29 @@ one #FNIS_aa_global_auto_gen2534
   priority=0 hkbStateMachineEventPropertyArray {
     events: [{id: 1061, payload: #FNIS_aa_global_auto_gen2531}, {id: 915, payload: null}]
   }
-one #Sample$38
+one #Sample$35
   priority=7 hkbBehaviorReferenceGenerator {
     variableBindingSet: null
     userData: 0
     name: FNIS_ROOT_BFR_Sample_7
     behaviorName: Behaviors\FNIS_Sample_Behavior.hkx
   }
-one #Sample$39
+one #Sample$36
   priority=7 hkbStateMachineStateInfo {
     variableBindingSet: null
     listeners: []
     enterNotifyEvents: null
     exitNotifyEvents: null
     transitions: null
-    generator: #Sample$38
-    name: FNIS_State#Sample$39
-    stateId: 1555784208
+    generator: #Sample$35
+    name: FNIS_State#Sample$36
+    stateId: 1802467349
     probability: 1.000000
     enable: true
   }
 seq #0340/hkbStateMachine/states
   priority=7 push [
-    #Sample$39
+    #Sample$36
   ]
 # template meshes/actors/character/behaviors/mt_behavior.bin
 one #FNIS_aa_global_auto_gen5218
@@ -216,7 +216,7 @@ one #FNIS_fu_global_auto_gen5212
     maxSimultaneousTransitions: 32
     startStateMode: START_STATE_MODE_DEFAULT
     selfTransitionMode: SELF_TRANSITION_MODE_FORCE_TRANSITION_TO_START_STATE
-    states: [#Sample$31]
+    states: [#Sample$29]
     wildcardTransitions: null
   }
 one #FNIS_fu_global_auto_gen5213
@@ -289,14 +289,6 @@ one #Sample$10
     probability: 1.000000
     enable: true
   }
-one #Sample$11
-  priority=7 hkbStateMachineEventPropertyArray {
-    events: [{id: 393, payload: #Sample$29}, {id: 394, payload: #Sample$29}, {id: 20, payload: null}]
-  }
-one #Sample$12
-  priority=7 hkbStateMachineEventPropertyArray {
-    events: [{id: 165, payload: null}]
-  }
 one #Sample$13
   priority=7 hkbStateMachineTransitionInfoArray {
     transitions: [{triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #FNIS_aa_global_auto_gen5235, condition: null, eventId: 152, toStateId: 3, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_DISABLE_CONDITION}]
@@ -327,7 +319,7 @@ one #Sample$19
     variableBindingSet: null
     listeners: []
     enterNotifyEvents: null
-    exitNotifyEvents: null
+    exitNotifyEvents: #Sample$21
     transitions: null
     generator: #Sample$26
     name: sample_exit
@@ -338,10 +330,6 @@ one #Sample$19
 one #Sample$2
   priority=7 hkbStateMachineEventPropertyArray {
     events: [{id: 393, payload: #Sample$28}, {id: 394, payload: #Sample$28}, {id: 20, payload: null}]
-  }
-one #Sample$20
-  priority=7 hkbStateMachineEventPropertyArray {
-    events: [{id: 393, payload: #Sample$30}, {id: 394, payload: #Sample$30}, {id: 20, payload: null}]
   }
 one #Sample$21
   priority=7 hkbStateMachineEventPropertyArray {
@@ -377,35 +365,27 @@ one #Sample$28
     data: _AnimObjectMead
   }
 one #Sample$29
-  priority=7 hkbStringEventPayload {
-    data: _AnimObjectMead
-  }
-one #Sample$3
-  priority=7 hkbStateMachineEventPropertyArray {
-    events: [{id: 165, payload: null}, {id: 14, payload: null}]
-  }
-one #Sample$30
-  priority=7 hkbStringEventPayload {
-    data: _AnimObjectMead
-  }
-one #Sample$31
   priority=7 hkbStateMachineStateInfo {
     variableBindingSet: null
     listeners: []
     enterNotifyEvents: null
     exitNotifyEvents: null
     transitions: null
-    generator: #Sample$35
-    name: FNIS_Furniture66425384_State
-    stateId: 66425384
+    generator: #Sample$33
+    name: FNIS_Furniture1505108327_State
+    stateId: 1505108327
     probability: 1.000000
     enable: true
   }
-one #Sample$35
+one #Sample$3
+  priority=7 hkbStateMachineEventPropertyArray {
+    events: [{id: 14, payload: null}]
+  }
+one #Sample$33
   priority=7 hkbStateMachine {
     variableBindingSet: null
     userData: 0
-    name: FNIS_Furniture66425384_Behavior
+    name: FNIS_Furniture1505108327_Behavior
     eventToSendWhenStateOrTransitionChanges: {id: -1, payload: null}
     startStateChooser: null
     startStateId: 1
@@ -419,15 +399,11 @@ one #Sample$35
     startStateMode: START_STATE_MODE_DEFAULT
     selfTransitionMode: SELF_TRANSITION_MODE_NO_TRANSITION
     states: [#Sample$1, #Sample$10, #Sample$19]
-    wildcardTransitions: #Sample$36
+    wildcardTransitions: #Sample$34
   }
-one #Sample$36
+one #Sample$34
   priority=7 hkbStateMachineTransitionInfoArray {
     transitions: [{triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #FNIS_aa_global_auto_gen5235, condition: null, eventId: $eventID[sample_enter]$, toStateId: 1, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION}, {triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #FNIS_aa_global_auto_gen5235, condition: null, eventId: $eventID[sample_loop]$, toStateId: 2, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION}, {triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #FNIS_aa_global_auto_gen5235, condition: null, eventId: $eventID[sample_exit]$, toStateId: 3, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION}]
-  }
-one #Sample$37
-  priority=7 hkbStringEventPayload {
-    data: _AnimObjectMead
   }
 one #Sample$4
   priority=7 hkbStateMachineTransitionInfoArray {
@@ -452,7 +428,7 @@ one #Sample$8
   }
 one #Sample$9
   priority=7 hkbClipTriggerArray {
-    triggers: [{localTime: 0.000000, event: {id: $eventID[sample_loop]$, payload: null}, relativeToEndOfClip: false, acyclic: false, isAnnotation: false}]
+    triggers: [{localTime: -0.300000, event: {id: $eventID[sample_loop]$, payload: null}, relativeToEndOfClip: true, acyclic: false, isAnnotation: false}]
   }
 seq #0083/hkbBehaviorGraphStringData/eventNames
   priority=7 push [
@@ -478,7 +454,7 @@ seq #0085/hkbBehaviorGraphData/eventInfos
   ]
 seq #0089/hkbStateMachineTransitionInfoArray/transitions
   priority=7 push [
-    {triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #FNIS_fu_global_auto_gen5216, condition: null, eventId: $eventID[sample_enter]$, toStateId: 555, fromNestedStateId: 0, toNestedStateId: 66425384, priority: 0, flags: FLAG_TO_NESTED_STATE_ID_IS_VALID|FLAG_IS_LOCAL_WILDCARD|FLAG_DISABLE_CONDITION}
+    {triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #FNIS_fu_global_auto_gen5216, condition: null, eventId: $eventID[sample_enter]$, toStateId: 555, fromNestedStateId: 0, toNestedStateId: 1505108327, priority: 0, flags: FLAG_TO_NESTED_STATE_ID_IS_VALID|FLAG_IS_LOCAL_WILDCARD|FLAG_DISABLE_CONDITION}
   ]
 seq #5195/hkbStateMachine/states
   priority=0 push [
@@ -500,4 +476,4 @@ seq #0029/hkbCharacterStringData/animationNames
   ]
 # index meshes/actors/character/behaviors/0_master.bin BehaviorIndexes { string_data: "#0106", behavior_graph: Some("#0108") }
 # index meshes/actors/character/behaviors/mt_behavior.bin BehaviorIndexes { string_data: "#0083", behavior_graph: Some("#0085") }
-# next class #Sample$40
+# next class #Sample$37

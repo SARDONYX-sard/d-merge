@@ -11,10 +11,10 @@ pub(crate) const FNIS_AA_MT_AUTO_GEN_5218: &str = "#FNIS_aa_global_auto_gen5218"
 pub(crate) const FNIS_AA_MT_AUTO_GEN_5219: &str = "#FNIS_aa_global_auto_gen5219";
 
 /// FNIS XML(name="#5220") - `StartAnimatedCamera`
-pub(crate) const FNIS_AA_MT_AUTO_GEN_5220: &str = "#FNIS_aa_global_auto_gen5220";
+const FNIS_AA_MT_AUTO_GEN_5220: &str = "#FNIS_aa_global_auto_gen5220";
 
 /// FNIS XML(name="#5221") - `EndAnimatedCamera`
-pub(crate) const FNIS_AA_MT_AUTO_GEN_5221: &str = "#FNIS_aa_global_auto_gen5221";
+const FNIS_AA_MT_AUTO_GEN_5221: &str = "#FNIS_aa_global_auto_gen5221";
 
 /// FNIS XML(name="#5222") - `ClipTriggerArray`
 pub(crate) const FNIS_AA_MT_AUTO_GEN_5222: &str = "#FNIS_aa_global_auto_gen5222";

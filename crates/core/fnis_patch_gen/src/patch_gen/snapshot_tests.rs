@@ -394,6 +394,17 @@ mod as_fnis {
     }
 
     #[test]
+    fn the_directory_of_a_file_stays_in_the_name_of_its_clip() {
+        let clip = |file: &str| {
+            let dump = generated(&format!("b sample_event {file}\nMD 1.5 0 30 0\n"), "character");
+            value(&dump, &["AddClip(Clip {"], "name: ").to_owned()
+        };
+        // `\\`: the dump escapes it.
+        assert_eq!(clip(r"sub\run.hkx"), r#""Sample_sub\\run""#);
+        assert_eq!(clip(r"..\run.HKX"), r#""Sample_..\\run""#);
+    }
+
+    #[test]
     fn the_plain_event_of_a_pair_is_the_npcs() {
         for (kind, transitions) in [("km", "#0789"), ("pa", "#0725")] {
             let dump = generated(&format!("{kind} -D6.2 sample sample.hkx\n"), "character");
@@ -415,6 +426,105 @@ mod as_fnis {
             assert!(value(&dump, &[&format!("one {index}\n")], "name: ").starts_with(&format!("FNIS_{state}Offset")));
             assert_eq!(value(&dump, &[&format!("seq {transitions}/")], "toStateId: "), state_id, "{state}");
         }
+    }
+
+    /// The enter events, the exit events and the triggers of the clip of an animation of furniture.
+    #[track_caller]
+    fn events_of<'d>(dump: &'d str, animation: &str) -> [Vec<&'d str>; 3] {
+        let state = format!("name: {animation}\n");
+        let head = dump.split_once(&state).unwrap_or_else(|| panic!("no {animation}")).0;
+        let state = &head[head.rfind("one ").unwrap()..];
+        let clip = value(dump, &[&format!("animationName: Animations\\Sample\\{animation}.hkx\n")], "triggers: ");
+
+        let ids = |class: &str| {
+            let Some((_, rest)) = dump.split_once(&format!("one {class}\n")) else {
+                return vec![];
+            };
+            let class = rest.split("\none ").next().unwrap();
+            class.split("{id: ").skip(1).map(|id| id.split(',').next().unwrap()).collect()
+        };
+        [ids(value(state, &[], "enterNotifyEvents: ")), ids(value(state, &[], "exitNotifyEvents: ")), ids(clip)]
+    }
+
+    /// `ZazPoleDance` and others: only the animation in the middle has an object.
+    #[test]
+    fn furniture_shows_the_object_of_one_animation_only_in_it() {
+        let list = "fu -a start start.hkx\n+ -o loop loop.hkx _AnimObjectMead\n+ -a end end.hkx\n";
+        let dump = generated(list, "character");
+
+        assert_eq!(events_of(&dump, "start"), [vec!["20"], vec!["165", "14"], vec!["$eventID[loop]$"]]);
+        assert_eq!(events_of(&dump, "loop"), [vec!["393", "394"], vec!["165"], vec![]]);
+        assert_eq!(events_of(&dump, "end"), [vec![], vec!["165", "18"], vec!["130", "$eventID[end_DONE]$", "5"]]);
+    }
+
+    /// Else the first animation of furniture is cut off as soon as it starts.
+    #[test]
+    fn furniture_goes_on_when_the_first_animation_ends() {
+        let dump = generated("fu -a start start.hkx\n+ loop loop.hkx\n+ -a end end.hkx\n", "character");
+        let trigger =
+            dump.lines().find(|line| line.contains("triggers: ") && line.contains("$eventID[loop]$")).unwrap();
+        assert!(trigger.contains("localTime: -0.300000"), "{trigger}");
+        assert!(trigger.contains("relativeToEndOfClip: true"), "{trigger}");
+    }
+
+    #[test]
+    fn a_negative_trigger_of_furniture_counts_from_the_end() {
+        let list = "fu -a start start.hkx\n+ -Tnear_end/-0.5,Tsoon/0.5 loop loop.hkx\n+ -a end end.hkx\n";
+        let dump = generated(list, "character");
+        let of = |event: &str| value(&dump, &["triggers: ", &format!("$eventID[{event}]$")], "relativeToEndOfClip: ");
+        assert_eq!([of("near_end"), of("soon")], ["true", "false"]);
+    }
+
+    /// `-ac` is `-ac1` and `-ac0` together, for the second actor of a kill move too.
+    #[test]
+    fn the_animated_camera_is_on_for_both_actors() {
+        let of = |option: &str| generated(&format!("km -{option},D6.2 sample sample.hkx\n"), "character");
+        assert_eq!(of("ac"), of("ac1,ac0"));
+
+        let dump = of("ac");
+        for (role, enter) in [("Player", "2530"), ("NPC", "2534")] {
+            let head = dump.split_once(&format!("name: {role}_FNISkm")).unwrap().0;
+            let state = &head[head.rfind("one ").unwrap()..];
+            assert_eq!(value(state, &[], "enterNotifyEvents: "), format!("#FNIS_aa_global_auto_gen{enter}"));
+            assert_eq!(value(state, &[], "exitNotifyEvents: "), "#FNIS_aa_global_auto_gen2532");
+        }
+    }
+
+    #[test]
+    fn the_animated_camera_is_on_in_furniture() {
+        let list = "fu -a,ac start start.hkx\n+ -h loop loop.hkx\n+ -a end end.hkx\n";
+        let [enter, exit, _] = events_of(&generated(list, "character"), "start").map(|ids| ids.join(" "));
+        assert_eq!((enter.as_str(), exit.as_str()), ("20 461", "18 14 462"));
+    }
+
+    /// Else an animation in a BSA is not known to the game.
+    #[test]
+    fn an_animation_in_a_bsa_is_registered_but_a_known_one_is_not() {
+        let registers = |option: &str| {
+            let dump = generated(&format!("b -{option} sample sample.hkx\n"), "character");
+            dump.lines().any(|line| line.trim() == "Animations\\Sample\\sample.hkx")
+        };
+        assert_eq!(["a", "bsa", "k"].map(registers), [true, true, false]);
+    }
+
+    #[test]
+    fn a_kill_move_is_also_in_the_sets_of_bare_hands() {
+        let sets = |kind: &str| {
+            let dump = generated(&format!("{kind} -D6.2 sample sample.hkx\n"), "character");
+            ["H2HDual.txt", "H2HSolo.txt"].map(|set| dump.matches(&format!("EditSet {{ file_name: {set:?}")).count())
+        };
+        assert_eq!(sets("km"), [2, 2]); // The female and the male.
+        assert_eq!(sets("pa"), [0, 0]);
+    }
+
+    #[test]
+    fn a_motion_is_as_long_as_its_last_md() {
+        let duration = |motion: &str| {
+            let dump = generated(&format!("b sample sample.hkx\n{motion}"), "character");
+            value(&dump, &["AddMotion("], "duration: ").to_owned()
+        };
+        assert_eq!(duration("MD 1.5 0 30 0\nRD 2.5 90\n"), "\"1.5\"");
+        assert_eq!(duration("RD 2.5 90\n"), "\"2.5\"");
     }
 
     #[test]

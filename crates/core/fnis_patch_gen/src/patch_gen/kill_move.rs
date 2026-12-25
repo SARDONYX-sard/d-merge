@@ -250,8 +250,8 @@ fn player_patches<'a>(paired: &PairedAnimation<'a, '_>, one_patches: &mut Patche
     one_patches.push(
         ClipGenerator {
             index: class_indexes[10],
-            name: format!("Paired_FNISkm{class_index_0_id}").into(), // FIXME?: priority <- $1/1$
-            animation_name: anim_file.into(),                        // Animations\\$Fkm$
+            name: format!("Paired_FNISkm{class_index_0_id}").into(),
+            animation_name: anim_file.into(), // Animations\\$Fkm$
             triggers: class_indexes[11],
             mode: "MODE_SINGLE_PLAY",
         }
@@ -460,8 +460,8 @@ fn npc_patches<'a>(paired: &PairedAnimation<'a, '_>, one_patches: &mut Patches<'
         // Syntaxes starting with `T2`, such as `T2_KillActor/5.867`, are processed here.
         let mut triggers = new_values_from_triggers(614, &animation.flag_set.triggers2);
 
-        // NOTE: The insertion of the following triggers is not documented even in 0_master.TEMPLATE.txt.
-        //       This was discovered by reading the differences from `temporary_logs/0_master.xml`.
+        // Not in `0_master_TEMPLATE.txt`: FNIS adds `T2_killmoveend/D,T2_killactor/D,T2_pairend/D` to the options of
+        // each `km` when it reads the list (`ReadAnimationFile` of 7.6).
         // - event index list
         //    622: 2_KillMoveEnd
         //    167: 2_KillActor
@@ -497,21 +497,13 @@ pub(super) fn make_player_root_state_info_patch<'a>(
     priority: usize,
     state_name: &'a str,
 ) -> Patch<'a> {
-    // NOTE: Why contains `ac`(`FNISAnimFlags::AnimatedCamera`)?
-    // Based on the template, it doesn't seem to be enabled when -ac is used,
-    // but in the actual `temporary_logs`, it wasn't null when -ac was enabled.
-    //
-    // Therefore, either the `AnimatedCamera` flag or the corresponding
-    // `AnimatedCameraSet`/`AnimatedCameraReset` flag enables these events.
-
     // -ac1|#2530|null
-    let enter_notify_events = match flags.intersects(FNISAnimFlags::AnimatedCamera | FNISAnimFlags::AnimatedCameraSet) {
+    let enter_notify_events = match flags.contains(FNISAnimFlags::AnimatedCameraSet) {
         true => FNIS_AA_GLOBAL_AUTO_GEN_2530,
         false => "#0000",
     };
     // -ac0|#2532|null
-    let exit_notify_events = match flags.intersects(FNISAnimFlags::AnimatedCamera | FNISAnimFlags::AnimatedCameraReset)
-    {
+    let exit_notify_events = match flags.contains(FNISAnimFlags::AnimatedCameraReset) {
         true => FNIS_AA_GLOBAL_AUTO_GEN_2532,
         false => "#0000",
     };

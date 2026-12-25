@@ -129,7 +129,7 @@ pub(super) fn generate_patch<'a>(
                             path: owned_data.to_list_path(),
                         });
                     };
-                    if paired_and_kill_anim.flag_set.flags.should_check_anim_file() {
+                    if paired_and_kill_anim.flag_set.flags.should_register_anim_file() {
                         all_anim_files.insert(paired_and_kill_anim.anim_file);
                     }
                     all_asdsf_patches.extend(new_creature_asdsf_patch(
@@ -154,7 +154,7 @@ pub(super) fn generate_patch<'a>(
 
                 let FNISPairedAndKillAnimation { kind, flag_set, anim_file, anim_event, .. } = &paired_and_kill_anim;
 
-                if flag_set.flags.should_check_anim_file() {
+                if flag_set.flags.should_register_anim_file() {
                     all_anim_files.insert(*anim_file);
                 }
                 all_events.extend(
@@ -165,6 +165,9 @@ pub(super) fn generate_patch<'a>(
                         .map(|trigger| Cow::Borrowed(trigger.event)),
                 );
                 all_asdsf_patches.extend(new_asdsf_patch(owned_data, anim_event, anim_file));
+                if *kind == FNISPairedType::KilMove {
+                    all_asdsf_patches.extend(new_kill_move_asdsf_patch(owned_data, anim_file));
+                }
 
                 let (one, seq) = match kind {
                     FNISPairedType::KilMove => new_kill_patches(paired_and_kill_anim, owned_data),
@@ -197,10 +200,9 @@ pub(super) fn generate_patch<'a>(
                 }
 
                 all_anim_files.extend(furniture_animation.animations.iter().filter_map(|fnis_anim| {
-                    fnis_anim.flag_set.flags.should_check_anim_file().then_some(fnis_anim.anim_file)
+                    fnis_anim.flag_set.flags.should_register_anim_file().then_some(fnis_anim.anim_file)
                 }));
 
-                // NOTE: Based on the temporal_log, it appears Furniture does not need to register its animation with behaviors like `defaultmale.xml`.
                 let (one, seq, group_root_index) = new_furniture_one_group_patches(&furniture_animation, owned_data);
                 one_mt_behavior_patches.extend(one);
                 seq_mt_behavior_patches.extend(seq);
@@ -222,7 +224,7 @@ pub(super) fn generate_patch<'a>(
 
                 let FNISAnimation { flag_set, anim_file, .. } = &fnis_animation;
 
-                if flag_set.flags.should_check_anim_file() {
+                if flag_set.flags.should_register_anim_file() {
                     all_anim_files.insert(anim_file);
                 }
 
@@ -234,13 +236,14 @@ pub(super) fn generate_patch<'a>(
             SyntaxPattern::Basic(fnis_animation) | SyntaxPattern::AnimObject(fnis_animation) => {
                 let FNISAnimation { flag_set, anim_event, anim_file, .. } = &fnis_animation;
 
-                if flag_set.flags.should_check_anim_file() {
+                if flag_set.flags.should_register_anim_file() {
                     all_anim_files.insert(*anim_file);
                 }
-                // NOTE: According to the log, FNIS does not register events in `Basic`/`Sequenced`.
+                // FNIS leaves these events, and those of `-T`, to the behavior of the mod: it adds only those of `pa`
+                // and `km` to the master.
                 all_events.insert(Cow::Borrowed(*anim_event));
                 // The events of `-T`: the mod's behavior sends them, and a script can only wait for an event
-                // that the master has. FNIS adds them: `$aae$` (additional AnimEvents) of `0_master_TEMPLATE.txt`.
+                // that the master has.
                 all_events.extend(flag_set.triggers.iter().map(|trigger| Cow::Borrowed(trigger.event)));
 
                 all_adsf_patches.extend(new_adsf_patch(owned_data, fnis_animation));
@@ -276,7 +279,7 @@ fn collect_seq_patch<'a>(
         .flat_map(|fnis_animation| {
             let FNISAnimation { flag_set, anim_file, anim_event, .. } = &fnis_animation;
 
-            if flag_set.flags.should_check_anim_file() {
+            if flag_set.flags.should_register_anim_file() {
                 files.insert(*anim_file);
             }
             events.insert(Cow::Borrowed(*anim_event));
@@ -292,18 +295,24 @@ fn collect_seq_patch<'a>(
     (files, events, adsf_patches)
 }
 
-/// The name of the clip generator that FNIS for modders writes: the game finds the motion of a clip by it.
+/// The name of a clip in `animationdatasinglefile.txt`: the game finds the motion of a clip by it.
 ///
-/// `$M1$_$FXb$` of its `FNIS_Behavior_TEMPLATE.txt`: the namespace, then the file without its extension. Not the
-/// event, which may have another name.
+/// It has to be the name that the behavior of the mod has, or the actor does not move. FNIS for modders wrote that
+/// one: `$M1$_$FXb$` of its `FNIS_Behavior_TEMPLATE.txt`, the namespace and the file of the list without `.hkx`. It is
+/// the same for all mods with a list. (`Check_MRD` of `GenerateFNISforUsers.exe` 7.6)
 ///
-/// Without the namespace, the actor does not move (found with FNIS Flyer). Events never have it: neither in the behavior
-/// of a mod nor in its scripts.
+/// - A directory in front of the file stays.
+/// - The event is not part of it, and never has the namespace: neither in the behavior of a mod nor in its scripts.
 ///
-/// e.g. `FNISFlyer`, `FNISfl_BackUp2_fm.hkx` -> `FNISFlyer_FNISfl_BackUp2_fm`
+/// | Namespace   | File of the list          | Clip                          |
+/// |-------------|---------------------------|-------------------------------|
+/// | `FNISFlyer` | `FNISfl_BackUp2_fm.hkx`   | `FNISFlyer_FNISfl_BackUp2_fm` |
+/// | `MyMod`     | `sub\run.hkx`             | `MyMod_sub\run`               |
 fn clip_name(namespace: &str, anim_file: &str) -> String {
-    let file = anim_file.rsplit(['\\', '/']).next().unwrap_or(anim_file);
-    let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
+    let stem = match anim_file.rsplit_once('.') {
+        Some((stem, extension)) if extension.eq_ignore_ascii_case("hkx") => stem,
+        _ => anim_file,
+    };
     format!("{namespace}_{stem}")
 }
 
@@ -343,8 +352,8 @@ fn new_adsf_patch<'a>(owned_data: &'a OwnedFnisInjection, fnis_animation: FNISAn
 
         let duration = match (motions.last(), rotations.last()) {
             (None, None) => Cow::Borrowed("0.000000"), // NOTE: Unreachable. The empty check has already been done above.
-            (None | Some(_), Some(rd)) => rd.time.clone(),
-            (Some(md), None) => md.time.clone(),
+            (Some(md), _) => md.time.clone(),          // As FNIS: the last `MD`, also when `RD` goes on longer.
+            (None, Some(rd)) => rd.time.clone(),       // FNIS has an error here: it wants `MD` first.
         };
 
         PatchKind::AddMotion(Motion { clip_id, duration, translations: motions, rotations })
@@ -399,13 +408,7 @@ fn new_asdsf_patch<'a>(
     let id = owned_data.next_asdsf_id();
 
     let make_patch = |anim_event: &'a str, player: bool| -> PatchKind<'a> {
-        let event = if player {
-            Cow::Owned(format!("pa_{anim_event}"))
-        } else if namespace == "FNISFlyer" {
-            Cow::Owned(format!("{namespace}_{anim_event}"))
-        } else {
-            Cow::Borrowed(anim_event)
-        };
+        let event = if player { Cow::Owned(format!("pa_{anim_event}")) } else { Cow::Borrowed(anim_event) };
 
         PatchKind::AddSet {
             set: AnimSet { triggers: vec![event], anim_infos: vec![anim_info], ..AnimSet::default() },
@@ -425,6 +428,27 @@ fn new_asdsf_patch<'a>(
         AsdsfPatch { target: "DefaultMaleData~DefaultMale", id: namespace, priority, patch: npc_patch },
         AsdsfPatch { target: "DefaultMaleData~DefaultMale", id: namespace, priority, patch: player_patch },
     ]
+}
+
+/// FNIS also adds the file of a kill move (`km`, not `pa`) to the sets of bare hands: `$KMH$` of its
+/// `animationsetdatasinglefile_TEMPLATE.txt`. Its output for "Low-blow human-human killmoves" has them there.
+fn new_kill_move_asdsf_patch<'a>(owned_data: &'a OwnedFnisInjection, anim_file: &str) -> Vec<AsdsfPatch<'a>> {
+    let anim_info = new_anim_info(owned_data, anim_file);
+    let priority = owned_data.priority;
+
+    ["DefaultFemaleData~DefaultFemale", "DefaultMaleData~DefaultMale"]
+        .into_iter()
+        .flat_map(|target| ["H2HDual.txt", "H2HSolo.txt"].map(|file_name| (target, file_name)))
+        .map(|(target, file_name)| AsdsfPatch {
+            target,
+            id: &owned_data.namespace,
+            priority,
+            patch: crate::asdsf::PatchKind::EditSet {
+                file_name,
+                patch: SetPatch::push_anim_infos(vec![anim_info], priority),
+            },
+        })
+        .collect()
 }
 
 /// An animation of the list file, as `animationsetdatasinglefile.txt` has it.

@@ -49,6 +49,9 @@ bitflags::bitflags! {
         /// **o** – Animation uses one or more AnimObjects.
         const AnimObjects = 1 << 1;
         /// **ac** – Animated Camera: allows camera control via `Camera3rd [Cam3]` bone.
+        ///
+        /// The parser adds `ac1` and `ac0` to it, as FNIS does (`ReadAnimationFile` of 7.6). So to generate
+        /// something, look only at these two.
         const AnimatedCamera = 1 << 2;
         /// **ac1** – Animated Camera Set: enable animated camera at animation start.
         const AnimatedCameraSet = 1 << 3;
@@ -75,12 +78,13 @@ bitflags::bitflags! {
 }
 
 impl FNISAnimFlags {
-    /// Returns `true` when the animation file should be included in the consistency check.
+    /// Whether the animation file has to be added to `animationNames` of the character: not with `-k`, as the game or
+    /// another mod has it already.
     ///
-    /// Animations marked with `BSA` or `Known` are excluded from the consistency check.
+    /// With `-bsa` it has to, as in FNIS: that option is only about where the file is.
     #[inline]
-    pub fn should_check_anim_file(&self) -> bool {
-        !self.intersects(Self::BSA | Self::Known)
+    pub const fn should_register_anim_file(&self) -> bool {
+        !self.contains(Self::Known)
     }
 }
 
@@ -137,7 +141,9 @@ pub(crate) fn parse_anim_flag_simple(input: &mut &str) -> ModalResult<FNISAnimFl
             "ac0" => Some(FNISAnimFlags::AnimatedCameraReset),
             "ac1" => Some(FNISAnimFlags::AnimatedCameraSet),
             "bsa" => Some(FNISAnimFlags::BSA),
-            "ac" => Some(FNISAnimFlags::AnimatedCamera),
+            "ac" => Some(
+                FNISAnimFlags::AnimatedCamera | FNISAnimFlags::AnimatedCameraSet | FNISAnimFlags::AnimatedCameraReset,
+            ),
             "md" => Some(FNISAnimFlags::MotionDriven),
             "st" => Some(FNISAnimFlags::Sticky),
             "Tn" => Some(FNISAnimFlags::TransitionNext),
@@ -183,17 +189,21 @@ mod tests {
     use crate::test_helpers::{must_fail, must_parse};
 
     #[test]
-    fn should_check_anim_file() {
-        assert!(FNISAnimFlags::empty().should_check_anim_file());
-        assert!(!FNISAnimFlags::BSA.should_check_anim_file());
-        assert!(!FNISAnimFlags::Known.should_check_anim_file());
-        assert!(!(FNISAnimFlags::BSA | FNISAnimFlags::Known).should_check_anim_file());
+    fn should_register_anim_file() {
+        assert!(FNISAnimFlags::empty().should_register_anim_file());
+        assert!(FNISAnimFlags::BSA.should_register_anim_file());
+        assert!(!FNISAnimFlags::Known.should_register_anim_file());
+        assert!(!(FNISAnimFlags::BSA | FNISAnimFlags::Known).should_register_anim_file());
     }
 
     #[test]
     fn parse_single_simple_flag() {
         assert_eq!(must_parse(parse_anim_flag_simple, "a"), FNISAnimFlags::Acyclic);
         assert_eq!(must_parse(parse_anim_flag_simple, "ac0"), FNISAnimFlags::AnimatedCameraReset);
+        assert_eq!(
+            must_parse(parse_anim_flag_simple, "ac"),
+            FNISAnimFlags::AnimatedCamera | FNISAnimFlags::AnimatedCameraSet | FNISAnimFlags::AnimatedCameraReset
+        );
         assert_eq!(must_parse(parse_anim_flag_simple, "bsa"), FNISAnimFlags::BSA);
         assert_eq!(must_parse(parse_anim_flag_simple, "Tn"), FNISAnimFlags::TransitionNext);
     }

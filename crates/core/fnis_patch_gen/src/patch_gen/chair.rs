@@ -187,6 +187,7 @@ pub(super) fn new_chair_patches<'a>(
             index: class_indexes[8],
             name: format!("FNISChairIdleBehavior{class_index_0_id}").into(), // FNISChairIdleBehavior$1/1$
             random_transition_event_id: 91,                                  // ChairNextClip
+            start_state_mode: "START_STATE_MODE_RANDOM",
             states: vec![class_indexes[9], class_indexes[11], class_indexes[13]],
             wildcard_transitions: "#1117",
             ..Default::default()

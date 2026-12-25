@@ -1,11 +1,6 @@
 //! To learn the additional method, "FNIS Behavior SE 7.6\tools\GenerateFNIS_for_Users\templates\mt_behavior_TEMPLATE.txt"
 //!
-//! # How to Read the FNIS Template for Furniture
-//! - Note: This is my speculation and not definitive.
-//!
-//! As background, FNIS_modders.pdf states Furniture requires at least four animations. Meaning it's a special sequence.
-//! `-F`: Start of the Furniture syntax sequence. The statement where `fu` is used.
-//! `-L`: End of the Furniture syntax sequence (Last).
+//! How to read it: see [`super`].
 use std::borrow::Cow;
 
 use fnis_list::combinator::{
@@ -20,9 +15,10 @@ use crate::{
     patch_gen::{
         Patch, Patches, array_of,
         classes::{
-            ClipGenerator, ModifierGenerator, StateInfo, anim_object_events, new_anim_object, new_clip_trigger_array,
-            new_event_array, new_variable_binding_set,
+            ClipGenerator, ModifierGenerator, NULL, StateInfo, anim_object_events, new_anim_object,
+            new_clip_trigger_array, new_event_array, new_variable_binding_set,
         },
+        furniture::options::AnimOptions,
         kill_move::calculate_hash,
         new_class_patch, new_push_events_seq_patch, new_seq_push,
     },
@@ -63,14 +59,14 @@ pub(super) struct AnimClasses<'a> {
 
 /// Creates JSON patches for a single Furniture animation, depending on its phase.
 ///
-/// - `has_any_anim_obj`: Whether any furniture sequence contains an animation object
+/// - `options`: what the animation does when it starts and ends
 ///
 /// # Target Template
 /// `meshes\actors\character\behaviors\mt_behavior.xml`.
 pub(super) fn new_furniture_one_anim_patches<'a>(
     animation: &FNISAnimation<'a>,
     owned_data: &'a OwnedFnisInjection,
-    has_any_anim_obj: bool,
+    options: &AnimOptions<'a>,
     current_phase: FurniturePhase,
     &AnimClasses { indexes: class_indexes, blend }: &AnimClasses<'a>,
     end_anim_state_id: i32,
@@ -81,7 +77,11 @@ pub(super) fn new_furniture_one_anim_patches<'a>(
     let flags = animation.flag_set.flags;
     let event_name = animation.anim_event;
 
-    let is_empty_anim_vars = animation.flag_set.anim_vars.is_empty();
+    // FNIS gives those of the first animation to the whole group. See `new_furniture_one_group_patches`.
+    let anim_vars = match current_phase {
+        FurniturePhase::Start => &[],
+        FurniturePhase::Middle(_) | FurniturePhase::End(_) => animation.flag_set.anim_vars.as_slice(),
+    };
 
     // NOTE: Must be 1 file unique ID
     let class_index_0_id = calculate_hash(class_indexes[0]);
@@ -103,7 +103,7 @@ pub(super) fn new_furniture_one_anim_patches<'a>(
 
         new_push_events_seq_patch(events, "#0083", "#0085", priority)
     });
-    if !is_empty_anim_vars {
+    if !animation.flag_set.anim_vars.is_empty() {
         seq_patches.extend(new_push_values_seq_patch(
             &animation.flag_set.anim_vars,
             "#0083",
@@ -115,8 +115,8 @@ pub(super) fn new_furniture_one_anim_patches<'a>(
 
     // Associate the number of times an assigned index occurs with the name of the AnimObject at that time, and use this association to reference the eventID.
     // e.g. (#FNIS$1, 1)
-    let mut anim_object_indexes = Vec::with_capacity(animation.anim_objects.len());
-    one_patches.extend(animation.anim_objects.iter().map(|name| {
+    let mut anim_object_indexes = Vec::with_capacity(options.loads.len());
+    one_patches.extend(options.loads.iter().map(|name| {
         let new_anim_object_index = owned_data.next_class_name_attribute();
         anim_object_indexes.push(new_anim_object_index);
 
@@ -124,32 +124,15 @@ pub(super) fn new_furniture_one_anim_patches<'a>(
         new_anim_object(new_anim_object_index, name, priority)
     }));
 
+    let enter_events = new_enter_events(options, flags, &anim_object_indexes);
+    let exit_events = new_exit_events(options, flags, current_phase);
+
     // $RI
     one_patches.push({
-        // NOTE: For some reason, everything except Start seems to be a null pointer(confirmed by checking the actual XML output from FNIS).
         // $-o+|#%RI+1%|h-|#%RI+1%|ac1|#%RI+1%|null$
-        let enter_notify_events = if matches!(current_phase, FurniturePhase::Start)
-            && (flags.contains(FNISAnimFlags::AnimObjects)
-                || !flags.contains(FNISAnimFlags::HeadTracking)
-                || flags.contains(FNISAnimFlags::AnimatedCameraSet))
-        {
-            class_indexes[1]
-        } else {
-            "#0000"
-        };
-
-        // NOTE: For some reason, the middle element of seq seems to be a null pointer. (confirmed by checking the actual XML output from FNIS)
+        let enter_notify_events = if enter_events.is_empty() { NULL } else { class_indexes[1] };
         // $-o-|#%RI+2%|h+|#%RI+2%|F|#%RI+2%|ac0|#%RI+2%|null$
-        let exit_notify_events = if !matches!(current_phase, FurniturePhase::Middle(_))
-            && (!flags.contains(FNISAnimFlags::AnimObjects)
-                || flags.contains(FNISAnimFlags::HeadTracking) // h+
-                || matches!(current_phase, FurniturePhase::Start) // F
-                || flags.contains(FNISAnimFlags::AnimatedCameraReset))
-        {
-            class_indexes[2]
-        } else {
-            "#0000"
-        };
+        let exit_notify_events = if exit_events.is_empty() { NULL } else { class_indexes[2] };
 
         // $-F|#%RI+3%|L|null|#%:FuTransExit%$
         let transition = if matches!(current_phase, FurniturePhase::End(_)) {
@@ -160,7 +143,7 @@ pub(super) fn new_furniture_one_anim_patches<'a>(
         };
 
         // #$-AV|%RI+4%|%RI+7%$
-        let generator = if is_empty_anim_vars { class_indexes[7] } else { class_indexes[4] };
+        let generator = if anim_vars.is_empty() { class_indexes[7] } else { class_indexes[4] };
 
         // Actually, since this comes in as 1, 2, 3... every sequence, it seems fine to reuse the same stateId.
         // one FNIS_List.txt
@@ -182,11 +165,14 @@ pub(super) fn new_furniture_one_anim_patches<'a>(
         }
         .into_patch(priority)
     });
-    one_patches.push({
-        // #$:AnimObj+&ao$
-        new_event_property_array_ri1(flags, &anim_object_indexes, class_indexes[1], priority)
-    });
-    one_patches.push(new_event_property_array_ri2(flags, has_any_anim_obj, current_phase, class_indexes[2], priority));
+    // $RI+1
+    if !enter_events.is_empty() {
+        one_patches.push(new_event_array(class_indexes[1], priority, hkx_value!(enter_events)));
+    }
+    // $RI+2
+    if !exit_events.is_empty() {
+        one_patches.push(new_event_array(class_indexes[2], priority, hkx_value!(exit_events)));
+    }
 
     // #$RI+3$ hkbStateMachineTransitionInfoArray
     one_patches.push(new_class_patch(
@@ -225,7 +211,7 @@ pub(super) fn new_furniture_one_anim_patches<'a>(
     ));
 
     // Skip to RI+7 if non use anim_vars
-    if !is_empty_anim_vars {
+    if !anim_vars.is_empty() {
         // RI+4
         one_patches.push(
             ModifierGenerator {
@@ -239,8 +225,7 @@ pub(super) fn new_furniture_one_anim_patches<'a>(
 
         // #RI+5
         one_patches.push({
-            let inverse_flags: [bool; 5] =
-                core::array::from_fn(|i| animation.flag_set.anim_vars.get(i).is_some_and(|v| v.inverse));
+            let inverse_flags: [bool; 5] = core::array::from_fn(|i| anim_vars.get(i).is_some_and(|v| v.inverse));
 
             new_class_patch(
                 class_indexes[5],
@@ -266,9 +251,7 @@ pub(super) fn new_furniture_one_anim_patches<'a>(
         });
 
         one_patches.push({
-            let bindings: Vec<_> = animation
-                .flag_set
-                .anim_vars
+            let bindings: Vec<_> = anim_vars
                 .iter()
                 .take(5) // `BSIsActiveModifier` has `bIsActive0` to `bIsActive4`
                 .enumerate()
@@ -302,7 +285,6 @@ pub(super) fn new_furniture_one_anim_patches<'a>(
             FurniturePhase::Middle(_) | FurniturePhase::End(_) => format!("FNISCG_{class_index_0_id}").into(),
         };
 
-        // NOTE: `T` is probably has_triggers
         // $-L|#%RI+8%|a|#%RI+8%|T|#%RI+8%|null$
         let triggers_index = if matches!(current_phase, FurniturePhase::End(_))
             || flags.contains(FNISAnimFlags::Acyclic)
@@ -335,23 +317,25 @@ pub(super) fn new_furniture_one_anim_patches<'a>(
     (one_patches, seq_patches)
 }
 
+/// `$RI+1$`: what the animation sends when it starts.
 #[must_use]
-fn new_event_property_array_ri1<'a>(
+fn new_enter_events<'a>(
+    options: &AnimOptions<'a>,
     flags: FNISAnimFlags,
     anim_object_indexes: &[&'a str],
-    class_index: &'a str,
-    priority: usize,
-) -> Patch<'a> {
-    // AnimObjects block (ao)
+) -> Vec<Literal<'a>> {
+    // $^ao$
     let mut events: Vec<_> = anim_object_events(anim_object_indexes).collect();
 
-    // HeadTracking OFF block (h-)
-    events.push(hkx_value!({
-        "id": 20, // HeadTrackingOff
-        "payload": "#0000"
-    }));
+    // $-h-$
+    if options.head_tracking_off {
+        events.push(hkx_value!({
+            "id": 20, // HeadTrackingOff
+            "payload": "#0000"
+        }));
+    }
 
-    // AnimatedCameraSet block (-ac1)
+    // $-ac1$
     if flags.contains(FNISAnimFlags::AnimatedCameraSet) {
         events.push(hkx_value!({
             "id": 461, // StartAnimatedCamera
@@ -359,52 +343,33 @@ fn new_event_property_array_ri1<'a>(
         }));
     }
 
-    new_event_array(class_index, priority, hkx_value!(events))
+    events
 }
 
+/// `$RI+2$`: what the animation sends when it ends.
 #[must_use]
-fn new_event_property_array_ri2<'a>(
+fn new_exit_events<'a>(
+    options: &AnimOptions<'a>,
     flags: FNISAnimFlags,
-    has_any_anim_obj: bool,
     current_phase: FurniturePhase,
-    class_index: &'a str,
-    priority: usize,
-) -> Patch<'a> {
-    let mut events = Vec::new();
+) -> Vec<Literal<'a>> {
+    let events = [
+        (options.unequips, 165),                                   // $-o-$ AnimObjectUnequip
+        (options.head_tracking_on, 18),                            // $-h+$ HeadTrackingOn
+        (matches!(current_phase, FurniturePhase::Start), 14),      // $-F$ IdleChairSitting
+        (flags.contains(FNISAnimFlags::AnimatedCameraReset), 462), // $-ac0$ EndAnimatedCamera
+    ];
 
-    // `$-o-$`: Whether any furniture sequence contains an animation object
-    if has_any_anim_obj {
-        events.push(hkx_value!({
-            "id": 165, // AnimObjectUnequip
-            "payload": "#0000"
-        }));
-    }
-
-    // HeadTracking ON block (-h+)
-    if matches!(current_phase, FurniturePhase::End(_)) {
-        events.push(hkx_value!({
-            "id": 18, // HeadTrackingOn
-            "payload": "#0000"
-        }));
-    }
-
-    // $-F$: Furniture Start block
-    if matches!(current_phase, FurniturePhase::Start) {
-        events.push(hkx_value!({
-            "id": 14, // IdleChairSitting
-            "payload": "#0000"
-        }));
-    }
-
-    // AnimatedCameraReset block (-ac0)
-    if flags.contains(FNISAnimFlags::AnimatedCameraReset) {
-        events.push(hkx_value!({
-            "id": 462, // EndAnimatedCamera
-            "payload": "#0000"
-        }));
-    }
-
-    new_event_array(class_index, priority, hkx_value!(events))
+    events
+        .into_iter()
+        .filter(|&(sends, _)| sends)
+        .map(|(_, id)| {
+            hkx_value!({
+                "id": id,
+                "payload": "#0000"
+            })
+        })
+        .collect()
 }
 
 #[must_use]
@@ -423,9 +388,8 @@ fn new_values_from_triggers<'a>(
                 "id": format!("$eventID[{event}]$"), // use Nemesis eventID variable. instead of $&TAE$
                 "payload": "#0000"
             },
-            // When there is no trigger time. The existence of this syntax may imply that the <time> element
-            // in the T<event>/<time> syntax is optional.
-            "relativeToEndOfClip": false, // FIXME: $&TT-$
+            // $&TT-$: `-0.5` is half a second before the end.
+            "relativeToEndOfClip": time.is_sign_negative(),
             "acyclic": false,
             "isAnnotation": false
         })
@@ -466,22 +430,20 @@ fn new_values_from_triggers<'a>(
         }));
     }
 
-    // NOTE: Furniture can only have the Acyclic flag set at the first or end.
-    // And since next is required, this can only occur at the first.
-    if flags.contains(FNISAnimFlags::Acyclic) {
-        // If there is no next, then it is last.
-        if let Some(next_event_name) = next_event_name {
-            values.push(hkx_value!({
-                "localTime": 0.0,
-                "event": {
-                    "id": format!("$eventID[{next_event_name}]$"), // next AnimEvent: $AE1fu+1/1$
-                    "payload": "#0000"
-                },
-                "relativeToEndOfClip": false,
-                "acyclic": false,
-                "isAnnotation": false
-            }));
-        }
+    // `$-a$`, an `else if` of `$-L$`: an animation that plays once goes on to the next one when it ends.
+    if flags.contains(FNISAnimFlags::Acyclic)
+        && let Some(next_event_name) = next_event_name
+    {
+        values.push(hkx_value!({
+            "localTime": -0.3,
+            "event": {
+                "id": format!("$eventID[{next_event_name}]$"), // next AnimEvent: $AE1fu+1/1$
+                "payload": "#0000"
+            },
+            "relativeToEndOfClip": true,
+            "acyclic": false,
+            "isAnnotation": false
+        }));
     }
 
     values

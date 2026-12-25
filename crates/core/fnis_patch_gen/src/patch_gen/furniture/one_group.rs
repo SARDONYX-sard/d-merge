@@ -1,18 +1,17 @@
 //! To learn the additional method, "FNIS Behavior SE 7.6\tools\GenerateFNIS_for_Users\templates\mt_behavior_TEMPLATE.txt"
-use fnis_list::{combinator::flags::FNISAnimFlags, patterns::furniture::FurnitureAnimation};
+use fnis_list::patterns::furniture::FurnitureAnimation;
 use hkx_patch::hkx_value;
 
 use crate::{
     collect::owned::OwnedFnisInjection,
     patch_gen::{
         Patches, array_of,
-        classes::{
-            ModifierGenerator, StateInfo, StateMachine, new_anim_object, new_blend_transition, new_variable_binding_set,
+        classes::{ModifierGenerator, StateInfo, StateMachine, new_blend_transition, new_variable_binding_set},
+        furniture::{
+            one_anim::{AnimClasses, FurniturePhase, new_furniture_one_anim_patches},
+            options::resolve_options,
         },
-        furniture::one_anim::{AnimClasses, FurniturePhase, new_furniture_one_anim_patches},
-        global::mt_behavior::{
-            FNIS_AA_MT_AUTO_GEN_5220, FNIS_AA_MT_AUTO_GEN_5221, FNIS_FU_MT_5216, FNIS_GLOBAL_FU_MT_STATE_ID,
-        },
+        global::mt_behavior::{FNIS_FU_MT_5216, FNIS_GLOBAL_FU_MT_STATE_ID},
         kill_move::calculate_hash,
         new_class_patch, new_seq_push,
     },
@@ -49,9 +48,11 @@ pub(crate) fn new_furniture_one_group_patches<'a>(
     // Analysis of the FNIS output reveals that the stateId for each $RI+3$ index in the Furniture sequence must be set to the sequence's final stateId.
     let end_anim_state_id = total as i32;
 
-    let has_any_anim_obj = furniture.animations.iter().any(|anim| !anim.anim_objects.is_empty());
+    let all_options = resolve_options(furniture);
 
-    for (i, (animation, classes)) in furniture.animations.iter().zip(&all_classes).enumerate() {
+    for (i, ((animation, classes), options)) in
+        furniture.animations.iter().zip(&all_classes).zip(&all_options).enumerate()
+    {
         let phase = match i {
             0 => FurniturePhase::Start,
             n if n == total.saturating_sub(1) => FurniturePhase::End(total.saturating_sub(1)),
@@ -63,7 +64,7 @@ pub(crate) fn new_furniture_one_group_patches<'a>(
         let (one, seq) = new_furniture_one_anim_patches(
             animation,
             owned_data,
-            has_any_anim_obj,
+            options,
             phase,
             classes,
             end_anim_state_id,
@@ -85,7 +86,6 @@ pub(crate) fn new_furniture_one_group_patches<'a>(
 
     // Safety(no-panic): Since the list parser checks for length, the first animation must always exist.
     let first_animation = &furniture.animations[0];
-    let first_animation_flags = first_animation.flag_set.flags;
     let first_animation_vars = first_animation.flag_set.anim_vars.as_slice();
     // furniture seq hkbStateMachineStateInfo indexes
     let all_state_infos_indexes: Vec<&'a str> = all_classes.iter().map(|classes| classes.indexes[0]).collect();
@@ -120,37 +120,15 @@ pub(crate) fn new_furniture_one_group_patches<'a>(
         )
     });
 
-    // Associate the number of times an assigned index occurs with the name of the AnimObject at that time, and use this association to reference the eventID.
-    // e.g. (#FNIS$1, 1)
-    one_patches.extend(first_animation.anim_objects.iter().map(|name| {
-        let new_anim_object_index = owned_data.next_class_name_attribute();
-
-        // One anim object
-        new_anim_object(new_anim_object_index, name, priority)
-    }));
-
     // $RI
     one_patches.push({
-        // $-ac1|#5220|null$
-        let enter_notify_events = if first_animation_flags.contains(FNISAnimFlags::AnimatedCameraSet) {
-            FNIS_AA_MT_AUTO_GEN_5220
-        } else {
-            "#0000"
-        };
-        // $-ac0|#5221|null$
-        let exit_notify_events = if first_animation_flags.contains(FNISAnimFlags::AnimatedCameraReset) {
-            FNIS_AA_MT_AUTO_GEN_5221
-        } else {
-            "#0000"
-        };
+        // `$-ac1|#5220|null$` and `$-ac0|#5221|null$` are always null: FNIS leaves the camera to the animations.
 
         // #$-AV|%RI+1%|%RI+4%$
         let generator = if first_animation_vars.is_empty() { class_indexes[4] } else { class_indexes[1] };
 
         StateInfo {
             index: class_indexes[0],
-            enter_notify_events,
-            exit_notify_events,
             generator,
             name: furniture_one_seq_state_name.into(),
             state_id: class_index_0_id, // $1/1$

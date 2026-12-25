@@ -1,40 +1,34 @@
-//! ## FNIS Template Expression Syntax (`$...$`)
+//! Furniture: `fu` and `fuo` of a list, into `mt_behavior.xml`.
 //!
-//! To learn the additional method, "FNIS Behavior SE 7.6\tools\GenerateFNIS_for_Users\templates\mt_behavior_TEMPLATE.txt"
+//! # How to read a template of FNIS
+//! The comments of the generators quote `$...$` of
+//! `FNIS Behavior SE 7.6\tools\GenerateFNIS_for_Users\templates\*_TEMPLATE.txt`. What they mean was read from the code
+//! of `GenerateFNISforUsers.exe` 7.6 (`MultiplyBlock`, `EvalModifier` and `EvalExpression`).
 //!
-//! This module deals with FNIS template expressions found in XMLs, such as:
+//! Lines:
 //!
-//! ```text
-//! $-o+|#%RI+1%|h-|#%RI+1%|ac1|#%RI+1%|null$
-//! ```
+//! | Template                          | Meaning                                                                   |
+//! |-----------------------------------|---------------------------------------------------------------------------|
+//! | `$fu$` ... `$$`                   | Once for each `fu` animation of all mods                                  |
+//! | `$Furniture:fu/opt$` ... `$$`     | The same, with a name. `$Paired:pa/22$`: each takes 22 class indexes      |
+//! | `$^ao$` ... `$^$`                 | Inside of such a block: once for each animation object of the animation   |
+//! | `$-L$` ... `$-a$` ... `$-$`       | `if L { ... } else if a { ... }`. `$--$` is `else`                        |
 //!
-//! ### Tentative Interpretation
-//! These expressions appear to encode **conditional logic** that decides which
-//! class or node reference to use in a state machine.
-//! They often follow a pattern like:
+//! In a line:
 //!
-//! ```text
-//! $<condition>|<value>|<condition>|<value>|...|<default>$
-//! ```
+//! | Template                          | Meaning                                                                   |
+//! |-----------------------------------|---------------------------------------------------------------------------|
+//! | `$RI+3$`                          | The fourth class index of this block                                      |
+//! | `$:AnimObj+&ao$`                  | A class index of the block with that name                                 |
+//! | `$99/1$`, `$171/2$`               | A counter: 99, 100, 101 ... and 171, 173, 175 ...                         |
+//! | `$-o\|A\|h\|B\|C$`                | `if o { A } else if h { B } else { C }`. `h,o`: both                      |
+//! | `$Efu$`, `$Ffu$`, `$FXfu$`, `$M1$`| Event, `<mod>\<file>`, file without its extension, mod                    |
+//! | `$T1$`, `$T2$`                    | Count of the triggers of the 1st actor, and of the 2nd (`2_...`)          |
 //!
-//! Where each `<condition>` likely corresponds to a flag (AnimObjects, HeadTracking,
-//! AnimatedCameraSet, etc.), and `<value>` is the corresponding HKX node reference
-//! or null.
-//! Multiple conditions appear to be evaluated in order until one applies.
-//!
-//! ### Example Mapping
-//!
-//! | Token  | Possible Meaning | Rust equivalent (example) |
-//! |--------|-----------------|---------------------------|
-//! | `-o+`  | AnimObjects ON | `flags.contains(FNISAnimFlags::AnimObjects)` |
-//! | `h-`   | HeadTracking OFF | `!flags.contains(FNISAnimFlags::HeadTracking)` |
-//! | `ac1`  | AnimatedCameraSet ON | `flags.contains(FNISAnimFlags::AnimatedCameraSet)` |
-//! | `null` | fallback / no match | `"#0000"` |
-//!
-//! ### Notes
-//! - The leading or trailing `+`/`-` appears to indicate whether the flag should
-//!   be considered ON or OFF for the condition.
-//! - This is **not officially documented**; the interpretation is based on observed
-//!   patterns in FNIS templates and may not be universally accurate.
+//! Conditions are the options of a list, and these that FNIS adds (see `options`):
+//! - `F`, `L`: the first and the last animation of a group
+//! - `h-`, `h+`: head tracking stops at the start, and is back at the end
+//! - `o+`, `o-`: animation objects appear at the start, and disappear at the end
 pub(super) mod one_anim;
 pub(super) mod one_group;
+mod options;

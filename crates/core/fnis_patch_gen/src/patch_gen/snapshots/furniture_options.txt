@@ -270,7 +270,7 @@ one #Sample$1
     enterNotifyEvents: #Sample$2
     exitNotifyEvents: #Sample$3
     transitions: #Sample$4
-    generator: #Sample$5
+    generator: #Sample$8
     name: sample_enter
     stateId: 1
     probability: 1.000000
@@ -280,8 +280,8 @@ one #Sample$10
   priority=7 hkbStateMachineStateInfo {
     variableBindingSet: null
     listeners: []
-    enterNotifyEvents: null
-    exitNotifyEvents: null
+    enterNotifyEvents: #Sample$11
+    exitNotifyEvents: #Sample$12
     transitions: #Sample$13
     generator: #Sample$14
     name: sample_loop
@@ -291,7 +291,7 @@ one #Sample$10
   }
 one #Sample$11
   priority=7 hkbStateMachineEventPropertyArray {
-    events: [{id: 393, payload: #Sample$29}, {id: 394, payload: #Sample$29}, {id: 393, payload: #Sample$30}, {id: 394, payload: #Sample$30}, {id: 20, payload: null}]
+    events: [{id: 393, payload: #Sample$29}, {id: 394, payload: #Sample$29}, {id: 393, payload: #Sample$30}, {id: 394, payload: #Sample$30}]
   }
 one #Sample$12
   priority=7 hkbStateMachineEventPropertyArray {
@@ -381,10 +381,6 @@ one #Sample$20
     stateId: 3
     probability: 1.000000
     enable: true
-  }
-one #Sample$21
-  priority=7 hkbStateMachineEventPropertyArray {
-    events: [{id: 20, payload: null}]
   }
 one #Sample$22
   priority=7 hkbStateMachineEventPropertyArray {
@@ -498,36 +494,6 @@ one #Sample$4
   priority=7 hkbStateMachineTransitionInfoArray {
     transitions: [{triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #FNIS_aa_global_auto_gen5235, condition: null, eventId: 152, toStateId: 3, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_DISABLE_CONDITION}]
   }
-one #Sample$5
-  priority=7 hkbModifierGenerator {
-    variableBindingSet: null
-    userData: 1
-    name: IdleMesmerizes_MG
-    modifier: #Sample$6
-    generator: #Sample$8
-  }
-one #Sample$6
-  priority=7 BSIsActiveModifier {
-    variableBindingSet: #Sample$7
-    userData: 2
-    name: bMesmerizeIsActive
-    enable: true
-    bIsActive0: false
-    bInvertActive0: false
-    bIsActive1: false
-    bInvertActive1: false
-    bIsActive2: false
-    bInvertActive2: false
-    bIsActive3: false
-    bInvertActive3: false
-    bIsActive4: false
-    bInvertActive4: false
-  }
-one #Sample$7
-  priority=7 hkbVariableBindingSet {
-    bindings: [{memberPath: bIsActive0, variableIndex: $variableID[SampleOn]$, bitIndex: -1, bindingType: BINDING_TYPE_VARIABLE}]
-    indexOfBindingToEnable: -1
-  }
 one #Sample$8
   priority=7 hkbClipGenerator {
     variableBindingSet: null
@@ -547,7 +513,7 @@ one #Sample$8
   }
 one #Sample$9
   priority=7 hkbClipTriggerArray {
-    triggers: [{localTime: 0.000000, event: {id: $eventID[sample_loop]$, payload: null}, relativeToEndOfClip: false, acyclic: false, isAnnotation: false}]
+    triggers: [{localTime: -0.300000, event: {id: $eventID[sample_loop]$, payload: null}, relativeToEndOfClip: true, acyclic: false, isAnnotation: false}]
   }
 seq #0083/hkbBehaviorGraphStringData/eventNames
   priority=7 push [

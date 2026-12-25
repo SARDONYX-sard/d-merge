@@ -289,14 +289,6 @@ one #Sample$10
     probability: 1.000000
     enable: true
   }
-one #Sample$11
-  priority=7 hkbStateMachineEventPropertyArray {
-    events: [{id: 20, payload: null}]
-  }
-one #Sample$12
-  priority=7 hkbStateMachineEventPropertyArray {
-    events: []
-  }
 one #Sample$13
   priority=7 hkbStateMachineTransitionInfoArray {
     transitions: [{triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #FNIS_aa_global_auto_gen5235, condition: null, eventId: 152, toStateId: 3, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_DISABLE_CONDITION}]
@@ -336,10 +328,6 @@ one #Sample$19
     enable: true
   }
 one #Sample$2
-  priority=7 hkbStateMachineEventPropertyArray {
-    events: [{id: 20, payload: null}]
-  }
-one #Sample$20
   priority=7 hkbStateMachineEventPropertyArray {
     events: [{id: 20, payload: null}]
   }
@@ -436,7 +424,7 @@ one #Sample$8
   }
 one #Sample$9
   priority=7 hkbClipTriggerArray {
-    triggers: [{localTime: 0.000000, event: {id: $eventID[sample_loop]$, payload: null}, relativeToEndOfClip: false, acyclic: false, isAnnotation: false}]
+    triggers: [{localTime: -0.300000, event: {id: $eventID[sample_loop]$, payload: null}, relativeToEndOfClip: true, acyclic: false, isAnnotation: false}]
   }
 seq #0083/hkbBehaviorGraphStringData/eventNames
   priority=7 push [
