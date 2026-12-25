@@ -4,6 +4,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0-beta.0](https://github.com/SARDONYX-sard/d-merge/releases/tag/3.0.0-beta.0) - 2026-12-25
+<!-- Release notes generated using configuration in .github/release.yml at 3.0.0-beta.0 -->
+
+### :sparkles: New Features
+* feat(gui): editor groups docked as VS Code's, node graph improvements, minimap by @SARDONYX-sard in https://github.com/SARDONYX-sard/d-merge/pull/286
+* feat: implement partial importer/exporter by @SARDONYX-sard in https://github.com/SARDONYX-sard/d-merge/pull/291
+* feat(page_patch): support multi-row selection and bulk checking in th… by @SARDONYX-sard in https://github.com/SARDONYX-sard/d-merge/pull/293
+* feat(gui): choose what is behind the window (clear, acrylic, mica) by @SARDONYX-sard in https://github.com/SARDONYX-sard/d-merge/pull/294
+* feat!: patch behaviors with a new engine, and make the templates from the installed game by @SARDONYX-sard in https://github.com/SARDONYX-sard/d-merge/pull/295
+* feat(core): read the Pandora syntax of animation data, and patch FNIS and Nemesis mods as they do by @SARDONYX-sard in https://github.com/SARDONYX-sard/d-merge/pull/297
+### :bug: Bug Fixes
+* fix(gui): color the selected row of the command palette by @SARDONYX-sard in https://github.com/SARDONYX-sard/d-merge/pull/296
+* fix(fnis): play all animations of the test mod, those of creatures too by @SARDONYX-sard in https://github.com/SARDONYX-sard/d-merge/pull/298
+
+
+**Full Changelog**: https://github.com/SARDONYX-sard/d-merge/compare/3.0.0-alpha.2...3.0.0-beta.0
+
 ## [3.0.0-alpha.2] - 2026-11-19
 ### :sparkles: New Features
 - [`a579a3e`](https://github.com/SARDONYX-sard/d-merge/commit/a579a3e9c810ec0dd1378164639041d326801c5f) - support multi mod ver. class add op *(commit by [@SARDONYX-sard](https://github.com/SARDONYX-sard))*
