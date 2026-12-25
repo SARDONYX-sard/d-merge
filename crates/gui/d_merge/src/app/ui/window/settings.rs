@@ -58,6 +58,7 @@ impl App {
     /// Renders the settings window anchored to the viewport centre.
     pub(crate) fn ui_settings_window(&mut self, ctx: &egui::Context) {
         if !self.show_settings {
+            self.languages.clear(); // listed again when the window opens
             return;
         }
         // Owned: the content borrows `self` mutably.
@@ -224,29 +225,40 @@ impl App {
     }
 
     fn ui_translation_section(&mut self, ui: &mut egui::Ui) {
+        use gui_shared::locale;
+
+        if self.languages.is_empty() {
+            self.languages = locale::languages(&locale::dirs());
+        }
         egui::Grid::new("i18n_grid").num_columns(2).spacing(GRID_SPACING).show(ui, |ui| {
-            if path_row(ui, &self.i18n, &mut self.settings.ui.i18n_path, &I18N_ROW) {
-                self.reload_i18n();
+            ui.label(self.i18n.t(I18nKey::LanguageLabel)).on_hover_markdown(self.i18n.t(I18nKey::LanguageLabelHover));
+            let system = format!("{} ({})", self.i18n.t(I18nKey::LanguageSystem), locale::system_language());
+            // A chosen language whose file is gone keeps its name, though it is no choice.
+            let mut index = match self.settings.ui.language.as_str() {
+                locale::SYSTEM => 0,
+                chosen => self.languages.iter().position(|l| l == chosen).map_or(usize::MAX, |i| i.saturating_add(1)),
+            };
+            let changed = ComboBox::from_id_salt("language")
+                .show_index(ui, &mut index, self.languages.len().saturating_add(1), |i| match i.checked_sub(1) {
+                    None => system.as_str(),
+                    Some(i) => self.languages.get(i).map_or(self.settings.ui.language.as_str(), String::as_str),
+                })
+                .changed();
+            if changed {
+                self.settings.ui.language =
+                    index.checked_sub(1).map_or_else(|| locale::SYSTEM.to_owned(), |i| self.languages[i].clone());
+                self.load_language();
             }
+            ui.end_row();
 
             ui.label("English:");
-            ui.horizontal(|ui| {
-                if ui
-                    .add(Button::new(self.i18n.t(I18nKey::I18nWriteNewJsonButton)))
-                    .on_hover_markdown(self.i18n.t(I18nKey::I18nWriteNewJsonHover))
-                    .clicked()
-                {
-                    self.write_new_i18n();
-                }
-
-                if ui
-                    .add(Button::new("Force English"))
-                    .on_hover_text("Temporarily switch the UI to English, primarily for debugging.")
-                    .clicked()
-                {
-                    self.i18n = I18nMap::new();
-                }
-            });
+            if ui
+                .add(Button::new(self.i18n.t(I18nKey::I18nWriteNewJsonButton)))
+                .on_hover_markdown(self.i18n.t(I18nKey::I18nWriteNewJsonHover))
+                .clicked()
+            {
+                self.write_new_i18n();
+            }
             ui.end_row();
         });
     }
@@ -327,32 +339,49 @@ impl App {
         }
     }
 
-    /// Reloads the i18n map from disk and updates [`App::i18n`].
-    fn reload_i18n(&mut self) {
-        match I18nMap::load(self.settings.ui.i18n_path.as_str()) {
-            Ok(i18n) => {
-                self.i18n = i18n;
-                self.notify.success(format!("Reloaded {}", self.settings.ui.i18n_path));
-            }
+    /// Shows the UI in the language of the settings: English if there is no file for it.
+    pub(crate) fn load_language(&mut self) {
+        use gui_shared::locale;
+
+        self.locale_file = locale::LocaleFile::find(&locale::dirs(), &self.settings.ui.language);
+        self.i18n = I18nMap::new();
+        self.read_locale_file();
+    }
+
+    /// Reads the translation in use again if its file changed.
+    pub(crate) fn reload_language_if_changed(&mut self, now: f64) {
+        if self.locale_file.as_mut().is_some_and(|file| file.changed(now)) {
+            self.read_locale_file();
+        }
+    }
+
+    /// A file that can't be read, e.g. half saved, leaves the texts as they are.
+    fn read_locale_file(&mut self) {
+        let Some(file) = &self.locale_file else { return };
+        match file.read() {
+            Ok(i18n) => self.i18n = i18n,
             Err(err) => {
-                self.notify.error(format!("Failed to reload: {err}"));
+                tracing::error!(%err);
+                self.notify.error(format!("Failed to load the translation: {err}"));
             }
         }
     }
 
     fn write_new_i18n(&mut self) {
-        let dir = start_dir(&self.settings.ui.i18n_path, ".", false);
+        let dirs = gui_shared::locale::dirs();
+        let mut dialog = gui_shared::rfd::FileDialog::new()
+            .set_title("Save a translation")
+            .set_file_name("en.json")
+            .add_filter("translation", &["json"]);
+        if let Some(dir) = dirs.iter().find(|dir| dir.is_dir()) {
+            dialog = dialog.set_directory(dir);
+        }
 
-        let path = gui_shared::rfd::FileDialog::new()
-            .set_directory(dir)
-            .set_title("Save translation.json")
-            .set_file_name("translation.json")
-            .add_filter("translation", &["json"])
-            .save_file();
-
-        if let Some(path) = path {
+        if let Some(path) = dialog.save_file() {
             match I18nMap::save(&path) {
                 Ok(()) => {
+                    // It may be a new language.
+                    self.languages.clear();
                     self.notify.success(format!("OK. Wrote {}", path.display()));
                 }
                 Err(err) => self.notify.error(err.to_string()),
@@ -380,11 +409,6 @@ const FONT_ROW: PathRow = PathRow {
 };
 const LOG_ROW: PathRow =
     PathRow { label: I18nKey::LogDirPathLabel, reload_hover: I18nKey::LogReloadHover, picker: Picker::Folder };
-const I18N_ROW: PathRow = PathRow {
-    label: I18nKey::I18nPathLabel,
-    reload_hover: I18nKey::I18nReloadJsonHover,
-    picker: Picker::File { filter: "translation", exts: &["json"], fallback_dir: "." },
-};
 const BACKGROUND_ROW: PathRow = PathRow {
     label: I18nKey::BackgroundImageLabel,
     reload_hover: I18nKey::BackgroundImageReloadHover,

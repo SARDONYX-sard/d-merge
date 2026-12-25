@@ -35,6 +35,10 @@ pub(crate) struct App {
     // ── i18n ─────────────────────────────────────────────────────────────────
     /// Loaded translation map.  Replaced in-place on hot-reload.
     i18n: I18nMap,
+    /// The file [`Self::i18n`] is from, read again when it changes. [`None`]: English.
+    locale_file: Option<gui_shared::locale::LocaleFile>,
+    /// The languages to choose from, listed when the settings window opens.
+    languages: Vec<String>,
 
     // ── Async / threading ─────────────────────────────────────────────────────
     /// Tokio runtime for the merge and conversions.
@@ -110,21 +114,17 @@ const KEYBINDINGS_PATH: &str = "./.d_merge/keybindings.json";
 impl App {
     /// Constructs `App` from persisted settings.
     ///
-    /// Loads the i18n map from `i18n_path`, falling back to
-    /// the built-in English strings on failure.  All background-task state
-    /// starts in its idle/empty variant.
+    /// Loads the translation of the language in the settings, else the built-in English.
+    /// All background-task state starts in its idle/empty variant.
     pub(crate) fn new(settings: Settings, theme_manager: ThemeManager, transparent: bool) -> Self {
         let log_window_info = settings.log.window.clone();
         let mut notify = Notification::default();
         let hkanno = HkannoPage::restore(&settings.pages.hkanno, &mut notify);
-        let i18n = I18nMap::load_with_fallback(settings.ui.i18n_path.as_str()).unwrap_or_else(|e| {
-            tracing::error!("Failed to load i18n map: {e}\nFallback to default");
-            I18nMap::new()
-        });
-
-        Self {
+        let mut app = Self {
             settings,
-            i18n,
+            i18n: I18nMap::new(),
+            locale_file: None,
+            languages: Vec::new(),
             #[expect(clippy::unwrap_used)]
             async_rt: tokio::runtime::Runtime::new().unwrap(),
 
@@ -154,7 +154,9 @@ impl App {
             bulk_revision: 0,
             pending_page: None,
             keys: keybinding::Keybindings::load(std::path::Path::new(KEYBINDINGS_PATH)),
-        }
+        };
+        app.load_language();
+        app
     }
 
     /// Reads the current window geometry from egui and persists it to
@@ -193,6 +195,7 @@ impl App {
         self.patch.poll(ctx, patch_ctx);
         self.convert.poll(&mut self.notify, &self.i18n);
         self.update_window_info(ctx);
+        self.reload_language_if_changed(ctx.input(|i| i.time));
         // `keybindings.json` changed: what of it can't be taken is told once.
         self.keys.reload_if_changed(ctx.input(|i| i.time));
         let warnings = self.keys.take_warnings();

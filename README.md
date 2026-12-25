@@ -48,10 +48,9 @@ By utilizing this behavior as follows, settings will be automatically loaded and
 ```txt
 D:/MO2/mods/
 ├── d_merge_windows_egui/
-│       ├── .d_merge/
-│       │    └── translation.json
 │       ├── assets/                        <- templates files dir (those of the game are made at the first start)
 │       ├── interface/                     <- dummy dir
+│       ├── locales/                       <- translations: `<language>.json` (that of the OS is used)
 │       └── d_merge.exe               <- main exe
 │
 ├── male_profile_dir/

@@ -98,7 +98,6 @@ pub(crate) mod v2 {
         pub transparent: bool,
         pub background_image: BackgroundImageSettings,
         pub font: ui::FontSettings,
-        pub i18n_path: String,
         pub mod_list: ViewState,
         pub window: ui::WindowGeometry,
     }
@@ -145,7 +144,6 @@ pub(crate) mod v2 {
                             path: path.to_string_lossy().to_string(),
                         })
                         .unwrap_or_default(),
-                    i18n_path: Default::default(),
                     mod_list: ViewState {
                         filter_text: old.filter_text,
                         filter_column: None,
@@ -191,7 +189,7 @@ impl From<v2::Settings> for Settings {
                 custom_theme: old.ui.custom_theme,
                 background_image: old.ui.background_image,
                 font: old.ui.font,
-                i18n_path: old.ui.i18n_path,
+                language: crate::locale::SYSTEM.into(),
                 page: ui::Page::default(),
                 lsp: super::LspOptions::default(),
                 window: old.ui.window,

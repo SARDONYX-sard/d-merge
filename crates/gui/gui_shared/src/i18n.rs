@@ -6,7 +6,7 @@ use snafu::ResultExt as _;
 
 use crate::error::{Error, *};
 
-/// A text of the UI: its doc comment is the English, `locales/egui/<lang>/translation.json` the others
+/// A text of the UI: its doc comment is the English, `locales/<language>.json` the others
 /// by its `snake_case` name. Rules (also in `locales/readme.md`):
 /// - Reuse a key first. One likely to be reused is named for no page from the start (`ModsDirLabel`).
 /// - Alphabetical order of the `snake_case` name, `Invalid` last (a test checks it).
@@ -971,12 +971,6 @@ pub enum I18nKey {
     /// This tab has unsaved changes. Save it first, or close it with ✖.
     HkannoTabUnsaved,
 
-    /// I18n Path:
-    I18nPathLabel,
-
-    /// Reloads the translation file, to see a translation without restarting the application.
-    I18nReloadJsonHover,
-
     /// Language & Translation
     I18nTitleLabel,
 
@@ -1049,6 +1043,19 @@ pub enum I18nKey {
 
     /// Save the changes to keybindings.json? They are lost if they are not saved.
     KeybindingUnsaved,
+
+    /// Language:
+    LanguageLabel,
+
+    /// The files in the `locales` directory next to the exe, by their names.
+    ///
+    /// # Notes
+    /// - A language without a file is in English
+    /// - An edited file shows at once
+    LanguageLabelHover,
+
+    /// System
+    LanguageSystem,
 
     /// License:
     LicenseLabel,
@@ -1939,9 +1946,6 @@ impl I18nMap {
         Self(IndexMap::default())
     }
 
-    /// By placing settings in a fixed location within the Skyrim Data directory, you can handle switching between profiles in MO2.
-    pub const PATH: &'static str = "./.d_merge/translation.json";
-
     /// Translate given key or fallback to default English.
     #[inline]
     pub fn t(&self, key: I18nKey) -> &str {
@@ -1964,27 +1968,8 @@ impl I18nMap {
         Ok(map)
     }
 
-    /// Try to load `./.d_merge/translation.json`.
-    /// If not exists or failed to parse, fallback to `default_map()`.
+    /// Writes a translation file with the English texts.
     ///
-    /// # Errors
-    /// failed to read json
-    pub fn load_with_fallback<P>(path: P) -> Result<Self, Error>
-    where
-        P: AsRef<Path>,
-    {
-        let path = path.as_ref();
-
-        if !path.exists() {
-            #[cfg(feature = "tracing")]
-            tracing::info!("{} does not exist.", path.display());
-            return Ok(Self::new());
-        }
-
-        Self::load(path)
-    }
-
-    /// Save translation.json
     /// # Errors
     /// failed to write json
     pub fn save<P>(path: P) -> Result<(), Error>
@@ -2052,13 +2037,13 @@ pub fn editor_label_texts(i18n: &I18nMap) -> [&str; 16] {
 mod tests {
     use super::*;
 
-    /// The `snake_case` name of `key`, as `translation.json` has it. e.g. `BehaviorsAdd` -> `behaviors_add`
+    /// The `snake_case` name of `key`, as a translation file has it. e.g. `BehaviorsAdd` -> `behaviors_add`
     fn name_of(key: I18nKey) -> String {
         sonic_rs::to_string(&key).unwrap().trim_matches('"').to_owned()
     }
 
     /// See "Rule: alphabetical order" of [`I18nKey`]: the variants, and the keys of every
-    /// `locales/egui/<lang>/translation.json`, each once and none unknown (a renamed key must not leave a
+    /// `locales/<language>.json`, each once and none unknown (a renamed key must not leave a
     /// translation nothing reads).
     #[test]
     fn translations_follow_the_alphabetical_order() {
@@ -2068,9 +2053,12 @@ mod tests {
             assert!(pair[0] < pair[1], "I18nKey: `{}` must come before `{}`", pair[1], pair[0]);
         }
 
-        let locales = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../locales/egui");
+        let locales = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../locales");
         for entry in std::fs::read_dir(&locales).unwrap().flatten() {
-            let path = entry.path().join("translation.json");
+            let path = entry.path();
+            if path.extension().is_none_or(|ext| ext != "json") {
+                continue;
+            }
             let text = std::fs::read_to_string(&path).unwrap();
             let map: IndexMap<String, String> = sonic_rs::from_str(&text).unwrap();
             let keys: Vec<&str> = map.keys().map(String::as_str).collect();

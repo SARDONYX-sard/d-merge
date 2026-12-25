@@ -1,7 +1,8 @@
 # Localization
 
-Directories are BCP-47 language tags ([list](https://partnerhub.warnermediagroup.com/metadata/languages)).
-English is the doc comment of each `I18nKey` (`crates/gui/gui_shared/src/i18n.rs`).
+`<language>.json`, a BCP-47 language tag ([list](https://partnerhub.warnermediagroup.com/metadata/languages)).
+The app reads this directory next to its exe: the file of the chosen language (by default that of the OS),
+`ja-JP.json` then `ja.json`, else English. English is the doc comment of each `I18nKey` (`crates/gui/gui_shared/src/i18n.rs`).
 
 ## Rules
 

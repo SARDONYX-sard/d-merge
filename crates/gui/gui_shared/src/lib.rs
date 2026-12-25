@@ -7,6 +7,7 @@ pub mod fetch;
 pub mod fs;
 pub mod i18n;
 pub mod job;
+pub mod locale;
 pub mod log;
 pub mod patch;
 pub mod settings;

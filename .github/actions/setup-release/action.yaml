@@ -23,6 +23,13 @@ runs:
         mkdir -p ./build/interface
         touch ./build/interface/.keep
 
+    # Read next to the exe: see `gui_shared::locale`.
+    - name: Copy the translations
+      shell: bash
+      run: |
+        mkdir -p ./build/locales
+        cp ./locales/*.json ./build/locales/
+
     # NOTE: No templates: the app makes them from the user's own Skyrim at its first start.
     - name: Compress outputs (Windows)
       if: runner.os == 'Windows'
