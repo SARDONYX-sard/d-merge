@@ -58,31 +58,19 @@ one #Sample$2
 seq #0106/hkbBehaviorGraphStringData/variableNames
   priority=7 push [
     SampleBool
-  ]
-  priority=7 push [
     SampleInt
-  ]
-  priority=7 push [
     SampleReal
   ]
 seq #0107/hkbVariableValueSet/wordVariableValues
   priority=7 push [
     {value: 1}
-  ]
-  priority=7 push [
     {value: 42}
-  ]
-  priority=7 push [
     {value: 1069547520}
   ]
 seq #0108/hkbBehaviorGraphData/variableInfos
   priority=7 push [
     {role: {role: ROLE_DEFAULT, flags: 0}, type: VARIABLE_TYPE_BOOL}
-  ]
-  priority=7 push [
     {role: {role: ROLE_DEFAULT, flags: 0}, type: VARIABLE_TYPE_INT32}
-  ]
-  priority=7 push [
     {role: {role: ROLE_DEFAULT, flags: 0}, type: VARIABLE_TYPE_REAL}
   ]
 seq #0340/hkbStateMachine/states

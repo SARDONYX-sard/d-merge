@@ -36,6 +36,9 @@
 //! - Else `fu`: each animation has its own objects. `fuo`: those that the next animation has too stay.
 //! - `-st` of the last animation: the objects stay after it.
 //!
+//! # Foot IK
+//! If an animation of the group lifts the actor (`MD` with `z` more than 1), the group switches off the foot IK.
+//!
 //! # Classes
 //! `$RI+n$` of the template. (How to read it: see [`crate::list`].)
 //!

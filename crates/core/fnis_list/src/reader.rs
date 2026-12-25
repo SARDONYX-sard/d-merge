@@ -8,24 +8,45 @@
 //! ```
 //!
 //! All words are parts of the list itself. So an error knows its place by the word alone.
+//!
+//! # Lines apart
+//! Some lines say something about the whole list, and not about an animation. As in FNIS, they can be anywhere, even
+//! between an animation and its `MD`, or in the middle of a group. So they are taken out here, and are read at the end.
+//!
+//! ```text
+//! s MyWave1 wave1.hkx
+//! AnimVar MyVar BOOL 0       apart
+//! + MyWave2 wave2.hkx        the next line of the group
+//! ```
 use core::str::FromStr;
 
-use crate::error::{Problem, Wrong};
+use crate::{
+    error::{Problem, Wrong},
+    line::version::is_version,
+};
 
 const BLANKS: [char; 3] = [' ', '\t', '\r'];
 
-/// The lines that have words.
+/// Is this the first word of a line that is apart from the animations?
+fn is_apart(first_word: &str) -> bool {
+    let is = |name: &str| first_word.eq_ignore_ascii_case(name);
+    is("AnimVar") || is("AAprefix") || is("AAset") || is("T") || is_version(first_word)
+}
+
+/// The lines that have words, without comments.
 #[derive(Debug)]
 pub(crate) struct Lines<'a> {
     /// Read ahead, as each kind of line is told by its first word.
     next: Option<Words<'a>>,
     /// The list after `next`
     rest: &'a str,
+    /// Those before `next` that are apart from the animations. See the [module docs](self).
+    apart: Vec<Words<'a>>,
 }
 
 impl<'a> Lines<'a> {
     pub(crate) fn new(list: &'a str) -> Self {
-        let mut lines = Self { next: None, rest: list };
+        let mut lines = Self { next: None, rest: list, apart: vec![] };
         lines.next = lines.read_line();
         lines
     }
@@ -36,8 +57,10 @@ impl<'a> Lines<'a> {
             self.rest = rest;
 
             let words = Words { rest: line.split_once('\'').map_or(line, |(line, _comment)| line) };
-            if !words.is_at_end() {
-                return Some(words);
+            match words.first() {
+                Some(word) if is_apart(word) => self.apart.push(words),
+                Some(_) => return Some(words),
+                None => {}
             }
         }
         None
@@ -56,6 +79,11 @@ impl<'a> Lines<'a> {
     /// The first word of the next line, which stays.
     pub(crate) fn first_word(&self) -> Option<&'a str> {
         self.next.as_ref()?.first()
+    }
+
+    /// The lines apart from the animations: all of the list, once the others are read.
+    pub(crate) fn into_apart(self) -> Vec<Words<'a>> {
+        self.apart
     }
 }
 
@@ -90,6 +118,16 @@ impl<'a> Words<'a> {
         let (word, rest) = start.split_at(start.find(BLANKS).unwrap_or(start.len()));
         self.rest = rest;
         (!word.is_empty()).then_some(word)
+    }
+
+    /// The part of the line that `read` reads, without the blanks around it. e.g. `0 60 0`
+    pub(crate) fn text_of(
+        &mut self,
+        read: impl FnOnce(&mut Self) -> Result<(), Wrong<'a>>,
+    ) -> Result<&'a str, Wrong<'a>> {
+        let text = self.rest.trim_start_matches(BLANKS);
+        read(self)?;
+        Ok(text.get(..text.len().saturating_sub(self.rest.len())).unwrap_or_default())
     }
 
     /// The next word. If there is none, `problem` is at the end of the line.
@@ -131,6 +169,31 @@ mod tests {
         assert!(lines.next_line_if(|word| word == "b").is_none());
         assert!(lines.next_line_if(|word| word == "+").is_some());
         assert!(lines.next_line().is_none());
+    }
+
+    #[test]
+    fn lines_apart_are_no_part_of_a_group() {
+        let mut lines =
+            Lines::new("Version V1.0\ns A a.hkx\nanimvar X BOOL 0\nT abc0_mt.hkx E 1\n+ B b.hkx\nAAset _mt");
+        assert!(lines.next_line_if(|word| word == "s").is_some());
+        assert!(lines.next_line_if(|word| word == "+").is_some());
+        assert!(lines.next_line().is_none());
+
+        let apart: Vec<_> = lines.into_apart().iter().map(Words::first).collect();
+        assert_eq!(apart, [Some("Version"), Some("animvar"), Some("T"), Some("AAset")]);
+    }
+
+    #[test]
+    fn the_text_of_what_is_read() {
+        let mut words = Words::new("  0 60\t0  more");
+        assert_eq!(
+            words.text_of(|words| {
+                (0..3).for_each(|_| _ = words.next_word());
+                Ok(())
+            }),
+            Ok("0 60\t0")
+        );
+        assert_eq!(words.rest(), "more");
     }
 
     #[test]

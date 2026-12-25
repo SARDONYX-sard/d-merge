@@ -6,6 +6,8 @@
 //! AnimVar <Name> [ BOOL | INT32 | REAL ] <numeric_value>
 //! ```
 //!
+//! The value is checked here only: FNIS for modders writes any text into the behavior of the mod.
+//!
 //! - **Name**: Identifier of the variable.
 //! - **BOOL**: Must be `0` or `1`. Parsed into `Value::Bool(false|true)`.
 //! - **INT32**: Parsed as `i32`, stored as `Value::Int32`.

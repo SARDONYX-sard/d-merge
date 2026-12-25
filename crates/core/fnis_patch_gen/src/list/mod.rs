@@ -145,6 +145,18 @@ pub(super) fn generate_patch<'a>(
 ) -> Result<OneListPatch<'a>, FnisPatchGenerationError> {
     let mut out = OneListPatch::default();
 
+    if !list.anim_vars.is_empty() {
+        out.seq_master_patches.extend(new_push_anim_vars_patch(&list.anim_vars, owned_data));
+    }
+
+    for alt_anim in list.alternate_animations {
+        let (jobs, errors) = crate::alternate::alt_anim_to_oar(owned_data, alt_anim, config);
+        if !errors.is_empty() {
+            return Err(FnisPatchGenerationError::FailedToConvertAltAnimToOAR { errors });
+        }
+        out.conversion_jobs.extend(jobs);
+    }
+
     for pattern in list.patterns {
         match pattern {
             SyntaxPattern::Basic(animation) | SyntaxPattern::AnimObject(animation) => {
@@ -155,20 +167,10 @@ pub(super) fn generate_patch<'a>(
                     basic::add(&mut out, owned_data, animation);
                 }
             }
-            SyntaxPattern::AnimVar(anim_var) => {
-                out.seq_master_patches.extend(new_push_anim_vars_patch(&[anim_var], owned_data));
-            }
             SyntaxPattern::OffsetArm(animation) => offset_arm::add(&mut out, owned_data, animation)?,
             SyntaxPattern::Chair(chair) => chair::add(&mut out, owned_data, &chair)?,
             SyntaxPattern::Furniture(furniture) => furniture::add(&mut out, owned_data, &furniture)?,
             SyntaxPattern::PairAndKillMove(animation) => paired::add(&mut out, owned_data, animation)?,
-            SyntaxPattern::AltAnim(alt_anim) => {
-                let (jobs, errors) = crate::alternate::alt_anim_to_oar(owned_data, alt_anim, config);
-                if !errors.is_empty() {
-                    return Err(FnisPatchGenerationError::FailedToConvertAltAnimToOAR { errors });
-                }
-                out.conversion_jobs.extend(jobs);
-            }
         }
     }
 

@@ -15,13 +15,16 @@
 //! -  Alternate Animations: AAset <animation_group> <number>
 //! -  Alternate Animations: T <alternate_animation> <trigger1> <time1> <trigger2> <time2> ..
 //! ```
+//!
+//! `AnimVar`, `Version`, `AAprefix`, `AAset` and `T` are about the whole list, so they can be anywhere.
+pub mod anim_object;
 pub mod anim_types;
 pub mod anim_var;
 pub mod flags;
 pub mod fnis_animation;
 pub mod motion;
 pub mod rotation;
-pub mod version;
+pub(crate) mod version;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Trigger<'a> {

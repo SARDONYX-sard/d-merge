@@ -45,7 +45,7 @@ macro_rules! problems {
     ($($(#[$example:meta])* $name:ident => $message:literal,)*) => {
         /// What is wrong in a list, said to its author: what the line must have, with an example.
         ///
-        /// All of these stop FNIS 7.6 too.
+        /// All of these stop FNIS 7.6 too, but for a wrong value of an [`AnimVar`](Self::AnimVar).
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
         #[non_exhaustive]
         pub enum Problem {
@@ -73,9 +73,6 @@ problems! {
     UnknownLine =>
         "FNIS knows no line that begins with this. Expected one of: b, o, s, so, fu, fuo, ch, +, ofa, pa, km, \
         MD, RD, AnimVar, AAprefix, AAset, T. A comment begins with `'`",
-    /// Wrong: `Version x`
-    Version =>
-        "expected `Version V<n>.<m>`. e.g. `Version V1.0`",
 
     // --- A line of an animation ---
     /// Wrong: `b -a,x MyEvent my.hkx`
@@ -83,6 +80,10 @@ problems! {
         "unknown option. Expected, with a comma between them and in this case: a, h, k, o, st, md, Tn, bsa, ac, \
         ac0, ac1, `B<seconds>` (B0.5), `T<event>/<seconds>` (TJump/1.5), `AV<variable>`, `AVI<variable>`, and for pa \
         and km `D<seconds>` (D3.0)",
+    /// Wrong: `b -a -k MyEvent my.hkx`
+    OptionsApart =>
+        "an event or a file cannot begin with `-`. All options are one word, with a comma between them. \
+        e.g. `b -a,k MyEvent my.hkx`",
     /// Wrong: `b -TJump MyEvent my.hkx`
     Trigger =>
         "expected `T<event>/<seconds>`: an event to send at a time. e.g. `TJump/1.5`",
@@ -140,10 +141,8 @@ problems! {
     Rotation =>
         "expected `RD <seconds> <degrees>` (-180 to 180), or `RD <seconds> <x> <y> <z> <w>` (a quaternion: \
         each -1 to 1). e.g. `RD 1.5 90`",
-    /// Not below an animation, or below one of two actors.
     MotionWithoutAnimation =>
-        "`MD` and `RD` belong to the animation above them, but there is none, or it is one of `pa`, `km`, \
-        which cannot have them",
+        "`MD` and `RD` belong to the animation above them, but there is none",
     MotionOfMotionDriven =>
         "the animation above has the option `-md`, so it does not move the actor: remove `md`, or its `MD` and `RD`",
     MotionAfterRotation =>
@@ -161,12 +160,13 @@ problems! {
     AlternateWithoutPrefix =>
         "`AAset` and `T` need an `AAprefix <3 letters>` before them. e.g. `AAprefix abc`",
     AlternatePrefix =>
-        "expected `AAprefix` with exactly 3 letters, and an `AAset` after it. e.g. `AAprefix abc`",
+        "expected `AAprefix` with exactly 3 letters. e.g. `AAprefix abc`",
     /// Wrong: `AAset _mtidle 11`
     AlternateSet =>
         "expected `AAset <group> <number of sets, 1 to 10>`. Without the number it is 1. e.g. `AAset _mtidle 2`",
     AlternateTrigger =>
-        "expected `T <file of an alternate animation> <event> <seconds> ...`. e.g. `T abc0_mt_idle MyEvent 1.5`",
+        "expected `T <file of an alternate animation> <event> <seconds> ...`. \
+        e.g. `T abc0_mt_idle.hkx MyEvent 1.5`",
 }
 
 impl Problem {

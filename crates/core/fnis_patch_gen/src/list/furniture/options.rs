@@ -136,7 +136,6 @@ mod tests {
                 anim_event: "sample",
                 anim_file: "sample.hkx",
                 anim_objects: objects.split_whitespace().collect(),
-                anim_vars: vec![],
                 motions: vec![],
                 rotations: vec![],
             }

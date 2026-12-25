@@ -12,6 +12,22 @@
 //! - [OpenAnimationReplacer](https://www.nexusmods.com/skyrimspecialedition/mods/92109) — plays the correct animation slot based on OAR conditions
 //! - [fnis_aa](https://github.com/SARDONYX-sard/fnis_aa) — overrides `FNIS_aa2` Papyrus natives to read slot layout from `config.json`
 //!
+//! ## Not supported yet
+//!
+//! `T` lines are read, but not used. e.g. `T xpe3_dag_unequip.hkx Unequip_Out -0.00 BeginWeaponSheathe 0.00`
+//!
+//! They say when an alternate animation sends its events (a negative time is from its end). FNIS replaces the events of
+//! the animation of the game by them. OAR only replaces the file, so the events stay those of the game: too early or too
+//! late, if the alternate animation is of another length.
+//!
+//! OAR has no list of events and times in its `config.json`. The nearest is `"triggersFromAnnotationsOnly": true` of a
+//! submod: the events of the behavior are ignored, and only the annotations in the animation file are sent. So to
+//! support `T`, its events must be written into the `.hkx` as annotations. As the option is for all files of a submod,
+//! the others need the events of the game as annotations too, or a submod of their own.
+//!
+//! Only XPMSE was seen with `T` (2 lines, in 206 lists). It has the events that the game has too, and changes only the
+//! time of `Unequip_OutMoving`, from 0.4 to 0.333 seconds before the end.
+//!
 //! ## Directory transformation XPMSSE(namespace = XPMSE)
 //!
 //! ### Before (FNIS layout)
@@ -106,6 +122,10 @@ pub(super) fn alt_anim_to_oar<'a>(
     alt_anim: AlternateAnimation<'a>,
     config: &Config,
 ) -> (Vec<AnimIoJob>, Vec<Error>) {
+    if alt_anim.set.is_empty() {
+        return (vec![], vec![]); // Only an `AAprefix`: nothing to replace
+    }
+
     let namespace = &owned_data.namespace;
     // NOTE: The lifetime is not an issue.
     // Arc<str> clones a byte array within the heap and reuses it.

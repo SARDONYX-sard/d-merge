@@ -7,7 +7,6 @@
 //! MD 2.0 0 0 0               all `MD` first, one at least if there is an `RD`
 //! RD 1.0 90                  times rise, for `MD` and `RD` each on its own
 //! RD 2.0 0
-//! AnimVar MyVar BOOL 0       anywhere
 //! ```
 
 use skyrim_anim_data::adsf::Key;
@@ -15,8 +14,8 @@ use skyrim_anim_data::adsf::Key;
 use crate::{
     error::{Problem, Wrong},
     line::{
+        anim_object::read_objects,
         anim_types::FNISAnimType,
-        anim_var::{AnimVar, read_anim_var},
         flags::{FNISAnimFlagSet, FNISAnimFlags, read_flags},
         motion::{BEFORE_FIRST, read_motion},
         rotation::{RotationData, read_rotation},
@@ -34,11 +33,6 @@ pub struct FNISAnimation<'a> {
     pub anim_event: &'a str,
     pub anim_file: &'a str,
     pub anim_objects: Vec<&'a str>,
-    /// This variable likely needs to be registered below.
-    /// - `hkbBehaviorGraphStringData.variableNames`
-    /// - `hkbVariableValueSet.wordVariableValues`
-    /// - `hkbBehaviorGraphData.variableInfos`
-    pub anim_vars: Vec<AnimVar<'a>>,
     /// For `animationdatasinglefile.txt`
     pub motions: Vec<Key<'a>>,
     /// For `animationdatasinglefile.txt`
@@ -61,7 +55,7 @@ pub(crate) fn read_animation<'a>(
     words.next_word(); // the type
 
     let mut animation = read_line(anim_type, &mut words)?;
-    read_lines_below(lines, &mut animation)?;
+    (animation.motions, animation.rotations) = read_motions(lines, animation.flag_set.flags)?;
     Ok(Some(animation))
 }
 
@@ -71,80 +65,64 @@ fn read_line<'a>(anim_type: FNISAnimType, words: &mut Words<'a>) -> Result<FNISA
     let (anim_event, anim_file) = read_event_and_file(words)?;
 
     let has_objects = anim_type == FNISAnimType::AnimObject || flag_set.flags.contains(FNISAnimFlags::AnimObjects);
-    let anim_objects = read_objects(words, has_objects, Ok)?;
+    let anim_objects = read_objects(words, has_objects, |object| object.name)?;
 
-    Ok(FNISAnimation {
-        anim_type,
-        flag_set,
-        anim_event,
-        anim_file,
-        anim_objects,
-        anim_vars: vec![],
-        motions: vec![],
-        rotations: vec![],
-    })
+    Ok(FNISAnimation { anim_type, flag_set, anim_event, anim_file, anim_objects, motions: vec![], rotations: vec![] })
 }
 
 /// e.g. `MyEvent my.hkx`
 pub(crate) fn read_event_and_file<'a>(words: &mut Words<'a>) -> Result<(&'a str, &'a str), Wrong<'a>> {
+    let is_option = |word: &str| word.starts_with('-');
+
     let event = words.expect(Problem::MissingEvent)?;
-    if event.len() > 4 && event.get(event.len().saturating_sub(4)..).is_some_and(|end| end.eq_ignore_ascii_case(".hkx"))
-    {
+    if is_option(event) {
+        return Err(Problem::OptionsApart.at(event));
+    }
+    if event.len() > 4 && has_hkx_extension(event) {
         return Err(Problem::MissingEvent.at(event));
     }
-    Ok((event, words.expect(Problem::MissingFile)?))
+
+    let file = words.expect(Problem::MissingFile)?;
+    if is_option(file) { Err(Problem::OptionsApart.at(file)) } else { Ok((event, file)) }
 }
 
-/// The rest of the line: at least one with `-o`, else none. e.g. `AnimObjectBread AnimObjectTankard`
-///
-/// `read`: what one word means.
-pub(crate) fn read_objects<'a, T>(
-    words: &mut Words<'a>,
-    has_objects: bool,
-    read: impl Fn(&'a str) -> Result<T, Wrong<'a>>,
-) -> Result<Vec<T>, Wrong<'a>> {
-    if !has_objects {
-        words.expect_end(Problem::ObjectWithoutOption)?;
-        return Ok(vec![]);
-    }
-    let mut objects = vec![read(words.expect(Problem::MissingObject)?)?];
-    while let Some(word) = words.next_word() {
-        objects.push(read(word)?);
-    }
-    Ok(objects)
+/// e.g. `my.hkx`
+pub(crate) fn has_hkx_extension(word: &str) -> bool {
+    word.get(word.len().saturating_sub(4)..).is_some_and(|end| end.eq_ignore_ascii_case(".hkx"))
 }
 
-fn read_lines_below<'a>(lines: &mut Lines<'a>, animation: &mut FNISAnimation<'a>) -> Result<(), Wrong<'a>> {
+/// All `MD` and `RD` after an animation.
+pub(crate) fn read_motions<'a>(
+    lines: &mut Lines<'a>,
+    flags: FNISAnimFlags,
+) -> Result<(Vec<Key<'a>>, Vec<RotationData<'a>>), Wrong<'a>> {
+    let (mut motions, mut rotations) = (vec![], vec![]);
     let (mut motion_time, mut rotation_time) = (BEFORE_FIRST, BEFORE_FIRST);
-    let is_motion_driven = animation.flag_set.flags.contains(FNISAnimFlags::MotionDriven);
 
     while let Some(first) = lines.first_word() {
-        let is = |name: &str| first.eq_ignore_ascii_case(name);
-        let (is_motion, is_rotation) = (is("MD"), is("RD"));
-        if !is_motion && !is_rotation && !is("AnimVar") {
+        let is_motion = first.eq_ignore_ascii_case("MD");
+        if !is_motion && !first.eq_ignore_ascii_case("RD") {
             break;
         }
         let Some(mut words) = lines.next_line() else { break };
         words.next_word();
 
-        if is_motion_driven && (is_motion || is_rotation) {
+        if flags.contains(FNISAnimFlags::MotionDriven) {
             return Err(Problem::MotionOfMotionDriven.at(first));
         }
         if is_motion {
-            if !animation.rotations.is_empty() {
+            if !rotations.is_empty() {
                 return Err(Problem::MotionAfterRotation.at(first));
             }
-            animation.motions.push(read_motion(&mut words, &mut motion_time)?);
-        } else if is_rotation {
-            if animation.motions.is_empty() {
+            motions.push(read_motion(&mut words, &mut motion_time)?);
+        } else {
+            if motions.is_empty() {
                 return Err(Problem::RotationWithoutMotion.at(first));
             }
-            animation.rotations.push(read_rotation(&mut words, &mut rotation_time)?);
-        } else {
-            animation.anim_vars.push(read_anim_var(&mut words)?);
+            rotations.push(read_rotation(&mut words, &mut rotation_time)?);
         }
     }
-    Ok(())
+    Ok((motions, rotations))
 }
 
 #[cfg(test)]
@@ -168,7 +146,6 @@ mod tests {
                 anim_event: "MyCheerSA3",
                 anim_file: "MyCheerAnim2.hkx",
                 anim_objects: vec!["AnimObjectIronSword"],
-                anim_vars: vec![],
                 motions: vec![],
                 rotations: vec![],
             })
@@ -178,7 +155,7 @@ mod tests {
     #[test]
     fn the_lines_below_belong_to_it() {
         let animation =
-            read("b A a.hkx\nMD 1 0 9 0\nAnimVar X BOOL 0\nMD 2 0 0 0\n' turn\nRD 1 90\nRD 2 0\nb B b.hkx").unwrap();
-        assert_eq!((animation.motions.len(), animation.rotations.len(), animation.anim_vars.len()), (2, 2, 1));
+            read("b A a.hkx\nMD 1 0 9 0\nVersion V1.0\nMD 2 0 0 0\n' turn\nRD 1 90\nRD 2 0\nb B b.hkx").unwrap();
+        assert_eq!((animation.motions.len(), animation.rotations.len()), (2, 2));
     }
 }

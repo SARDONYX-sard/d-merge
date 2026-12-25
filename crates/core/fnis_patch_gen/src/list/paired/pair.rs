@@ -1,6 +1,9 @@
 use fnis_list::{
-    line::Trigger,
-    patterns::pair_and_kill::{ActorRole, AnimObject, FNISPairedAndKillAnimation},
+    line::{
+        Trigger,
+        anim_object::{ActorRole, AnimObject},
+    },
+    patterns::pair_and_kill::FNISPairedAndKillAnimation,
 };
 use hkx_patch::hkx_value;
 

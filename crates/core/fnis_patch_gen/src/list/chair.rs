@@ -439,7 +439,6 @@ mod tests {
                 anim_event: "TestStartEvent",
                 anim_file: "test_start.hkx",
                 anim_objects: vec!["TestObject"],
-                anim_vars: vec![],
                 motions: vec![],
                 rotations: vec![],
             },

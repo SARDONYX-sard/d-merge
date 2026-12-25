@@ -13,15 +13,18 @@ pub(crate) const BEFORE_FIRST: f32 = -0.01;
 
 /// `<time> <dx> <dy> <dz>`, after the first word. e.g. `1.5 0 60 0`
 ///
+/// Words after it are ignored, as in FNIS.
+///
 /// `last_time`: that of the `MD` above, or [`BEFORE_FIRST`].
 pub(crate) fn read_motion<'a>(words: &mut Words<'a>, last_time: &mut f32) -> Result<Key<'a>, Wrong<'a>> {
     let time = read_later_time(words, last_time, Problem::Motion)?;
 
-    let translation = words.rest();
-    for _axis in ["x", "y", "z"] {
-        words.expect_number(Problem::Motion)?;
-    }
-    words.expect_end(Problem::Motion)?;
+    let translation = words.text_of(|words| {
+        for _axis in ["x", "y", "z"] {
+            words.expect_number(Problem::Motion)?;
+        }
+        Ok(())
+    })?;
 
     Ok(Key { time: Cow::Borrowed(time), text: Cow::Borrowed(translation) })
 }
@@ -54,7 +57,7 @@ mod tests {
         assert_eq!(read("2.5 0 0 30 "), Ok(Key { time: Cow::Borrowed("2.5"), text: Cow::Borrowed("0 0 30") }));
         assert_eq!(read("abc 0 0 30"), Err(Problem::Motion.at("abc")));
         assert_eq!(read("1 0 30"), Err(Problem::Motion.at("")));
-        assert_eq!(read("1 0 0 30 1"), Err(Problem::Motion.at("1")));
+        assert_eq!(read("1 0 0 30 more"), Ok(Key { time: Cow::Borrowed("1"), text: Cow::Borrowed("0 0 30") }));
     }
 
     #[test]

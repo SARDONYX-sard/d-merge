@@ -17,7 +17,7 @@ use fnis_list::{SyntaxPattern, parse_fnis_list};
 // Dependencies of the library, that a test has too.
 use {bitflags as _, skyrim_anim_data as _};
 
-/// (what is special, the kinds that it is read as, the list)
+/// (what is special, the kinds that it is read as: animations, then `AnimVar`, then `AA`, the list)
 const FORMS: &[(&str, &[&str], &str)] = &[
     ("only a version", &[], "Version V1.0"),
     ("a version without `V`", &[], "Version 7.0"),
@@ -90,17 +90,16 @@ const FORMS: &[(&str, &[&str], &str)] = &[
         "pa -D14.8,ac Event file.hkx\n\nkm -D32.03,T2_killactor/28.13 Event file.hkx ",
     ),
     // --- The others ---
-    ("a variable", &["AnimVar", "b"], "AnimVar MyVariable INT32 7\nb -AVMyVariable Event file.hkx"),
+    ("a variable", &["b", "AnimVar"], "AnimVar MyVariable INT32 7\nb -AVMyVariable Event file.hkx"),
     (
         "alternate animations, with triggers before and after the end",
-        &["AA", "b"],
-        "AAprefix abc\nAAset _mt 9\nAAset _1hmeqp 5\nT abc0_mt_idle Event -0.355 Event 0.05\nb Event file.hkx",
+        &["b", "AA"],
+        "AAprefix abc\nAAset _mt 9\nAAset _1hmeqp 5\nT abc0_mt_idle.hkx Event -0.355 Event 0.05\nb Event file.hkx",
     ),
 ];
 
 const fn kind(pattern: &SyntaxPattern<'_>) -> &'static str {
     match pattern {
-        SyntaxPattern::AltAnim(_) => "AA",
         SyntaxPattern::AnimObject(_) => "o",
         SyntaxPattern::Basic(_) => "b",
         SyntaxPattern::Chair(_) => "ch",
@@ -108,7 +107,6 @@ const fn kind(pattern: &SyntaxPattern<'_>) -> &'static str {
         SyntaxPattern::OffsetArm(_) => "ofa",
         SyntaxPattern::PairAndKillMove(_) => "pa",
         SyntaxPattern::Sequenced(_) => "s",
-        SyntaxPattern::AnimVar(_) => "AnimVar",
     }
 }
 
@@ -116,7 +114,10 @@ const fn kind(pattern: &SyntaxPattern<'_>) -> &'static str {
 fn assert_kinds(what: &str, list: &str, expected: &[&str]) {
     let list =
         parse_fnis_list(list).unwrap_or_else(|error| panic!("{what}: {error}\nat {:?} of:\n{list}", error.range));
-    assert_eq!(list.patterns.iter().map(kind).collect::<Vec<_>>(), expected, "{what}");
+    let mut kinds: Vec<_> = list.patterns.iter().map(kind).collect();
+    kinds.extend(list.anim_vars.iter().map(|_| "AnimVar"));
+    kinds.extend(list.alternate_animations.iter().map(|_| "AA"));
+    assert_eq!(kinds, expected, "{what}");
 }
 
 #[test]
@@ -134,7 +135,8 @@ fn the_forms_of_real_lists_are_read() {
 fn all_forms_are_read_from_one_list() {
     let forms = || FORMS.iter().filter(|(_, kinds, _)| !kinds.is_empty());
     let list: String = forms().map(|(_, _, list)| format!("{list}\r\n")).collect();
-    let kinds: Vec<_> = forms().flat_map(|(_, kinds, _)| *kinds).copied().collect();
+    let mut kinds: Vec<_> = forms().flat_map(|(_, kinds, _)| *kinds).copied().collect();
+    kinds.sort_by_key(|kind| ["AnimVar", "AA"].iter().position(|of_list| of_list == kind)); // stable: those after the others
     assert_kinds("all", &list, &kinds);
 }
 

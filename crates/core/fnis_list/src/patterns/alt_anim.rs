@@ -1,15 +1,18 @@
 //! FNIS Alternate Animation: replaces animations of the game while a variable has the number of a set.
 //!
 //! ```text
-//! AAprefix fsm                              3 letters: the files are `fsm<number of the set>_<file of the game>`
-//! AAset _mtidle 2                           a group of animations, and how many sets of it the mod has
-//! AAset _mt                                 without a number: 1
-//! T fsm0_mt_idle MyEvent 1.5 MyOther 2.0    events that one of the files sends
+//! AAprefix fsm                                  3 letters: the files are `fsm<number of the set>_<file of the game>`
+//! AAset _mtidle 2                               a group of animations, and how many sets of it the mod has
+//! AAset _mt                                     without a number: 1
+//! T fsm0_mt_idle.hkx MyEvent 1.5 MyOther -0.3   when one of the files sends which events
 //! ```
+//!
+//! `T`: these events take the place of those that the animation of the game has. A negative time is from the end. Without
+//! a `T`, the events are those of the game.
 use crate::{
     error::{Problem, Wrong},
-    line::Trigger,
-    reader::{Lines, Words},
+    line::{Trigger, fnis_animation::has_hkx_extension},
+    reader::Words,
 };
 
 /// FNIS Alternate Animation
@@ -17,6 +20,7 @@ use crate::{
 pub struct AlternateAnimation<'a> {
     pub prefix: &'a str,
     pub set: Vec<AASet<'a>>,
+    /// `fnis_patch_gen` does not use these yet: see its `alternate` module.
     pub trigger: Vec<AnimTrigger<'a>>,
 }
 
@@ -33,40 +37,42 @@ pub struct AASet<'a> {
 /// `T <alternate_animation> <trigger1> <time1> ...`
 #[derive(Debug, Clone, PartialEq)]
 pub struct AnimTrigger<'a> {
-    /// animation name
+    /// Always with `.hkx`. e.g. `fsm0_mt_idle.hkx`
     pub anim_name: &'a str,
     /// Trigger event, time
     pub triggers: Vec<Trigger<'a>>,
 }
 
-/// An `AAprefix`, after the first word, and all `AAset` and `T` below it.
-pub(crate) fn read_alternate<'a>(
+/// One line of `AAprefix`, `AAset` or `T`: into `all`, that has those of the lines before.
+///
+/// `AAset` and `T` belong to the last `AAprefix`. Other lines can be between them.
+pub(crate) fn read_alternate_line<'a>(
     words: &mut Words<'a>,
-    lines: &mut Lines<'a>,
-) -> Result<AlternateAnimation<'a>, Wrong<'a>> {
+    all: &mut Vec<AlternateAnimation<'a>>,
+) -> Result<(), Wrong<'a>> {
+    let first = words.expect(Problem::UnknownLine)?;
+    if first.eq_ignore_ascii_case("AAprefix") {
+        all.push(AlternateAnimation { prefix: read_prefix(words)?, set: vec![], trigger: vec![] });
+        return Ok(());
+    }
+
+    let of_prefix = all.last_mut().ok_or_else(|| Problem::AlternateWithoutPrefix.at(first))?;
+    if first.eq_ignore_ascii_case("AAset") {
+        of_prefix.set.push(read_set(words)?);
+    } else {
+        of_prefix.trigger.push(read_trigger(words)?);
+    }
+    Ok(())
+}
+
+/// `<3 letters>`
+fn read_prefix<'a>(words: &mut Words<'a>) -> Result<&'a str, Wrong<'a>> {
     let prefix = words.expect(Problem::AlternatePrefix)?;
     if prefix.chars().count() != 3 {
         return Err(Problem::AlternatePrefix.at(prefix));
     }
     words.expect_end(Problem::AlternatePrefix)?;
-
-    let (mut set, mut trigger) = (vec![], vec![]);
-    loop {
-        if let Some(mut words) = lines.next_line_if(|word| word.eq_ignore_ascii_case("AAset")) {
-            words.next_word();
-            set.push(read_set(&mut words)?);
-        } else if let Some(mut words) = lines.next_line_if(|word| word.eq_ignore_ascii_case("T")) {
-            words.next_word();
-            trigger.push(read_trigger(&mut words)?);
-        } else {
-            break;
-        }
-    }
-
-    if set.is_empty() {
-        return Err(Problem::AlternatePrefix.at(prefix));
-    }
-    Ok(AlternateAnimation { prefix, set, trigger })
+    Ok(prefix)
 }
 
 /// `<animation_group> [<number>]`
@@ -84,6 +90,9 @@ fn read_set<'a>(words: &mut Words<'a>) -> Result<AASet<'a>, Wrong<'a>> {
 /// `<alternate_animation> <trigger1> <time1> ...`
 fn read_trigger<'a>(words: &mut Words<'a>) -> Result<AnimTrigger<'a>, Wrong<'a>> {
     let anim_name = words.expect(Problem::AlternateTrigger)?;
+    if !has_hkx_extension(anim_name) {
+        return Err(Problem::AlternateTrigger.at(anim_name));
+    }
 
     let mut triggers = vec![];
     while let Some(event) = words.next_word() {
@@ -96,11 +105,10 @@ fn read_trigger<'a>(words: &mut Words<'a>) -> Result<AnimTrigger<'a>, Wrong<'a>>
 mod tests {
     use super::*;
 
-    fn read(list: &str) -> Result<AlternateAnimation<'_>, Wrong<'_>> {
-        let mut lines = Lines::new(list);
-        let mut words = lines.next_line().unwrap();
-        words.next_word();
-        read_alternate(&mut words, &mut lines)
+    fn read(lines: &str) -> Result<Vec<AlternateAnimation<'_>>, Wrong<'_>> {
+        let mut all = vec![];
+        lines.lines().try_for_each(|line| read_alternate_line(&mut Words::new(line), &mut all))?;
+        Ok(all)
     }
 
     #[test]
@@ -109,12 +117,19 @@ mod tests {
             prefix: "fsm",
             set: vec![AASet { group: "_mt", slots: 9 }, AASet { group: "_mtidle", slots: 1 }],
             trigger: vec![AnimTrigger {
-                anim_name: "fsm0_mt_idle",
+                anim_name: "fsm0_mt_idle.hkx",
                 triggers: vec![Trigger { event: "start", time: 0.0 }, Trigger { event: "end", time: 1.5 }],
             }],
         };
-        let list = "  AAprefix fsm\nAAset _mt 9 ' all\n\n AAset _mtidle\nT fsm0_mt_idle start 0.0 end 1.5\nb A a.hkx";
-        assert_eq!(read(list), Ok(expected));
+        let list = "AAprefix fsm\nAAset _mt 9\nAAset _mtidle\nT fsm0_mt_idle.hkx start 0.0 end 1.5";
+        assert_eq!(read(list), Ok(vec![expected]));
+    }
+
+    #[test]
+    fn a_line_belongs_to_the_last_prefix() {
+        let all = read("AAprefix abc\nAAset _mt\nAAprefix xyz\nAAset _mt\nAAset _mtidle").unwrap();
+        let sets: Vec<_> = all.iter().map(|animation| (animation.prefix, animation.set.len())).collect();
+        assert_eq!(sets, [("abc", 1), ("xyz", 2)]);
     }
 
     #[test]
@@ -122,10 +137,12 @@ mod tests {
         for (list, problem, place) in [
             ("AAprefix", Problem::AlternatePrefix, ""),
             ("AAprefix fsmm\nAAset _mt 9", Problem::AlternatePrefix, "fsmm"),
-            ("AAprefix fsm", Problem::AlternatePrefix, "fsm"),
+            ("AAprefix fsm abc", Problem::AlternatePrefix, "abc"),
+            ("T fsm0_mt_idle.hkx start 0.0", Problem::AlternateWithoutPrefix, "T"),
             ("AAprefix fsm\nAAset _mt x", Problem::AlternateSet, "x"),
             ("AAprefix fsm\nAAset _mt 11", Problem::AlternateSet, "11"),
-            ("AAprefix fsm\nAAset _mt 1\nT _mt trig x", Problem::AlternateTrigger, "x"),
+            ("AAprefix fsm\nT fsm0_mt_idle.hkx start x", Problem::AlternateTrigger, "x"),
+            ("AAprefix fsm\nT fsm0_mt_idle start 0.0", Problem::AlternateTrigger, "fsm0_mt_idle"),
         ] {
             assert_eq!(read(list), Err(problem.at(place)), "{list}");
         }

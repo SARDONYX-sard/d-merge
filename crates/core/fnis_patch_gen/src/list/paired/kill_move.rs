@@ -1,7 +1,10 @@
 //! Kill moves: `km` of a list, into `0_master.xml`.
 //!
 //! From `0_master_TEMPLATE.txt` of FNIS. How to read it: see [`crate::list`].
-use fnis_list::patterns::pair_and_kill::{ActorRole, AnimObject, FNISPairedAndKillAnimation};
+use fnis_list::{
+    line::anim_object::{ActorRole, AnimObject},
+    patterns::pair_and_kill::FNISPairedAndKillAnimation,
+};
 use hkx_patch::hkx_value;
 
 use crate::{

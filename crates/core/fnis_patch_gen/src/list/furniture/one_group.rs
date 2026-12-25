@@ -1,5 +1,7 @@
 //! The classes of a group, around those of its animations. See [`super`].
-use fnis_list::patterns::furniture::FurnitureAnimation;
+use std::borrow::Cow;
+
+use fnis_list::{line::flags::AnimVar, patterns::furniture::FurnitureAnimation};
 use hkx_patch::hkx_value;
 
 use crate::{
@@ -15,6 +17,34 @@ use crate::{
         options::resolve_options,
     },
 };
+
+/// The variables (`-AV`) of the whole group: those of its first animation.
+///
+/// FNIS adds one if an animation of the group lifts the actor (`z` of an `MD` is more than 1): it switches off the foot
+/// IK, which would pull the feet back to the ground. (`mdz` in `Check_MRD` and `Finish_Multiline` of
+/// `GenerateFNISforUsers.exe` 7.6)
+///
+/// ```text
+/// fu -a Sit   sit.hkx
+/// MD 1.5 0 0 40            z is 40: as if the line above had `-AVIbHumanoidFootIKEnable`
+/// ```
+fn group_anim_vars<'f, 'a>(furniture: &'f FurnitureAnimation<'a>) -> Cow<'f, [AnimVar<'a>]> {
+    /// `mt_behavior.xml` has it already.
+    const FOOT_IK: &str = "bHumanoidFootIKEnable";
+
+    let of_first = furniture.animations.first().map(|first| first.flag_set.anim_vars.as_slice()).unwrap_or_default();
+
+    let z = |translation: &str| translation.split_whitespace().nth(2).and_then(|z| z.parse::<f32>().ok());
+    let mut motions = furniture.animations.iter().flat_map(|animation| &animation.motions);
+    let is_lifted = motions.any(|motion| z(&motion.text).is_some_and(|z| z > 1.0));
+
+    if !is_lifted || of_first.iter().any(|var| var.name.eq_ignore_ascii_case(FOOT_IK)) {
+        return Cow::Borrowed(of_first);
+    }
+    let mut anim_vars = of_first.to_vec();
+    anim_vars.push(AnimVar { name: FOOT_IK, inverse: true });
+    Cow::Owned(anim_vars)
+}
 
 /// The patches of one group: `(one, seq, index of the state of the group)`.
 ///
@@ -85,7 +115,7 @@ pub(super) fn new_furniture_one_group_patches<'a>(
 
     // Safety(no-panic): Since the list parser checks for length, the first animation must always exist.
     let first_animation = &furniture.animations[0];
-    let first_animation_vars = first_animation.flag_set.anim_vars.as_slice();
+    let anim_vars = group_anim_vars(furniture);
     // furniture seq hkbStateMachineStateInfo indexes
     let all_state_infos_indexes: Vec<&'a str> = all_classes.iter().map(|classes| classes.indexes[0]).collect();
 
@@ -124,7 +154,7 @@ pub(super) fn new_furniture_one_group_patches<'a>(
         // `$-ac1|#5220|null$` and `$-ac0|#5221|null$` are always null: FNIS leaves the camera to the animations.
 
         // #$-AV|%RI+1%|%RI+4%$
-        let generator = if first_animation_vars.is_empty() { class_indexes[4] } else { class_indexes[1] };
+        let generator = if anim_vars.is_empty() { class_indexes[4] } else { class_indexes[1] };
 
         StateInfo {
             index: class_indexes[0],
@@ -137,7 +167,7 @@ pub(super) fn new_furniture_one_group_patches<'a>(
     });
 
     // <!-- $-AV$ -->
-    if !first_animation_vars.is_empty() {
+    if !anim_vars.is_empty() {
         // RI+2
         one_patches.push(
             ModifierGenerator {
@@ -151,8 +181,7 @@ pub(super) fn new_furniture_one_group_patches<'a>(
 
         // #RI+2
         one_patches.push({
-            let inverse_flags: [bool; 5] =
-                core::array::from_fn(|i| first_animation_vars.get(i).is_some_and(|v| v.inverse));
+            let inverse_flags: [bool; 5] = core::array::from_fn(|i| anim_vars.get(i).is_some_and(|v| v.inverse));
 
             new_class_patch(
                 class_indexes[2],
@@ -178,7 +207,7 @@ pub(super) fn new_furniture_one_group_patches<'a>(
         });
 
         one_patches.push({
-            let bindings: Vec<_> = first_animation_vars
+            let bindings: Vec<_> = anim_vars
                 .iter()
                 .take(5) // `BSIsActiveModifier` has `bIsActive0` to `bIsActive4`
                 .enumerate()
@@ -252,4 +281,38 @@ pub(super) fn new_furniture_one_group_patches<'a>(
     });
 
     (one_patches, seq_patches, class_indexes[0])
+}
+
+#[cfg(test)]
+mod tests {
+    use fnis_list::{SyntaxPattern, parse_fnis_list};
+
+    use super::*;
+
+    /// (name, inverse) of the variables of the group
+    #[track_caller]
+    fn assert_vars(list: &str, expected: &[(&str, bool)]) {
+        let list = parse_fnis_list(list).unwrap();
+        let [SyntaxPattern::Furniture(furniture)] = list.patterns.as_slice() else { panic!("{list:?}") };
+        let anim_vars = group_anim_vars(furniture);
+        assert_eq!(anim_vars.iter().map(|var| (var.name, var.inverse)).collect::<Vec<_>>(), expected);
+    }
+
+    #[test]
+    fn foot_ik_is_off_if_the_actor_is_lifted() {
+        assert_vars("fu -a A a.hkx\n+ B b.hkx\nMD 1 0 0 40\n+ -a C c.hkx", &[("bHumanoidFootIKEnable", true)]);
+        assert_vars(
+            "fu -a,AVbMy A a.hkx\nMD 1 0 0 1.5\n+ B b.hkx\n+ -a C c.hkx",
+            &[("bMy", false), ("bHumanoidFootIKEnable", true)],
+        );
+    }
+
+    #[test]
+    fn foot_ik_stays_if_not_lifted_or_set_by_the_list() {
+        assert_vars("fu -a A a.hkx\nMD 1 50 0 1\n+ B b.hkx\n+ -a C c.hkx\nMD 1 0 0 -40", &[]);
+        assert_vars(
+            "fu -a,AVbHumanoidFootIKEnable A a.hkx\nMD 1 0 0 40\n+ B b.hkx\n+ -a C c.hkx",
+            &[("bHumanoidFootIKEnable", false)],
+        );
+    }
 }

@@ -1,3 +1,10 @@
+//! `AnimVar` of a list, into the master behavior.
+//!
+//! # Not as in FNIS
+//! `GenerateFNISforUsers.exe` 7.6 skips these lines: there only the behavior of the mod itself has the variables (from
+//! FNIS for modders), and `mt_behavior.xml` those that `-AV` of furniture names. Here `0_master.xml` gets them too.
+//!
+//! This stays, as a mod may rely on it by now. Whether the game needs it was not tested.
 use fnis_list::line::anim_var::{AnimVar, Value};
 use hkx_patch::hkx_value;
 
@@ -6,7 +13,7 @@ use crate::{
     havok::{Patch, array_of, new_seq_push},
 };
 
-/// This variable likely needs to be registered below to `0_master.xml`.
+/// Registers the variables in these arrays of `0_master.xml`:
 /// - `hkbBehaviorGraphStringData.variableNames`
 /// - `hkbVariableValueSet.wordVariableValues`
 /// - `hkbBehaviorGraphData.variableInfos`(as [i32])

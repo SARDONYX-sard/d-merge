@@ -56,7 +56,6 @@ mod tests {
                 anim_file: "PlayFluteSittingStart.hkx",
                 anim_objects: vec!["AnimObjectFlute"],
                 flag_set: FNISAnimFlagSet { flags: FNISAnimFlags::AnimObjects, ..Default::default() },
-                anim_vars: vec![],
                 motions: vec![],
                 rotations: vec![],
             },
