@@ -24,7 +24,9 @@ use crate::{
         Patches,
         anim_var::new_push_anim_vars_patch,
         chair::new_chair_patches,
-        creature_paired::{KillMoveMachine, kill_move_machine, new_creature_paired_patches},
+        creature_paired::{
+            KillMoveHost, KillMovePlace, NestedBehavior, creature_kill_moves, new_creature_paired_patches,
+        },
         furniture::one_group::new_furniture_one_group_patches,
         generated_behaviors::DRAUGR_SKELETON,
         io_jobs::AnimIoJob,
@@ -75,6 +77,10 @@ pub(super) struct OneListPatch<'a> {
     /// Add/Replace/Remove array field patches to master file(e.g. `mt_behavior.xml`).
     pub seq_mt_behavior_patches: Patches<'a>,
 
+    /// Add/Replace one field/class, then array field patches to a behavior that the master refers to
+    /// (e.g. `quadrupedbehavior.xml` of the bear).
+    pub nested_behavior_patches: Vec<(&'static NestedBehavior, Patches<'a>, Patches<'a>)>,
+
     /// One group of furniture syntax must be pushed to the states of the Furniture root.
     /// Therefore, it is placed here to be pushed when the furniture root is generated.
     pub furniture_group_root_indexes: Vec<&'a str>,
@@ -99,6 +105,7 @@ pub(super) fn generate_patch<'a>(
     let mut seq_master_patches = vec![];
     let mut one_mt_behavior_patches = vec![];
     let mut seq_mt_behavior_patches = vec![];
+    let mut nested_behavior_patches = vec![];
     let mut furniture_group_root_indexes = vec![];
     let mut conversion_jobs = vec![];
 
@@ -118,7 +125,7 @@ pub(super) fn generate_patch<'a>(
                 // NOTE: It seems FNIS doesn't support `_1stperson` kill moves.
                 if owned_data.behavior_entry.behavior_object != "character" {
                     // A creature as the second actor: see `creature_paired`. Not FNIS: it has no such lines.
-                    let Some(machine) = kill_move_machine(owned_data.behavior_entry.behavior_object) else {
+                    let Some(kill_moves) = creature_kill_moves(owned_data.behavior_entry.behavior_object) else {
                         return Err(FnisPatchGenerationError::UnsupportedPairAndKillMoveForCreature {
                             path: owned_data.to_list_path(),
                         });
@@ -128,12 +135,21 @@ pub(super) fn generate_patch<'a>(
                     }
                     all_asdsf_patches.extend(new_creature_asdsf_patch(
                         owned_data,
-                        machine,
+                        kill_moves.anim_set,
                         paired_and_kill_anim.anim_file,
                     ));
-                    let (one, seq) = new_creature_paired_patches(&paired_and_kill_anim, machine, owned_data);
-                    one_master_patches.par_extend(one);
-                    seq_master_patches.par_extend(seq);
+                    let (one, seq) = new_creature_paired_patches(&paired_and_kill_anim, kill_moves.place, owned_data);
+                    if let KillMovePlace::Host(KillMoveHost { behavior: Some(nested), .. }) = kill_moves.place {
+                        // The master behavior is what the game and scripts talk to: it needs the events too.
+                        all_events.insert(Cow::Borrowed(paired_and_kill_anim.anim_event));
+                        all_events.extend(
+                            paired_and_kill_anim.flag_set.triggers.iter().map(|trigger| Cow::Borrowed(trigger.event)),
+                        );
+                        nested_behavior_patches.push((nested, one, seq));
+                    } else {
+                        one_master_patches.par_extend(one);
+                        seq_master_patches.par_extend(seq);
+                    }
                     continue;
                 }
 
@@ -242,6 +258,7 @@ pub(super) fn generate_patch<'a>(
         seq_master_patches,
         one_mt_behavior_patches,
         seq_mt_behavior_patches,
+        nested_behavior_patches,
         furniture_group_root_indexes,
         conversion_jobs,
     })
@@ -443,7 +460,7 @@ fn new_anim_info(owned_data: &OwnedFnisInjection, anim_file: &str) -> AnimInfo {
 /// a human: most creatures have only that set.
 fn new_creature_asdsf_patch<'a>(
     owned_data: &'a OwnedFnisInjection,
-    machine: KillMoveMachine,
+    anim_set: &'static str,
     anim_file: &str,
 ) -> Vec<AsdsfPatch<'a>> {
     let anim_info = new_anim_info(owned_data, anim_file);
@@ -461,7 +478,7 @@ fn new_creature_asdsf_patch<'a>(
                 id: &owned_data.namespace,
                 priority,
                 patch: crate::asdsf::PatchKind::EditSet {
-                    file_name: machine.anim_set,
+                    file_name: anim_set,
                     patch: SetPatch::push_anim_infos(vec![anim_info], priority),
                 },
             }

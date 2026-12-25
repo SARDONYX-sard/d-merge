@@ -194,10 +194,22 @@ fn snapshot_paired_of_a_creature() {
     check("paired_creature", "pa -D2.0 sample_pair sample_pair.hkx\n", "troll");
 }
 
-/// A creature with a state machine for each kill move, or none, is not known yet: an error.
+/// A state of its own beside that of the kill moves of the game.
+#[test]
+fn snapshot_kill_move_of_a_falmer() {
+    check("kill_move_falmer", "km -D3.5,Tsound.play/1.5 sample_kill sample_kill.hkx\n", "falmer");
+}
+
+/// The same in `quadrupedbehavior`. The master has only the events.
+#[test]
+fn snapshot_paired_of_a_quadruped() {
+    check("paired_quadruped", "pa -D2.0,Tsound.play/1.5 sample_pair sample_pair.hkx\n", "bear");
+}
+
+/// A creature without kill moves in the game: an error.
 #[test]
 fn a_kill_move_of_an_unknown_creature_is_an_error() {
-    let dump = generated("km -D3.5 sample_kill sample_kill.hkx\n", "giant");
+    let dump = generated("km -D3.5 sample_kill sample_kill.hkx\n", "chicken");
     assert!(dump.contains("# error "), "{dump}");
 }
 
