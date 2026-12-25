@@ -365,3 +365,23 @@ mod as_fnis {
         assert_eq!(value(&dump, &["/wordVariableValues"], "value: "), "1069547520"); // 0x3FC00000
     }
 }
+
+/// `anim_data_key` is written by hand: a wrong one sends the motion of a creature to another one.
+#[test]
+fn the_animation_data_of_a_behavior_is_of_a_project_in_its_folder() {
+    let projects = skyrim_anim_data::projects::vanilla_projects();
+    for entry in HUMANOID.values().chain(CREATURES.values()).chain(SKELETONS.values()) {
+        let dir = entry.base_dir.replace('/', "\\");
+        let of_folder: Vec<String> = projects
+            .iter()
+            .filter(|project| project.behavior_path.rsplit_once('\\').is_some_and(|(parent, _)| parent == dir))
+            .map(|project| format!("{}~1", project.name))
+            .collect();
+        assert!(
+            of_folder.iter().any(|key| key == entry.anim_data_key),
+            "{}: {} is not one of {of_folder:?}",
+            entry.behavior_object,
+            entry.anim_data_key
+        );
+    }
+}
