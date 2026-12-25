@@ -30,7 +30,7 @@ use std::{
 
 use bsa::Archive;
 use rayon::prelude::*;
-use skyrim_anim_data::packed::{PackError, pack_adsf, pack_asdsf};
+use skyrim_anim_data::packed::{PackError, Packed, pack_adsf, pack_asdsf};
 use snafu::{ResultExt as _, Snafu, ensure};
 
 pub use crate::names::NAMES;
@@ -146,10 +146,15 @@ impl Game {
 
 /// The templates that are not in `template_dir`.
 ///
-/// A user can have an `.xml` in place of one: that one is not missing.
+/// - A user can have an `.xml` in place of one: that one is not missing.
+/// - Animation data that cannot be read is missing. d-merge came with its own until 3.0.0-alpha.2, in another format
+///   but with the same names: they are still there if a later version was extracted over it.
 #[must_use]
 pub fn missing(template_dir: &Path) -> Vec<&'static str> {
-    let is_there = |name: &str| template_dir.join(name).is_file() || is_xml_of_user(template_dir, name);
+    let is_there = |name: &str| match name {
+        ADSF | ASDSF => fs::read(template_dir.join(name)).is_ok_and(|bytes| Packed::read(&bytes).is_ok()),
+        _ => template_dir.join(name).is_file() || is_xml_of_user(template_dir, name),
+    };
     all_names().filter(|name| !is_there(name)).collect()
 }
 
@@ -295,6 +300,22 @@ mod tests {
 
         make(&Game::open(&dir.0).unwrap(), &[ADSF], &dir.0, &AtomicUsize::new(0)).unwrap();
         assert_eq!(fs::read(dir.0.join(ADSF)).unwrap(), pack_adsf(text).unwrap());
+        assert!(!missing(&dir.0).contains(&ADSF));
+    }
+
+    /// The start of the files that 3.0.0-alpha.2 came with.
+    #[test]
+    fn the_animation_data_of_an_old_version_is_made_again() {
+        let dir = TempDir::new("old_anim_data");
+        let text = "1\r\nA.txt\r\n3\r\n1\r\n0\r\n0\r\n";
+        dir.archive("Skyrim - Animations.bsa", &[("meshes/animationdatasinglefile.txt", text)]);
+        fs::create_dir_all(dir.0.join("meshes")).unwrap();
+        fs::write(dir.0.join(ADSF), b"\xde\x01\xad\xb0ChickenProject~1").unwrap();
+        fs::write(dir.0.join(ASDSF), b"\x91\xde\x001\xd9!ChickenProjectData~").unwrap();
+        let old = missing(&dir.0);
+        assert!(old.contains(&ADSF) && old.contains(&ASDSF));
+
+        make(&Game::open(&dir.0).unwrap(), &[ADSF], &dir.0, &AtomicUsize::new(0)).unwrap();
         assert!(!missing(&dir.0).contains(&ADSF));
     }
 
