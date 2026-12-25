@@ -175,6 +175,22 @@ mod tests {
         assert_eq!(packed.to_text(), "2\r\nA.txt\r\nB.txt\r\n1\r\n2\r\n");
     }
 
+    /// Users have templates that 3.0.0-beta.1 made, and they are not made again. If this fails, change
+    /// [`MAGIC`] so that they are.
+    #[test]
+    fn a_template_of_beta_1_is_read() {
+        const SETS: &str = "1\r\nA.txt\r\nV3\r\n0\r\n0\r\n1\r\nattackStart\r\n1\r\n1\r\nClip\r\n0\r\n";
+        let mut bytes = b"DMANIM01\x01\0\0\0\x07\0\0\0\x3a\0\0\0P\\P.txt".to_vec();
+        bytes.extend(SETS.as_bytes());
+
+        let mut asdsf = Asdsf::from_packed(&Packed::read(&bytes).unwrap()).unwrap();
+        asdsf.projects.open("P~P").unwrap_or_else(|e| panic!("{e}"));
+        assert!(asdsf.projects.opened["P~P"]["A.txt"].attacks[0].uses_movement_speed);
+
+        let written = asdsf.write(&asdsf.project_names(), |_| None).unwrap();
+        assert_eq!(written, format!("1\r\nP\\P.txt\r\n{SETS}"));
+    }
+
     #[test]
     fn a_wrong_file_is_an_error() {
         let bytes = Packed { projects: vec![("A.txt", "1\r\n")] }.to_bytes().unwrap();

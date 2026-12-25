@@ -70,12 +70,12 @@ iWantMountedWeaponAnims                     // <- Condition[2]: str
 // Attacks
 10                                          // <- attacks len
 attackPowerStart_Sprint                     // <- Attack.trigger[0]: str
-1                                           // <- Unknown field: i32
+1                                           // <- uses_movement_speed: 0 | 1
 1                                           // <- clip names len
 AttackPowerForwardSprint                    // <- Clip name: str
 
 attackPowerStartBackward                    // <- Attack.trigger[1]: str
-0                                           // <- Unknown field: i32
+0                                           // <- uses_movement_speed: 0 | 1
 1                                           // <- clip names len
 1HM_AttackPowerBwdUncropped                 // <- Clip name: str
 
@@ -100,7 +100,7 @@ attackPowerStartRight                       // <- Attack.trigger[5]: str
 1HM_AttackPowerRightUncropped               // <- Clip name: str
 
 attackStart                                 // <- Attack.trigger[6]: str
-1                                           // <- Unknown field: i32
+1                                           // <- uses_movement_speed: 0 | 1
 2                                           // <- clip names len
 1HM_AttackLeft                              // <- Clip name: str
 1HM_AttackRight                             // <- Clip name: str

@@ -67,9 +67,9 @@ attackStart_Attack1            <- attack_trigger[0]
 <!-- CLOSE -->
 
 <!-- MOD_CODE ~diff_example~ OPEN -->
-0                              <- is_contextual
+0                              <- uses_movement_speed
 <!-- ORIGINAL -->
-0                              <- is_contextual
+0                              <- uses_movement_speed
 <!-- CLOSE -->
 
 <!-- MOD_CODE ~diff_example~ OPEN -->
@@ -94,7 +94,7 @@ attackStart_Attack2            <- attack_trigger[1]
 attackStart_Attack2            <- attack_trigger[1]
 <!-- CLOSE -->
 
-0                              <- is_contextual
+0                              <- uses_movement_speed
 1                              <- clip_names_len
 
 <!-- MOD_CODE ~diff_example~ OPEN -->
@@ -108,7 +108,7 @@ Attack1_Mirrored               <- clip_names[0]
 
 ```text
 attackStart_MC_1HMLeft         <- attack_trigger[2]
-0                              <- is_contextual
+0                              <- uses_movement_speed
 1                              <- clip_names_len
 
 <!-- MOD_CODE ~diff_example~ OPEN -->
@@ -122,7 +122,7 @@ MC_1HM_AttackLeft02            <- clip_names[0]
 
 ```text
 attackStart_MC_1HMRight        <- attack_trigger[3]
-0                              <- is_contextual
+0                              <- uses_movement_speed
 1                              <- clip_names_len
 
 <!-- MOD_CODE ~diff_example~ OPEN -->

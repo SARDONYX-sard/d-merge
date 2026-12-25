@@ -69,8 +69,18 @@ pub struct Condition<'a> {
 pub struct Attack<'a> {
     /// e.g. `attackStart_Attack1`
     pub attack_trigger: Str<'a>,
-    /// Probably: the attack goes where the player moves, so it has several clips.
-    pub is_contextual: bool,
+    /// How the combat AI of an NPC guesses how far this attack moves the actor before it hits.
+    ///
+    /// - `false`(0): as far as the root motion of the clip at its `hitFrame`,
+    ///   e.g. a power attack that steps forward
+    /// - `true`(1): the current movement speed * the time of `hitFrame`,
+    ///   e.g. `attackStart`, `attackStartSprint`: attacks made while moving
+    ///
+    /// Only the first clip is looked at. It does not change how the attack is played.
+    ///
+    /// The name is ours. Found by reading the code of `TESV.exe` (LE); not checked in SE/AE.
+    /// CommonLibSSE-NG has it as `SetEventData::unk10`.
+    pub uses_movement_speed: bool,
     pub clip_names: Vec<Str<'a>>,
 }
 
@@ -142,7 +152,7 @@ impl Attack<'_> {
 
 impl<'a> Entry<'a> for Attack<'a> {
     /// The number of clips is not one of them, and the clips are a [`crate::patch::ListPatch`] of their own.
-    const FIELDS: &'static [&'static str] = &["attack_trigger", "is_contextual"];
+    const FIELDS: &'static [&'static str] = &["attack_trigger", "uses_movement_speed"];
 
     fn starts_with(line: &str) -> bool {
         <Str<'_>>::starts_with(line)
@@ -150,7 +160,7 @@ impl<'a> Entry<'a> for Attack<'a> {
 
     fn read(lines: &mut Lines<'_, 'a>, counts: Counts) -> Result<Self> {
         let attack_trigger = lines.next_if("attack_trigger: str", Self::starts_with)?.into();
-        let is_contextual = lines.flag("is_contextual: 0 | 1")?;
+        let uses_movement_speed = lines.flag("uses_movement_speed: 0 | 1")?;
         let clip_names = match counts {
             Counts::Exact => read_list(lines, "clip_names", counts)?,
             Counts::Ignored => {
@@ -162,19 +172,19 @@ impl<'a> Entry<'a> for Attack<'a> {
                 names
             }
         };
-        Ok(Self { attack_trigger, is_contextual, clip_names })
+        Ok(Self { attack_trigger, uses_movement_speed, clip_names })
     }
 
     fn write(&self, out: &mut String) {
         out.line(&self.attack_trigger);
-        out.line(u8::from(self.is_contextual));
+        out.line(u8::from(self.uses_movement_speed));
         write_list(out, &self.clip_names);
     }
 
     fn take_field(&mut self, field: usize, from: Self) {
         match field {
             0 => self.attack_trigger = from.attack_trigger,
-            1 => self.is_contextual = from.is_contextual,
+            1 => self.uses_movement_speed = from.uses_movement_speed,
             _ => {}
         }
     }

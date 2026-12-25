@@ -10,7 +10,7 @@
 //! 0                   ConditionB(0)
 //! 1                   AttacksLen
 //! attackStart_A       AttackTrigger(0)
-//! 0                   AttackContextual(0)
+//! 0                   AttackUsesMovementSpeed(0)
 //! 1                   AttackClipsLen(0)
 //! Attack1             AttackClip(0)
 //! 1                   AnimInfosLen
@@ -81,7 +81,7 @@ pub enum LineRole {
     ConditionB(u32),
     AttacksLen,
     AttackTrigger(u32),
-    AttackContextual(u32),
+    AttackUsesMovementSpeed(u32),
     AttackClipsLen(u32),
     AttackClip(u32),
     AnimInfosLen,
@@ -121,7 +121,7 @@ impl LineRole {
             Self::ConditionB(i) => Cow::Owned(format!("conditions[{i}].b")),
             Self::AttacksLen => Cow::Borrowed("attacks: count"),
             Self::AttackTrigger(i) => Cow::Owned(format!("attacks[{i}].trigger")),
-            Self::AttackContextual(i) => Cow::Owned(format!("attacks[{i}].isContextual")),
+            Self::AttackUsesMovementSpeed(i) => Cow::Owned(format!("attacks[{i}].usesMovementSpeed")),
             Self::AttackClipsLen(i) => Cow::Owned(format!("attacks[{i}].clips: count")),
             Self::AttackClip(i) => Cow::Owned(format!("attacks[{i}].clip")),
             Self::AnimInfosLen => Cow::Borrowed("animInfos: count"),
@@ -157,8 +157,8 @@ impl LineRole {
             Self::ConditionA(i) => Self::ConditionB(i),
             Self::ConditionB(i) => Self::ConditionVariable(i.saturating_add(1)),
             Self::AttacksLen => Self::AttackTrigger(0),
-            Self::AttackTrigger(i) => Self::AttackContextual(i),
-            Self::AttackContextual(i) => Self::AttackClipsLen(i),
+            Self::AttackTrigger(i) => Self::AttackUsesMovementSpeed(i),
+            Self::AttackUsesMovementSpeed(i) => Self::AttackClipsLen(i),
             Self::AttackClipsLen(i) | Self::AttackClip(i) => Self::AttackClip(i),
             Self::AnimInfosLen => Self::AnimDir(0),
             Self::AnimDir(i) => Self::AnimFile(i),
@@ -196,7 +196,9 @@ impl LineRole {
             Self::ConditionB(_) => "**Condition value B**: the highest value of the variable.",
             Self::AttacksLen => "**Count** of the attacks below.",
             Self::AttackTrigger(_) => "**Attack trigger**: the event that starts it, e.g. `attackStart_Attack1`.",
-            Self::AttackContextual(_) => "**Is contextual**: `0` or `1`.",
+            Self::AttackUsesMovementSpeed(_) => {
+                "**Uses movement speed**: how an NPC guesses its reach with this attack. `0`: by the root motion of the clip. `1`: by its current movement speed, for attacks made while moving."
+            }
             Self::AttackClipsLen(_) => "**Count** of this attack's clips below.",
             Self::AttackClip(_) => "**Clip name** of this attack.",
             Self::AnimInfosLen => {
@@ -362,7 +364,7 @@ fn walk_set(walk: &mut Walk<'_>) -> Option<()> {
     let attacks = walk.count(LineRole::AttacksLen)?;
     for i in 0..attacks {
         walk.set(LineRole::AttackTrigger(i))?;
-        walk.set(LineRole::AttackContextual(i))?;
+        walk.set(LineRole::AttackUsesMovementSpeed(i))?;
         let clips = walk.count(LineRole::AttackClipsLen(i))?;
         walk.each(clips, |_| LineRole::AttackClip(i))?;
     }
@@ -488,7 +490,7 @@ impl LineRole {
             | Self::ClipName => p.string,
             Self::ConditionA(_)
             | Self::ConditionB(_)
-            | Self::AttackContextual(_)
+            | Self::AttackUsesMovementSpeed(_)
             | Self::AnimExtension(_)
             | Self::ClipId
             | Self::Speed
@@ -629,7 +631,9 @@ impl Language for AnimDataLanguage<'_> {
         };
         match self.roles.get(self.cursor_line) {
             Some(LineRole::Version) => whole(&[("V3", "The only version.")]),
-            Some(LineRole::AttackContextual(_)) => whole(&[("0", "Not contextual"), ("1", "Contextual")]),
+            Some(LineRole::AttackUsesMovementSpeed(_)) => {
+                whole(&[("0", "Root motion of the clip"), ("1", "Current movement speed")])
+            }
             Some(LineRole::AnimExtension(_)) => whole(&[("7891816", "The CRC32 of `hkx`")]),
             Some(LineRole::AnimDir(_)) => whole(&[(
                 "$crc32[meshes\\actors\\character\\animations]$",

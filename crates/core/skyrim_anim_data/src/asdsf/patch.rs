@@ -92,9 +92,9 @@ impl<'a> SetPatch<'a> {
             let from = Attack { attack_trigger: value.into(), ..Attack::default() };
             self.attacks.fields.push(Ranked::new(FieldEdit { entry: attack, field: 0, from }, priority));
         }
-        let flag = change.line(flag_line, |lines| lines.flag("is_contextual: 0 | 1"))?;
+        let flag = change.line(flag_line, |lines| lines.flag("uses_movement_speed: 0 | 1"))?;
         if let Some(Ranked { priority, value }) = flag {
-            let from = Attack { is_contextual: value, ..Attack::default() };
+            let from = Attack { uses_movement_speed: value, ..Attack::default() };
             self.attacks.fields.push(Ranked::new(FieldEdit { entry: attack, field: 1, from }, priority));
         }
 
@@ -234,7 +234,10 @@ mod tests {
         assert_eq!(check(6..7, &["9"]), ["conditions/[0]/value_b"]);
         assert_eq!(check(4..6, &["iLeftHandType", "2"]), ["conditions/[0]/variable_name", "conditions/[0]/value_a"]);
         assert_eq!(check(18..19, &["5"]), ["anim_infos/[0]/hashed_path"]);
-        assert_eq!(check(8..10, &["attackStart_C", "1"]), ["attacks/[0]/attack_trigger", "attacks/[0]/is_contextual"]);
+        assert_eq!(
+            check(8..10, &["attackStart_C", "1"]),
+            ["attacks/[0]/attack_trigger", "attacks/[0]/uses_movement_speed"]
+        );
     }
 
     #[test]
