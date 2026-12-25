@@ -239,7 +239,7 @@ pub(super) fn generate_patch<'a>(
                     all_anim_files.insert(*anim_file);
                 }
                 // NOTE: According to the log, FNIS does not register events in `Basic`/`Sequenced`.
-                all_events.insert(anim_event_hack(&owned_data.namespace, anim_event));
+                all_events.insert(Cow::Borrowed(*anim_event));
                 // The events of `-T`: the mod's behavior sends them, and a script can only wait for an event
                 // that the master has. FNIS adds them: `$aae$` (additional AnimEvents) of `0_master_TEMPLATE.txt`.
                 all_events.extend(flag_set.triggers.iter().map(|trigger| Cow::Borrowed(trigger.event)));
@@ -293,25 +293,13 @@ fn collect_seq_patch<'a>(
     (files, events, adsf_patches)
 }
 
-/// HACK:
-/// Animation event name registered in behavior graph:
-///
-/// | Correct                       | Wrong               |
-/// |-------------------------------|---------------------|
-/// | `FNISFlyer_FNISfl_BackUp2_fm` | `FNISfl_BackUp2_fm` |
-///
-/// - FNIS_*_List.txt entry: `+ FNISfl_BackUp2 FNISfl_BackUp2.hkx`
-/// - At least for FNISFlyer, FNIS prepends `<namespace>_` at behavior
-///   generation time (confirmed from FNIS-generated behavior output)
-///   Whether this applies to other mods is not yet verified.
-fn anim_event_hack<'a>(namespace: &str, anim_event: &'a str) -> Cow<'a, str> {
-    if namespace == "FNISFlyer" { Cow::Owned(format!("{namespace}_{anim_event}")) } else { Cow::Borrowed(anim_event) }
-}
-
 /// The name of the clip generator that FNIS for modders writes: the game finds the motion of a clip by it.
 ///
 /// `$M1$_$FXb$` of its `FNIS_Behavior_TEMPLATE.txt`: the namespace, then the file without its extension. Not the
 /// event, which may have another name.
+///
+/// Without the namespace, the actor does not move (found with FNIS Flyer). Events never have it: neither in the behavior
+/// of a mod nor in its scripts.
 ///
 /// e.g. `FNISFlyer`, `FNISfl_BackUp2_fm.hkx` -> `FNISFlyer_FNISfl_BackUp2_fm`
 fn clip_name(namespace: &str, anim_file: &str) -> String {

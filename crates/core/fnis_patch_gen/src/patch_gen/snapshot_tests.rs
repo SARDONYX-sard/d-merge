@@ -373,16 +373,17 @@ mod as_fnis {
         rest.split([',', '\n', ' ', '}']).next().unwrap()
     }
 
-    /// Without it, FNIS Flyer does not work in the game. Its motions are named by the file, as those of all mods.
+    /// Else FNIS Flyer does not move in the game. Its scripts send the event as it is in the list.
     #[test]
-    fn the_events_of_fnis_flyer_have_its_namespace_in_front() {
+    fn the_clips_of_fnis_flyer_have_its_namespace_in_front_but_not_its_events() {
         let list = "b FNISfl_ToggleACon_Fwd FNISfl_Fwd1_acon.hkx\nMD 1.5 0 30 0\n";
         let injections = [injection(list, "character", "FNISFlyer")];
         let config = Config::default();
         let (patches, adsf, asdsf, _jobs, errors) = collect_borrowed_patches(&injections, &config);
         let dump = dump(&patches, &adsf, &asdsf, &errors);
 
-        assert!(dump.lines().any(|line| line.trim() == "FNISFlyer_FNISfl_ToggleACon_Fwd"), "{dump}");
+        assert!(dump.lines().any(|line| line.trim() == "FNISfl_ToggleACon_Fwd"), "{dump}");
+        assert!(!dump.contains("FNISFlyer_FNISfl_ToggleACon_Fwd"), "{dump}");
         assert_eq!(value(&dump, &["AddClip(Clip {"], "name: "), "\"FNISFlyer_FNISfl_Fwd1_acon\"");
     }
 
