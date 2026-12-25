@@ -23,14 +23,15 @@ mod names;
 
 use std::{
     borrow::Cow,
-    fs, io,
+    fs,
+    io::{self, Read as _},
     path::{Path, PathBuf},
     sync::atomic::{AtomicUsize, Ordering},
 };
 
 use bsa::Archive;
 use rayon::prelude::*;
-use skyrim_anim_data::packed::{PackError, Packed, pack_adsf, pack_asdsf};
+use skyrim_anim_data::packed::{self, PackError, pack_adsf, pack_asdsf};
 use snafu::{ResultExt as _, Snafu, ensure};
 
 pub use crate::names::NAMES;
@@ -147,15 +148,21 @@ impl Game {
 /// The templates that are not in `template_dir`.
 ///
 /// - A user can have an `.xml` in place of one: that one is not missing.
-/// - Animation data that cannot be read is missing. d-merge came with its own until 3.0.0-alpha.2, in another format
+/// - Animation data of another format is missing. d-merge came with its own until 3.0.0-alpha.2, in another format
 ///   but with the same names: they are still there if a later version was extracted over it.
 #[must_use]
 pub fn missing(template_dir: &Path) -> Vec<&'static str> {
     let is_there = |name: &str| match name {
-        ADSF | ASDSF => fs::read(template_dir.join(name)).is_ok_and(|bytes| Packed::read(&bytes).is_ok()),
+        ADSF | ASDSF => is_packed(&template_dir.join(name)),
         _ => template_dir.join(name).is_file() || is_xml_of_user(template_dir, name),
     };
     all_names().filter(|name| !is_there(name)).collect()
+}
+
+/// Is it animation data of this version? Reads only its first bytes, as this is asked at each start.
+fn is_packed(path: &Path) -> bool {
+    let mut start = [0; packed::MAGIC.len()];
+    fs::File::open(path).and_then(|mut file| file.read_exact(&mut start)).is_ok_and(|()| start == *packed::MAGIC)
 }
 
 /// The templates that can be made again: all but those that the user has an `.xml` in place of, which a new `.hkx`
