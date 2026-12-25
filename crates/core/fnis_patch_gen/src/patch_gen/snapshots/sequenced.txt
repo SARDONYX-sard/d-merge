@@ -60,9 +60,11 @@ seq #0106/hkbBehaviorGraphStringData/eventNames
     sample_first
     sample_last
     sample_second
+    sound.play
   ]
 seq #0108/hkbBehaviorGraphData/eventInfos
   priority=7 push [
+    {flags: 0}
     {flags: 0}
     {flags: 0}
     {flags: 0}

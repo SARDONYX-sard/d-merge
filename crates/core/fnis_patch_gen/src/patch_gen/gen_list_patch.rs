@@ -202,6 +202,9 @@ pub(super) fn generate_patch<'a>(
                 }
                 // NOTE: According to the log, FNIS does not register events in `Basic`/`Sequenced`.
                 all_events.insert(anim_event_hack(&owned_data.namespace, anim_event));
+                // The events of `-T`: the mod's behavior sends them, and a script can only wait for an event
+                // that the master has. FNIS adds them: `$aae$` (additional AnimEvents) of `0_master_TEMPLATE.txt`.
+                all_events.extend(flag_set.triggers.iter().map(|trigger| Cow::Borrowed(trigger.event)));
 
                 all_adsf_patches.extend(new_adsf_patch(owned_data, fnis_animation));
             }
@@ -239,6 +242,10 @@ fn collect_seq_patch<'a>(
                 files.insert(*anim_file);
             }
             events.insert(Cow::Borrowed(*anim_event));
+            // See `Basic`: the events of `-T`.
+            for trigger in &flag_set.triggers {
+                events.insert(Cow::Borrowed(trigger.event));
+            }
 
             new_adsf_patch(owned_data, fnis_animation)
         })

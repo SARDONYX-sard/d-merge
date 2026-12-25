@@ -58,9 +58,11 @@ one #Sample$2
 seq #0106/hkbBehaviorGraphStringData/eventNames
   priority=7 push [
     sample_idle
+    sound.play
   ]
 seq #0108/hkbBehaviorGraphData/eventInfos
   priority=7 push [
+    {flags: 0}
     {flags: 0}
   ]
 seq #0340/hkbStateMachine/states
