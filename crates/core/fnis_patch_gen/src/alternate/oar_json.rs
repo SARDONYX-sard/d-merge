@@ -1,0 +1,141 @@
+//! - Specifically for the 'config.json' namespace.
+//! - Represents the configuration for each animation root specified in a `config.json` file.
+use std::borrow::Cow;
+
+use serde::Serialize;
+
+use crate::alternate::group_names::AAGroupName;
+
+/// Represents the configuration structure for the 'config.json' namespace.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+struct NamespaceConfig<'config> {
+    /// The name associated with the configuration.
+    #[serde(default)]
+    pub name: &'config str,
+
+    /// The description associated with the configuration.
+    #[serde(default)]
+    pub description: &'config str,
+
+    /// The author associated with the configuration.
+    #[serde(default)]
+    pub author: &'config str,
+}
+
+pub(crate) fn prepare_namespace_json(namespace: &str) -> String {
+    let (name, description, author) = (namespace, "", "");
+    let config = NamespaceConfig { name, description, author };
+
+    match sonic_rs::to_string_pretty(&config) {
+        Ok(json) => json,
+        Err(err) => {
+            #[cfg(feature = "tracing")]
+            tracing::error!(
+                "(Originally unreachable)Failed to serialize namespace config JSON for namespace '{namespace}': {err}"
+            );
+            String::new()
+        }
+    }
+}
+
+/// Represents the configuration for each animation root specified in a `config.json` file.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+struct ConditionsConfig<'a> {
+    /// An arbitrary name given by the user (value in the mapping table).
+    ///
+    /// # Note
+    /// The name will probably exceed 24 bytes, so it should not be a [`CompactString`].
+    #[serde(default)]
+    pub name: Cow<'a, str>,
+    /// The description associated with the animation root configuration.
+    #[serde(default)]
+    pub description: Cow<'a, str>,
+    /// The priority of the animation root.
+    #[serde(default)]
+    pub priority: i32,
+    /// An optional override for the animations folder.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "overrideAnimationsFolder")]
+    pub override_animations_folder: Option<Cow<'a, str>>,
+    /// A vector containing the conditions associated with the animation root.
+    pub conditions: Vec<CompareValues>,
+}
+
+/// Is a variable of the behavior equal to a value?
+///
+/// e.g. `FNISaa_1hm_eqp == 7`
+#[derive(Debug, Clone, PartialEq, Serialize)]
+struct CompareValues {
+    condition: &'static str,
+    #[serde(rename = "requiredVersion")]
+    required_version: &'static str,
+    #[serde(rename = "Value A")]
+    variable: GraphVariable,
+    #[serde(rename = "Comparison")]
+    comparison: &'static str,
+    #[serde(rename = "Value B")]
+    value: Constant,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+struct GraphVariable {
+    #[serde(rename = "graphVariable")]
+    name: String,
+    #[serde(rename = "graphVariableType")]
+    kind: &'static str,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+struct Constant {
+    value: u64,
+}
+
+/// `group_name`: e.g. `_1hm_eqp`
+fn fnis_aa_condition(group_name: AAGroupName, value: u64) -> CompareValues {
+    CompareValues {
+        condition: "CompareValues",
+        required_version: "1.0.0.0",
+        variable: GraphVariable { name: format!("FNISaa{}", group_name.as_fnis_str()), kind: "Int" },
+        comparison: "==",
+        value: Constant { value },
+    }
+}
+
+/// Builds the per-slot OAR `config.json`.
+///
+/// `animations/OpenAnimationReplacer/<namespace>/<group name>_<slot>/config.json` for OAR, based on override config.
+///
+/// # Note
+/// - `group_config_dir`: The caller side has already applied the override_config.
+///
+/// `Value B` is `base + slot` (1-based graph variable value):
+/// - slot 0 of a mod whose base=6  → variable value 6
+/// - slot 1                        → variable value 7
+pub(crate) fn new_fnis_aa_slot_config_json(
+    group_config_dir: &str,
+    group_name: AAGroupName,
+    slot: u64,
+    base: u64,
+    fallback_priority: i32,
+) -> String {
+    let conditions = vec![fnis_aa_condition(group_name, base.saturating_add(slot))];
+    let description = Cow::Owned(format!("base({base}) + value({slot})"));
+    let priority = fallback_priority;
+
+    let config = ConditionsConfig {
+        name: Cow::Borrowed(group_config_dir),
+        description,
+        priority,
+        override_animations_folder: None,
+        conditions,
+    };
+
+    match sonic_rs::to_string_pretty(&config) {
+        Ok(json) => json,
+        Err(e) => {
+            #[cfg(feature = "tracing")]
+            tracing::error!("Failed to serialize animation config JSON for group '{group_name}' slot {slot}: {e}");
+            String::new()
+        }
+    }
+}

@@ -1,0 +1,1480 @@
+# template meshes/actors/character/behaviors/0_master.bin
+one #FNIS_aa_global_auto_gen2526
+  priority=0 hkbStateMachineEventPropertyArray {
+    events: [{id: 366, payload: null}]
+  }
+one #FNIS_aa_global_auto_gen2527
+  priority=0 hkbStateMachineEventPropertyArray {
+    events: [{id: 367, payload: null}]
+  }
+one #FNIS_aa_global_auto_gen2528
+  priority=0 hkbStateMachineEventPropertyArray {
+    events: [{id: 543, payload: null}]
+  }
+one #FNIS_aa_global_auto_gen2529
+  priority=0 hkbStateMachineEventPropertyArray {
+    events: [{id: 367, payload: null}, {id: 543, payload: null}]
+  }
+one #FNIS_aa_global_auto_gen2530
+  priority=0 hkbStateMachineEventPropertyArray {
+    events: [{id: 1061, payload: #FNIS_aa_global_auto_gen2531}]
+  }
+one #FNIS_aa_global_auto_gen2531
+  priority=0 hkbStringEventPayload {
+    data: Camera3rd [Cam3]
+  }
+one #FNIS_aa_global_auto_gen2532
+  priority=0 hkbStateMachineEventPropertyArray {
+    events: [{id: 1062, payload: null}]
+  }
+one #FNIS_aa_global_auto_gen2533
+  priority=0 hkbStateMachineEventPropertyArray {
+    events: [{id: 915, payload: null}]
+  }
+one #FNIS_aa_global_auto_gen2534
+  priority=0 hkbStateMachineEventPropertyArray {
+    events: [{id: 1061, payload: #FNIS_aa_global_auto_gen2531}, {id: 915, payload: null}]
+  }
+one #Sample$100
+  priority=7 hkbStateMachine {
+    variableBindingSet: #Sample$101
+    userData: 0
+    name: NPC_FNISkm2060850113_DisablePitch_Behavior
+    eventToSendWhenStateOrTransitionChanges: {id: -1, payload: null}
+    startStateChooser: null
+    startStateId: 0
+    returnToPreviousStateEventId: -1
+    randomTransitionEventId: -1
+    transitionToNextHigherStateEventId: -1
+    transitionToNextLowerStateEventId: -1
+    syncVariableIndex: -1
+    wrapAroundStateId: false
+    maxSimultaneousTransitions: 32
+    startStateMode: START_STATE_MODE_DEFAULT
+    selfTransitionMode: SELF_TRANSITION_MODE_NO_TRANSITION
+    states: [#Sample$102]
+    wildcardTransitions: null
+  }
+one #Sample$101
+  priority=7 hkbVariableBindingSet {
+    bindings: [{memberPath: isActive, variableIndex: 58, bitIndex: -1, bindingType: BINDING_TYPE_VARIABLE}]
+    indexOfBindingToEnable: -1
+  }
+one #Sample$102
+  priority=7 hkbStateMachineStateInfo {
+    variableBindingSet: null
+    listeners: []
+    enterNotifyEvents: #FNIS_aa_global_auto_gen2526
+    exitNotifyEvents: #FNIS_aa_global_auto_gen2527
+    transitions: null
+    generator: #Sample$104
+    name: sample_kill
+    stateId: 0
+    probability: 1.000000
+    enable: true
+  }
+one #Sample$103
+  priority=7 hkbStateMachineEventPropertyArray {
+    events: [{id: 366, payload: null}]
+  }
+one #Sample$104
+  priority=7 BSSynchronizedClipGenerator {
+    variableBindingSet: null
+    userData: 0
+    name: sample_kill
+    pClipGenerator: #Sample$105
+    SyncAnimPrefix: 2_
+    bSyncClipIgnoreMarkPlacement: false
+    fGetToMarkTime: 0.000000
+    fMarkErrorThreshold: 0.100000
+    bLeadCharacter: true
+    bReorientSupportChar: true
+    bApplyMotionFromRoot: false
+    sAnimationBindingIndex: -1
+  }
+one #Sample$105
+  priority=7 hkbClipGenerator {
+    variableBindingSet: null
+    userData: 0
+    name: NPCPaired_FNISkm2060850113
+    animationName: Animations\Sample\sample_kill.hkx
+    triggers: #Sample$106
+    cropStartAmountLocalTime: 0.000000
+    cropEndAmountLocalTime: 0.000000
+    startTime: 0.000000
+    playbackSpeed: 1.000000
+    enforcedDuration: 0.000000
+    userControlledTimeFraction: 0.000000
+    animationBindingIndex: -1
+    mode: MODE_SINGLE_PLAY
+    flags: 0
+  }
+one #Sample$106
+  priority=7 hkbClipTriggerArray {
+    triggers: [{localTime: 0.000000, event: {id: 614, payload: null}, relativeToEndOfClip: false, acyclic: false, isAnnotation: false}, {localTime: 6.200000, event: {id: 622, payload: null}, relativeToEndOfClip: false, acyclic: false, isAnnotation: false}, {localTime: 6.200000, event: {id: 167, payload: null}, relativeToEndOfClip: false, acyclic: false, isAnnotation: false}, {localTime: 6.200000, event: {id: 1120, payload: null}, relativeToEndOfClip: false, acyclic: false, isAnnotation: false}]
+  }
+one #Sample$107
+  priority=7 hkbBehaviorReferenceGenerator {
+    variableBindingSet: null
+    userData: 0
+    name: FNIS_ROOT_BFR_Sample_7
+    behaviorName: Behaviors\FNIS_Sample_Behavior.hkx
+  }
+one #Sample$108
+  priority=7 hkbStateMachineStateInfo {
+    variableBindingSet: null
+    listeners: []
+    enterNotifyEvents: null
+    exitNotifyEvents: null
+    transitions: null
+    generator: #Sample$107
+    name: FNIS_State#Sample$108
+    stateId: 205776808
+    probability: 1.000000
+    enable: true
+  }
+one #Sample$59
+  priority=7 hkbStateMachineStateInfo {
+    variableBindingSet: null
+    listeners: []
+    enterNotifyEvents: null
+    exitNotifyEvents: null
+    transitions: null
+    generator: #Sample$60
+    name: Player_FNISpa1942438051
+    stateId: 1501017229
+    probability: 1.000000
+    enable: true
+  }
+one #Sample$60
+  priority=7 hkbStateMachine {
+    variableBindingSet: #Sample$61
+    userData: 0
+    name: Player_FNISpa1942438051_Behavior
+    eventToSendWhenStateOrTransitionChanges: {id: -1, payload: null}
+    startStateChooser: null
+    startStateId: 0
+    returnToPreviousStateEventId: -1
+    randomTransitionEventId: -1
+    transitionToNextHigherStateEventId: -1
+    transitionToNextLowerStateEventId: -1
+    syncVariableIndex: -1
+    wrapAroundStateId: false
+    maxSimultaneousTransitions: 32
+    startStateMode: START_STATE_MODE_DEFAULT
+    selfTransitionMode: SELF_TRANSITION_MODE_NO_TRANSITION
+    states: [#Sample$62]
+    wildcardTransitions: null
+  }
+one #Sample$61
+  priority=7 hkbVariableBindingSet {
+    bindings: [{memberPath: isActive, variableIndex: 51, bitIndex: -1, bindingType: BINDING_TYPE_VARIABLE}]
+    indexOfBindingToEnable: -1
+  }
+one #Sample$62
+  priority=7 hkbStateMachineStateInfo {
+    variableBindingSet: null
+    listeners: []
+    enterNotifyEvents: null
+    exitNotifyEvents: null
+    transitions: null
+    generator: #Sample$63
+    name: Player_FNISpa1942438051_DisablePitch
+    stateId: 0
+    probability: 1.000000
+    enable: true
+  }
+one #Sample$63
+  priority=7 hkbStateMachine {
+    variableBindingSet: #Sample$64
+    userData: 0
+    name: Player_FNISpa1942438051_DisablePitch_Behavior
+    eventToSendWhenStateOrTransitionChanges: {id: -1, payload: null}
+    startStateChooser: null
+    startStateId: 0
+    returnToPreviousStateEventId: -1
+    randomTransitionEventId: -1
+    transitionToNextHigherStateEventId: -1
+    transitionToNextLowerStateEventId: -1
+    syncVariableIndex: -1
+    wrapAroundStateId: false
+    maxSimultaneousTransitions: 32
+    startStateMode: START_STATE_MODE_DEFAULT
+    selfTransitionMode: SELF_TRANSITION_MODE_NO_TRANSITION
+    states: [#Sample$65]
+    wildcardTransitions: null
+  }
+one #Sample$64
+  priority=7 hkbVariableBindingSet {
+    bindings: [{memberPath: isActive, variableIndex: 58, bitIndex: -1, bindingType: BINDING_TYPE_VARIABLE}]
+    indexOfBindingToEnable: -1
+  }
+one #Sample$65
+  priority=7 hkbStateMachineStateInfo {
+    variableBindingSet: null
+    listeners: []
+    enterNotifyEvents: #FNIS_aa_global_auto_gen2526
+    exitNotifyEvents: #FNIS_aa_global_auto_gen2527
+    transitions: null
+    generator: #Sample$67
+    name: pa_FNISpa1942438051
+    stateId: 0
+    probability: 1.000000
+    enable: true
+  }
+one #Sample$66
+  priority=7 hkbStateMachineEventPropertyArray {
+    events: [{id: 366, payload: null}]
+  }
+one #Sample$67
+  priority=7 BSSynchronizedClipGenerator {
+    variableBindingSet: null
+    userData: 0
+    name: pa_sample_hug
+    pClipGenerator: #Sample$68
+    SyncAnimPrefix: &#9216;
+    bSyncClipIgnoreMarkPlacement: false
+    fGetToMarkTime: 0.000000
+    fMarkErrorThreshold: 0.100000
+    bLeadCharacter: false
+    bReorientSupportChar: true
+    bApplyMotionFromRoot: false
+    sAnimationBindingIndex: -1
+  }
+one #Sample$68
+  priority=7 hkbClipGenerator {
+    variableBindingSet: null
+    userData: 0
+    name: Paired_FNISpa1942438051
+    animationName: Animations\Sample\sample_hug.hkx
+    triggers: #Sample$69
+    cropStartAmountLocalTime: 0.000000
+    cropEndAmountLocalTime: 0.000000
+    startTime: 0.000000
+    playbackSpeed: 1.000000
+    enforcedDuration: 0.000000
+    userControlledTimeFraction: 0.000000
+    animationBindingIndex: -1
+    mode: MODE_SINGLE_PLAY
+    flags: 0
+  }
+one #Sample$69
+  priority=7 hkbClipTriggerArray {
+    triggers: [{localTime: 1.000000, event: {id: $eventID[sample_trigger]$, payload: null}, relativeToEndOfClip: false, acyclic: false, isAnnotation: false}, {localTime: 3.400000, event: {id: 156, payload: null}, relativeToEndOfClip: false, acyclic: false, isAnnotation: false}, {localTime: 3.400000, event: {id: 1070, payload: null}, relativeToEndOfClip: false, acyclic: false, isAnnotation: false}]
+  }
+one #Sample$70
+  priority=7 hkbStateMachineStateInfo {
+    variableBindingSet: null
+    listeners: []
+    enterNotifyEvents: null
+    exitNotifyEvents: null
+    transitions: null
+    generator: #Sample$71
+    name: NPC_FNISpa1942438051
+    stateId: 1705131096
+    probability: 1.000000
+    enable: true
+  }
+one #Sample$71
+  priority=7 hkbStateMachine {
+    variableBindingSet: #Sample$72
+    userData: 0
+    name: NPC_FNISpa1942438051_Behavior
+    eventToSendWhenStateOrTransitionChanges: {id: -1, payload: null}
+    startStateChooser: null
+    startStateId: 0
+    returnToPreviousStateEventId: -1
+    randomTransitionEventId: -1
+    transitionToNextHigherStateEventId: -1
+    transitionToNextLowerStateEventId: -1
+    syncVariableIndex: -1
+    wrapAroundStateId: false
+    maxSimultaneousTransitions: 32
+    startStateMode: START_STATE_MODE_DEFAULT
+    selfTransitionMode: SELF_TRANSITION_MODE_NO_TRANSITION
+    states: [#Sample$73]
+    wildcardTransitions: null
+  }
+one #Sample$72
+  priority=7 hkbVariableBindingSet {
+    bindings: [{memberPath: isActive, variableIndex: 51, bitIndex: -1, bindingType: BINDING_TYPE_VARIABLE}]
+    indexOfBindingToEnable: -1
+  }
+one #Sample$73
+  priority=7 hkbStateMachineStateInfo {
+    variableBindingSet: null
+    listeners: []
+    enterNotifyEvents: null
+    exitNotifyEvents: null
+    transitions: null
+    generator: #Sample$74
+    name: NPC_FNISpa1942438051_DisablePitch
+    stateId: 0
+    probability: 1.000000
+    enable: true
+  }
+one #Sample$74
+  priority=7 hkbStateMachine {
+    variableBindingSet: #Sample$75
+    userData: 0
+    name: NPC_FNISpa1942438051_DiablePitch_Behavior
+    eventToSendWhenStateOrTransitionChanges: {id: -1, payload: null}
+    startStateChooser: null
+    startStateId: 0
+    returnToPreviousStateEventId: -1
+    randomTransitionEventId: -1
+    transitionToNextHigherStateEventId: -1
+    transitionToNextLowerStateEventId: -1
+    syncVariableIndex: -1
+    wrapAroundStateId: false
+    maxSimultaneousTransitions: 32
+    startStateMode: START_STATE_MODE_DEFAULT
+    selfTransitionMode: SELF_TRANSITION_MODE_NO_TRANSITION
+    states: [#Sample$76]
+    wildcardTransitions: null
+  }
+one #Sample$75
+  priority=7 hkbVariableBindingSet {
+    bindings: [{memberPath: isActive, variableIndex: 58, bitIndex: -1, bindingType: BINDING_TYPE_VARIABLE}]
+    indexOfBindingToEnable: -1
+  }
+one #Sample$76
+  priority=7 hkbStateMachineStateInfo {
+    variableBindingSet: null
+    listeners: []
+    enterNotifyEvents: #FNIS_aa_global_auto_gen2526
+    exitNotifyEvents: #FNIS_aa_global_auto_gen2527
+    transitions: null
+    generator: #Sample$78
+    name: FNISpa1942438051
+    stateId: 0
+    probability: 1.000000
+    enable: true
+  }
+one #Sample$77
+  priority=7 hkbStateMachineEventPropertyArray {
+    events: [{id: 366, payload: null}]
+  }
+one #Sample$78
+  priority=7 BSSynchronizedClipGenerator {
+    variableBindingSet: null
+    userData: 0
+    name: sample_hug
+    pClipGenerator: #Sample$79
+    SyncAnimPrefix: 2_
+    bSyncClipIgnoreMarkPlacement: false
+    fGetToMarkTime: 0.000000
+    fMarkErrorThreshold: 0.100000
+    bLeadCharacter: true
+    bReorientSupportChar: true
+    bApplyMotionFromRoot: false
+    sAnimationBindingIndex: -1
+  }
+one #Sample$79
+  priority=7 hkbClipGenerator {
+    variableBindingSet: null
+    userData: 0
+    name: NPCPaired_FNISpa1942438051
+    animationName: Animations\Sample\sample_hug.hkx
+    triggers: #Sample$80
+    cropStartAmountLocalTime: 0.000000
+    cropEndAmountLocalTime: 0.000000
+    startTime: 0.000000
+    playbackSpeed: 1.000000
+    enforcedDuration: 0.000000
+    userControlledTimeFraction: 0.000000
+    animationBindingIndex: -1
+    mode: MODE_SINGLE_PLAY
+    flags: 0
+  }
+one #Sample$80
+  priority=7 hkbClipTriggerArray {
+    triggers: [{localTime: 3.400000, event: {id: 956, payload: null}, relativeToEndOfClip: false, acyclic: false, isAnnotation: false}]
+  }
+one #Sample$81
+  priority=7 hkbStateMachineStateInfo {
+    variableBindingSet: null
+    listeners: []
+    enterNotifyEvents: null
+    exitNotifyEvents: null
+    transitions: null
+    generator: #Sample$82
+    name: Player_FNISkm2060850113
+    stateId: 382386428
+    probability: 1.000000
+    enable: true
+  }
+one #Sample$82
+  priority=7 hkbModifierGenerator {
+    variableBindingSet: null
+    userData: 1
+    name: Player_FNISkm2060850113_ModGen
+    modifier: #Sample$95
+    generator: #Sample$83
+  }
+one #Sample$83
+  priority=7 hkbStateMachine {
+    variableBindingSet: #Sample$84
+    userData: 0
+    name: Player_FNISkm2060850113_Behavior
+    eventToSendWhenStateOrTransitionChanges: {id: -1, payload: null}
+    startStateChooser: null
+    startStateId: 0
+    returnToPreviousStateEventId: -1
+    randomTransitionEventId: -1
+    transitionToNextHigherStateEventId: -1
+    transitionToNextLowerStateEventId: -1
+    syncVariableIndex: -1
+    wrapAroundStateId: false
+    maxSimultaneousTransitions: 32
+    startStateMode: START_STATE_MODE_DEFAULT
+    selfTransitionMode: SELF_TRANSITION_MODE_NO_TRANSITION
+    states: [#Sample$85]
+    wildcardTransitions: null
+  }
+one #Sample$84
+  priority=7 hkbVariableBindingSet {
+    bindings: [{memberPath: isActive, variableIndex: 51, bitIndex: -1, bindingType: BINDING_TYPE_VARIABLE}]
+    indexOfBindingToEnable: -1
+  }
+one #Sample$85
+  priority=7 hkbStateMachineStateInfo {
+    variableBindingSet: null
+    listeners: []
+    enterNotifyEvents: null
+    exitNotifyEvents: null
+    transitions: null
+    generator: #Sample$86
+    name: Player_FNISkm2060850113_DisablePitch
+    stateId: 0
+    probability: 1.000000
+    enable: true
+  }
+one #Sample$86
+  priority=7 hkbStateMachine {
+    variableBindingSet: #Sample$87
+    userData: 0
+    name: Player_FNISkm2060850113_DisablePitch_Behavior
+    eventToSendWhenStateOrTransitionChanges: {id: -1, payload: null}
+    startStateChooser: null
+    startStateId: 0
+    returnToPreviousStateEventId: -1
+    randomTransitionEventId: -1
+    transitionToNextHigherStateEventId: -1
+    transitionToNextLowerStateEventId: -1
+    syncVariableIndex: -1
+    wrapAroundStateId: false
+    maxSimultaneousTransitions: 32
+    startStateMode: START_STATE_MODE_DEFAULT
+    selfTransitionMode: SELF_TRANSITION_MODE_NO_TRANSITION
+    states: [#Sample$88]
+    wildcardTransitions: null
+  }
+one #Sample$87
+  priority=7 hkbVariableBindingSet {
+    bindings: [{memberPath: isActive, variableIndex: 58, bitIndex: -1, bindingType: BINDING_TYPE_VARIABLE}]
+    indexOfBindingToEnable: -1
+  }
+one #Sample$88
+  priority=7 hkbStateMachineStateInfo {
+    variableBindingSet: null
+    listeners: []
+    enterNotifyEvents: #FNIS_aa_global_auto_gen2526
+    exitNotifyEvents: #FNIS_aa_global_auto_gen2527
+    transitions: null
+    generator: #Sample$90
+    name: pa_sample_kill
+    stateId: 0
+    probability: 1.000000
+    enable: true
+  }
+one #Sample$89
+  priority=7 hkbStateMachineEventPropertyArray {
+    events: [{id: 366, payload: null}]
+  }
+one #Sample$90
+  priority=7 BSSynchronizedClipGenerator {
+    variableBindingSet: null
+    userData: 0
+    name: pa_sample_kill
+    pClipGenerator: #Sample$91
+    SyncAnimPrefix: &#9216;
+    bSyncClipIgnoreMarkPlacement: false
+    fGetToMarkTime: 0.000000
+    fMarkErrorThreshold: 0.100000
+    bLeadCharacter: false
+    bReorientSupportChar: true
+    bApplyMotionFromRoot: false
+    sAnimationBindingIndex: -1
+  }
+one #Sample$91
+  priority=7 hkbClipGenerator {
+    variableBindingSet: null
+    userData: 0
+    name: Paired_FNISkm2060850113
+    animationName: Animations\Sample\sample_kill.hkx
+    triggers: #Sample$92
+    cropStartAmountLocalTime: 0.000000
+    cropEndAmountLocalTime: 0.000000
+    startTime: 0.000000
+    playbackSpeed: 1.000000
+    enforcedDuration: 0.000000
+    userControlledTimeFraction: 0.000000
+    animationBindingIndex: -1
+    mode: MODE_SINGLE_PLAY
+    flags: 0
+  }
+one #Sample$92
+  priority=7 hkbClipTriggerArray {
+    triggers: [{localTime: 0.000000, event: {id: 615, payload: null}, relativeToEndOfClip: false, acyclic: false, isAnnotation: false}, {localTime: 6.200000, event: {id: 156, payload: null}, relativeToEndOfClip: false, acyclic: false, isAnnotation: false}, {localTime: 6.200000, event: {id: 616, payload: null}, relativeToEndOfClip: false, acyclic: false, isAnnotation: false}, {localTime: 6.200000, event: {id: 1070, payload: null}, relativeToEndOfClip: false, acyclic: false, isAnnotation: false}]
+  }
+one #Sample$93
+  priority=7 hkbStateMachineStateInfo {
+    variableBindingSet: null
+    listeners: []
+    enterNotifyEvents: #FNIS_aa_global_auto_gen2533
+    exitNotifyEvents: null
+    transitions: null
+    generator: #Sample$94
+    name: NPC_FNISkm1160937674
+    stateId: 849204295
+    probability: 1.000000
+    enable: true
+  }
+one #Sample$94
+  priority=7 hkbModifierGenerator {
+    variableBindingSet: null
+    userData: 1
+    name: NPC_FNISkm2060850113_ModGen
+    modifier: #Sample$95
+    generator: #Sample$97
+  }
+one #Sample$95
+  priority=7 BSIsActiveModifier {
+    variableBindingSet: #Sample$96
+    userData: 2
+    name: FNISkm2060850113_ActiveModifier
+    enable: true
+    bIsActive0: false
+    bInvertActive0: false
+    bIsActive1: false
+    bInvertActive1: false
+    bIsActive2: false
+    bInvertActive2: false
+    bIsActive3: false
+    bInvertActive3: false
+    bIsActive4: false
+    bInvertActive4: false
+  }
+one #Sample$96
+  priority=7 hkbVariableBindingSet {
+    bindings: [{memberPath: bIsActive0, variableIndex: 213, bitIndex: -1, bindingType: BINDING_TYPE_VARIABLE}]
+    indexOfBindingToEnable: -1
+  }
+one #Sample$97
+  priority=7 hkbStateMachine {
+    variableBindingSet: #Sample$98
+    userData: 0
+    name: NPC_FNISkm2060850113_Behavior
+    eventToSendWhenStateOrTransitionChanges: {id: -1, payload: null}
+    startStateChooser: null
+    startStateId: 0
+    returnToPreviousStateEventId: -1
+    randomTransitionEventId: -1
+    transitionToNextHigherStateEventId: -1
+    transitionToNextLowerStateEventId: -1
+    syncVariableIndex: -1
+    wrapAroundStateId: false
+    maxSimultaneousTransitions: 32
+    startStateMode: START_STATE_MODE_DEFAULT
+    selfTransitionMode: SELF_TRANSITION_MODE_NO_TRANSITION
+    states: [#Sample$99]
+    wildcardTransitions: null
+  }
+one #Sample$98
+  priority=7 hkbVariableBindingSet {
+    bindings: [{memberPath: isActive, variableIndex: 51, bitIndex: -1, bindingType: BINDING_TYPE_VARIABLE}]
+    indexOfBindingToEnable: -1
+  }
+one #Sample$99
+  priority=7 hkbStateMachineStateInfo {
+    variableBindingSet: null
+    listeners: []
+    enterNotifyEvents: null
+    exitNotifyEvents: null
+    transitions: null
+    generator: #Sample$100
+    name: NPC_FNISkm2060850113_DisablePitch
+    stateId: 0
+    probability: 1.000000
+    enable: true
+  }
+seq #0106/hkbBehaviorGraphStringData/eventNames
+  priority=7 push [
+    sample_hug
+    pa_sample_hug
+  ]
+  priority=7 push [
+    sample_kill
+    pa_sample_kill
+  ]
+  priority=7 push [
+    sample_eat
+    sample_first
+    sample_idle
+    sample_last
+    sample_trigger
+  ]
+seq #0106/hkbBehaviorGraphStringData/variableNames
+  priority=7 push [
+    SampleBool
+  ]
+seq #0107/hkbVariableValueSet/wordVariableValues
+  priority=7 push [
+    {value: 1}
+  ]
+seq #0108/hkbBehaviorGraphData/variableInfos
+  priority=7 push [
+    {role: {role: ROLE_DEFAULT, flags: 0}, type: VARIABLE_TYPE_BOOL}
+  ]
+seq #0108/hkbBehaviorGraphData/eventInfos
+  priority=7 push [
+    {flags: 0}
+    {flags: 0}
+  ]
+  priority=7 push [
+    {flags: 0}
+    {flags: 0}
+  ]
+  priority=7 push [
+    {flags: 0}
+    {flags: 0}
+    {flags: 0}
+    {flags: 0}
+    {flags: 0}
+  ]
+seq #0340/hkbStateMachine/states
+  priority=7 push [
+    #Sample$108
+  ]
+seq #0724/hkbStateMachine/states
+  priority=7 push [
+    #Sample$59
+    #Sample$70
+  ]
+seq #0725/hkbStateMachineTransitionInfoArray/transitions
+  priority=7 push [
+    {triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #0111, condition: null, eventId: $eventID[sample_hug]$, toStateId: 1705131096, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION}
+    {triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #0111, condition: null, eventId: $eventID[pa_sample_hug]$, toStateId: 1501017229, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION}
+  ]
+seq #0788/hkbStateMachine/states
+  priority=7 push [
+    #Sample$81
+    #Sample$93
+  ]
+seq #0789/hkbStateMachineTransitionInfoArray/transitions
+  priority=7 push [
+    {triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #0111, condition: null, eventId: $eventID[sample_kill]$, toStateId: 849204295, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION}
+    {triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #0111, condition: null, eventId: $eventID[pa_sample_kill]$, toStateId: 382386428, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION}
+  ]
+# template meshes/actors/character/behaviors/mt_behavior.bin
+one #FNIS_aa_global_auto_gen5218
+  priority=0 hkbStateMachineEventPropertyArray {
+    events: [{id: 18, payload: null}]
+  }
+one #FNIS_aa_global_auto_gen5219
+  priority=0 hkbStateMachineEventPropertyArray {
+    events: [{id: 20, payload: null}]
+  }
+one #FNIS_aa_global_auto_gen5220
+  priority=0 hkbStateMachineEventPropertyArray {
+    events: [{id: 461, payload: null}]
+  }
+one #FNIS_aa_global_auto_gen5221
+  priority=0 hkbStateMachineEventPropertyArray {
+    events: [{id: 462, payload: null}]
+  }
+one #FNIS_aa_global_auto_gen5222
+  priority=0 hkbClipTriggerArray {
+    triggers: [{localTime: -0.200000, event: {id: 91, payload: null}, relativeToEndOfClip: true, acyclic: false, isAnnotation: false}, {localTime: 1.000000, event: {id: 20, payload: null}, relativeToEndOfClip: false, acyclic: false, isAnnotation: false}, {localTime: -1.000000, event: {id: 18, payload: null}, relativeToEndOfClip: false, acyclic: false, isAnnotation: false}]
+  }
+one #FNIS_aa_global_auto_gen5235
+  priority=0 hkbBlendingTransitionEffect {
+    variableBindingSet: null
+    userData: 0
+    name: FNIS_BlendTransition1
+    selfTransitionMode: SELF_TRANSITION_MODE_CONTINUE_IF_CYCLIC_BLEND_IF_ACYCLIC
+    eventMode: EVENT_MODE_PROCESS_ALL
+    duration: 0.600000
+    toGeneratorStartTimeFraction: 0.000000
+    flags: FLAG_IGNORE_FROM_WORLD_FROM_MODEL
+    endMode: END_MODE_NONE
+    blendCurve: BLEND_CURVE_SMOOTH
+  }
+one #FNIS_fu_global_auto_gen5200
+  priority=0 hkbStateMachineStateInfo {
+    variableBindingSet: null
+    listeners: []
+    enterNotifyEvents: null
+    exitNotifyEvents: null
+    transitions: #FNIS_fu_global_auto_gen5201
+    generator: #FNIS_fu_global_auto_gen5202
+    name: FNIS_FurnitureState
+    stateId: 555
+    probability: 1.000000
+    enable: true
+  }
+one #FNIS_fu_global_auto_gen5201
+  priority=0 hkbStateMachineTransitionInfoArray {
+    transitions: [{triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #FNIS_fu_global_auto_gen5214, condition: null, eventId: 5, toStateId: 0, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_DISABLE_CONDITION}, {triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #FNIS_fu_global_auto_gen5215, condition: null, eventId: 473, toStateId: 0, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_DISABLE_CONDITION}]
+  }
+one #FNIS_fu_global_auto_gen5202
+  priority=0 hkbModifierGenerator {
+    variableBindingSet: null
+    userData: 1
+    name: FNIS_Furniture_MG
+    modifier: #FNIS_fu_global_auto_gen5203
+    generator: #FNIS_fu_global_auto_gen5212
+  }
+one #FNIS_fu_global_auto_gen5203
+  priority=0 hkbModifierList {
+    variableBindingSet: null
+    userData: 1
+    name: FNIS_Furniture_ModifierList
+    enable: true
+    modifiers: [#FNIS_fu_global_auto_gen5204, #FNIS_fu_global_auto_gen5206, #FNIS_fu_global_auto_gen5209, #FNIS_fu_global_auto_gen5211]
+  }
+one #FNIS_fu_global_auto_gen5204
+  priority=0 BSIsActiveModifier {
+    variableBindingSet: #FNIS_fu_global_auto_gen5205
+    userData: 2
+    name: bHeadTrackSpine_IsActiveModifier
+    enable: true
+    bIsActive0: false
+    bInvertActive0: true
+    bIsActive1: false
+    bInvertActive1: true
+    bIsActive2: false
+    bInvertActive2: true
+    bIsActive3: false
+    bInvertActive3: true
+    bIsActive4: false
+    bInvertActive4: true
+  }
+one #FNIS_fu_global_auto_gen5205
+  priority=0 hkbVariableBindingSet {
+    bindings: [{memberPath: bIsActive0, variableIndex: 41, bitIndex: -1, bindingType: BINDING_TYPE_VARIABLE}, {memberPath: bIsActive1, variableIndex: 63, bitIndex: -1, bindingType: BINDING_TYPE_VARIABLE}]
+    indexOfBindingToEnable: -1
+  }
+one #FNIS_fu_global_auto_gen5206
+  priority=0 BSModifyOnceModifier {
+    variableBindingSet: null
+    userData: 3
+    name: SetSneakFalse
+    enable: true
+    pOnActivateModifier: #FNIS_fu_global_auto_gen5207
+    pOnDeactivateModifier: null
+  }
+one #FNIS_fu_global_auto_gen5207
+  priority=0 hkbEvaluateExpressionModifier {
+    variableBindingSet: null
+    userData: 2
+    name: SetSneakFalse_EEM
+    enable: true
+    expressions: #FNIS_fu_global_auto_gen5208
+  }
+one #FNIS_fu_global_auto_gen5208
+  priority=0 hkbExpressionDataArray {
+    expressionsData: [{expression: iIsInSneak = 0, assignmentVariableIndex: -1, assignmentEventIndex: -1, eventMode: EVENT_MODE_SEND_ONCE}]
+  }
+one #FNIS_fu_global_auto_gen5209
+  priority=0 BSIsActiveModifier {
+    variableBindingSet: #FNIS_fu_global_auto_gen5210
+    userData: 2
+    name: bEquipOK_IsNotActive
+    enable: true
+    bIsActive0: false
+    bInvertActive0: true
+    bIsActive1: false
+    bInvertActive1: false
+    bIsActive2: false
+    bInvertActive2: false
+    bIsActive3: false
+    bInvertActive3: false
+    bIsActive4: false
+    bInvertActive4: false
+  }
+one #FNIS_fu_global_auto_gen5210
+  priority=0 hkbVariableBindingSet {
+    bindings: [{memberPath: bIsActive0, variableIndex: 51, bitIndex: -1, bindingType: BINDING_TYPE_VARIABLE}]
+    indexOfBindingToEnable: -1
+  }
+one #FNIS_fu_global_auto_gen5211
+  priority=0 BSEventOnDeactivateModifier {
+    variableBindingSet: null
+    userData: 3
+    name: IdelChairGetUp_DeactivateMod
+    enable: true
+    event: {id: 15, payload: null}
+  }
+one #FNIS_fu_global_auto_gen5212
+  priority=0 hkbStateMachine {
+    variableBindingSet: #FNIS_fu_global_auto_gen5213
+    userData: 0
+    name: FNIS_Furniture_BehaviorGraph
+    eventToSendWhenStateOrTransitionChanges: {id: -1, payload: null}
+    startStateChooser: null
+    startStateId: 1
+    returnToPreviousStateEventId: -1
+    randomTransitionEventId: -1
+    transitionToNextHigherStateEventId: -1
+    transitionToNextLowerStateEventId: -1
+    syncVariableIndex: -1
+    wrapAroundStateId: false
+    maxSimultaneousTransitions: 32
+    startStateMode: START_STATE_MODE_DEFAULT
+    selfTransitionMode: SELF_TRANSITION_MODE_FORCE_TRANSITION_TO_START_STATE
+    states: [#Sample$53]
+    wildcardTransitions: null
+  }
+one #FNIS_fu_global_auto_gen5213
+  priority=0 hkbVariableBindingSet {
+    bindings: [{memberPath: isActive, variableIndex: 1, bitIndex: -1, bindingType: BINDING_TYPE_VARIABLE}]
+    indexOfBindingToEnable: -1
+  }
+one #FNIS_fu_global_auto_gen5214
+  priority=0 hkbBlendingTransitionEffect {
+    variableBindingSet: null
+    userData: 0
+    name: DefaultBlend_FromAnimationDriven
+    selfTransitionMode: SELF_TRANSITION_MODE_BLEND
+    eventMode: EVENT_MODE_PROCESS_ALL
+    duration: 0.200000
+    toGeneratorStartTimeFraction: 0.000000
+    flags: FLAG_IGNORE_TO_WORLD_FROM_MODEL
+    endMode: END_MODE_NONE
+    blendCurve: BLEND_CURVE_SMOOTH
+  }
+one #FNIS_fu_global_auto_gen5215
+  priority=0 hkbBlendingTransitionEffect {
+    variableBindingSet: null
+    userData: 0
+    name: SlowBlendTransitionFromAnimationDriven
+    selfTransitionMode: SELF_TRANSITION_MODE_BLEND
+    eventMode: EVENT_MODE_PROCESS_ALL
+    duration: 1.000000
+    toGeneratorStartTimeFraction: 0.000000
+    flags: FLAG_IGNORE_TO_WORLD_FROM_MODEL
+    endMode: END_MODE_NONE
+    blendCurve: BLEND_CURVE_SMOOTH
+  }
+one #FNIS_fu_global_auto_gen5216
+  priority=0 hkbBlendingTransitionEffect {
+    variableBindingSet: null
+    userData: 0
+    name: 0.5secondBlendToFurniture
+    selfTransitionMode: SELF_TRANSITION_MODE_CONTINUE_IF_CYCLIC_BLEND_IF_ACYCLIC
+    eventMode: EVENT_MODE_PROCESS_ALL
+    duration: 0.500000
+    toGeneratorStartTimeFraction: 0.000000
+    flags: 0
+    endMode: END_MODE_NONE
+    blendCurve: BLEND_CURVE_SMOOTH
+  }
+one #Sample$1
+  priority=7 hkbStateMachineStateInfo {
+    variableBindingSet: null
+    listeners: []
+    enterNotifyEvents: null
+    exitNotifyEvents: null
+    transitions: #5111
+    generator: #Sample$2
+    name: FNIS_RightOffset66720258
+    stateId: 66720258
+    probability: 1.000000
+    enable: true
+  }
+one #Sample$10
+  priority=7 hkbVariableBindingSet {
+    bindings: [{memberPath: isActive, variableIndex: 60, bitIndex: -1, bindingType: BINDING_TYPE_VARIABLE}]
+    indexOfBindingToEnable: -1
+  }
+one #Sample$11
+  priority=7 hkbStateMachineStateInfo {
+    variableBindingSet: null
+    listeners: []
+    enterNotifyEvents: null
+    exitNotifyEvents: null
+    transitions: #1726
+    generator: #Sample$12
+    name: FNISChairIdleStart1757867038
+    stateId: 0
+    probability: 1.000000
+    enable: true
+  }
+one #Sample$12
+  priority=7 hkbClipGenerator {
+    variableBindingSet: null
+    userData: 0
+    name: FNISChairIdleStart1757867038
+    animationName: Animations\Sample\sample_sit.hkx
+    triggers: #Sample$13
+    cropStartAmountLocalTime: 0.000000
+    cropEndAmountLocalTime: 0.000000
+    startTime: 0.000000
+    playbackSpeed: 1.000000
+    enforcedDuration: 0.000000
+    userControlledTimeFraction: 0.000000
+    animationBindingIndex: -1
+    mode: MODE_SINGLE_PLAY
+    flags: 0
+  }
+one #Sample$13
+  priority=7 hkbClipTriggerArray {
+    triggers: [{localTime: -0.200000, event: {id: 91, payload: null}, relativeToEndOfClip: true, acyclic: false, isAnnotation: false}]
+  }
+one #Sample$14
+  priority=7 hkbStateMachineStateInfo {
+    variableBindingSet: null
+    listeners: []
+    enterNotifyEvents: null
+    exitNotifyEvents: null
+    transitions: null
+    generator: #Sample$15
+    name: FNISChairIdle1757867038
+    stateId: 1
+    probability: 1.000000
+    enable: true
+  }
+one #Sample$15
+  priority=7 hkbStateMachine {
+    variableBindingSet: null
+    userData: 0
+    name: FNISChairIdleBehavior1757867038
+    eventToSendWhenStateOrTransitionChanges: {id: -1, payload: null}
+    startStateChooser: null
+    startStateId: 0
+    returnToPreviousStateEventId: -1
+    randomTransitionEventId: 91
+    transitionToNextHigherStateEventId: -1
+    transitionToNextLowerStateEventId: -1
+    syncVariableIndex: -1
+    wrapAroundStateId: false
+    maxSimultaneousTransitions: 32
+    startStateMode: START_STATE_MODE_RANDOM
+    selfTransitionMode: SELF_TRANSITION_MODE_NO_TRANSITION
+    states: [#Sample$16, #Sample$18, #Sample$20]
+    wildcardTransitions: #1117
+  }
+one #Sample$16
+  priority=7 hkbStateMachineStateInfo {
+    variableBindingSet: null
+    listeners: []
+    enterNotifyEvents: null
+    exitNotifyEvents: null
+    transitions: null
+    generator: #Sample$17
+    name: FNISChairIdleBase1757867038
+    stateId: 0
+    probability: 1.000000
+    enable: true
+  }
+one #Sample$17
+  priority=7 hkbClipGenerator {
+    variableBindingSet: null
+    userData: 0
+    name: FNISChairIdleBase1757867038
+    animationName: Animations\Sample\sample_sit2.hkx
+    triggers: #1130
+    cropStartAmountLocalTime: 0.000000
+    cropEndAmountLocalTime: 0.000000
+    startTime: 0.000000
+    playbackSpeed: 1.000000
+    enforcedDuration: 0.000000
+    userControlledTimeFraction: 0.000000
+    animationBindingIndex: -1
+    mode: MODE_LOOPING
+    flags: 0
+  }
+one #Sample$18
+  priority=7 hkbStateMachineStateInfo {
+    variableBindingSet: null
+    listeners: []
+    enterNotifyEvents: #1127
+    exitNotifyEvents: #1126
+    transitions: null
+    generator: #Sample$19
+    name: FNISChairIdleVar1_1757867038
+    stateId: 1
+    probability: 1.000000
+    enable: true
+  }
+one #Sample$19
+  priority=7 hkbClipGenerator {
+    variableBindingSet: null
+    userData: 0
+    name: FNISChairIdleVar1_1757867038
+    animationName: Animations\Sample\sample_sit3.hkx
+    triggers: #FNIS_aa_global_auto_gen5222
+    cropStartAmountLocalTime: 0.000000
+    cropEndAmountLocalTime: 0.000000
+    startTime: 0.000000
+    playbackSpeed: 1.000000
+    enforcedDuration: 0.000000
+    userControlledTimeFraction: 0.000000
+    animationBindingIndex: -1
+    mode: MODE_LOOPING
+    flags: 0
+  }
+one #Sample$2
+  priority=7 hkbClipGenerator {
+    variableBindingSet: null
+    userData: 0
+    name: FNIS_RightOffsetCG66720258
+    animationName: Animations\Sample\sample_drink.hkx
+    triggers: null
+    cropStartAmountLocalTime: 0.000000
+    cropEndAmountLocalTime: 0.000000
+    startTime: 0.000000
+    playbackSpeed: 1.000000
+    enforcedDuration: 0.000000
+    userControlledTimeFraction: 0.000000
+    animationBindingIndex: -1
+    mode: MODE_SINGLE_PLAY
+    flags: 0
+  }
+one #Sample$20
+  priority=7 hkbStateMachineStateInfo {
+    variableBindingSet: null
+    listeners: []
+    enterNotifyEvents: #1127
+    exitNotifyEvents: #1126
+    transitions: null
+    generator: #Sample$21
+    name: FNISChairIdleVar2_1757867038
+    stateId: 2
+    probability: 1.000000
+    enable: true
+  }
+one #Sample$21
+  priority=7 hkbClipGenerator {
+    variableBindingSet: null
+    userData: 0
+    name: FNISChairIdleVar2_1757867038
+    animationName: Animations\Sample\sample_sit4.hkx
+    triggers: #FNIS_aa_global_auto_gen5222
+    cropStartAmountLocalTime: 0.000000
+    cropEndAmountLocalTime: 0.000000
+    startTime: 0.000000
+    playbackSpeed: 1.000000
+    enforcedDuration: 0.000000
+    userControlledTimeFraction: 0.000000
+    animationBindingIndex: -1
+    mode: MODE_LOOPING
+    flags: 0
+  }
+one #Sample$22
+  priority=7 hkbStateMachineStateInfo {
+    variableBindingSet: null
+    listeners: []
+    enterNotifyEvents: null
+    exitNotifyEvents: null
+    transitions: #1721
+    generator: #Sample$23
+    name: FNISChairTalkingState1757867038
+    stateId: 2
+    probability: 1.000000
+    enable: true
+  }
+one #Sample$23
+  priority=7 hkbModifierGenerator {
+    variableBindingSet: null
+    userData: 1
+    name: FNISChairIdle_MG1757867038
+    modifier: #Sample$24
+    generator: #Sample$25
+  }
+one #Sample$24
+  priority=7 BSEventEveryNEventsModifier {
+    variableBindingSet: null
+    userData: 3
+    name: BSEventEveryNEventsMod_5and2_1757867038
+    enable: true
+    eventToCheckFor: {id: 168, payload: null}
+    eventToSend: {id: 132, payload: null}
+    numberOfEventsBeforeSend: 5
+    minimumNumberOfEventsBeforeSend: 2
+    randomizeNumberOfEvents: true
+  }
+one #Sample$25
+  priority=7 hkbClipGenerator {
+    variableBindingSet: null
+    userData: 0
+    name: FNISChairTalking1757867038
+    animationName: Animations\Sample\sample_sit2.hkx
+    triggers: #1114
+    cropStartAmountLocalTime: 0.000000
+    cropEndAmountLocalTime: 0.000000
+    startTime: 0.000000
+    playbackSpeed: 1.000000
+    enforcedDuration: 0.000000
+    userControlledTimeFraction: 0.000000
+    animationBindingIndex: -1
+    mode: MODE_LOOPING
+    flags: 0
+  }
+one #Sample$26
+  priority=7 hkbStateMachineStateInfo {
+    variableBindingSet: null
+    listeners: []
+    enterNotifyEvents: #Sample$27
+    exitNotifyEvents: #Sample$28
+    transitions: #Sample$29
+    generator: #Sample$33
+    name: sample_enter
+    stateId: 1
+    probability: 1.000000
+    enable: true
+  }
+one #Sample$27
+  priority=7 hkbStateMachineEventPropertyArray {
+    events: [{id: 20, payload: null}]
+  }
+one #Sample$28
+  priority=7 hkbStateMachineEventPropertyArray {
+    events: [{id: 14, payload: null}]
+  }
+one #Sample$29
+  priority=7 hkbStateMachineTransitionInfoArray {
+    transitions: [{triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #FNIS_aa_global_auto_gen5235, condition: null, eventId: 152, toStateId: 3, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_DISABLE_CONDITION}]
+  }
+one #Sample$3
+  priority=7 hkbStateMachineStateInfo {
+    variableBindingSet: null
+    listeners: []
+    enterNotifyEvents: #Sample$5
+    exitNotifyEvents: #FNIS_aa_global_auto_gen5218
+    transitions: #5147
+    generator: #Sample$4
+    name: FNIS_LeftOffset27522182
+    stateId: 66720258
+    probability: 1.000000
+    enable: true
+  }
+one #Sample$33
+  priority=7 hkbClipGenerator {
+    variableBindingSet: null
+    userData: 0
+    name: IdleBlessingKneelEnter
+    animationName: Animations\Sample\sample_enter.hkx
+    triggers: #Sample$34
+    cropStartAmountLocalTime: 0.000000
+    cropEndAmountLocalTime: 0.000000
+    startTime: 0.000000
+    playbackSpeed: 1.000000
+    enforcedDuration: 0.000000
+    userControlledTimeFraction: 0.000000
+    animationBindingIndex: -1
+    mode: MODE_SINGLE_PLAY
+    flags: 0
+  }
+one #Sample$34
+  priority=7 hkbClipTriggerArray {
+    triggers: [{localTime: -0.300000, event: {id: $eventID[sample_loop]$, payload: null}, relativeToEndOfClip: true, acyclic: false, isAnnotation: false}]
+  }
+one #Sample$35
+  priority=7 hkbStateMachineStateInfo {
+    variableBindingSet: null
+    listeners: []
+    enterNotifyEvents: null
+    exitNotifyEvents: null
+    transitions: #Sample$38
+    generator: #Sample$42
+    name: sample_loop
+    stateId: 2
+    probability: 1.000000
+    enable: true
+  }
+one #Sample$38
+  priority=7 hkbStateMachineTransitionInfoArray {
+    transitions: [{triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #FNIS_aa_global_auto_gen5235, condition: null, eventId: 152, toStateId: 3, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_DISABLE_CONDITION}]
+  }
+one #Sample$4
+  priority=7 hkbClipGenerator {
+    variableBindingSet: null
+    userData: 0
+    name: FNIS_LeftOffsetCG27522182
+    animationName: Animations\Sample\sample_drink.hkx
+    triggers: null
+    cropStartAmountLocalTime: 0.000000
+    cropEndAmountLocalTime: 0.000000
+    startTime: 0.000000
+    playbackSpeed: 1.000000
+    enforcedDuration: 0.000000
+    userControlledTimeFraction: 0.000000
+    animationBindingIndex: -1
+    mode: MODE_SINGLE_PLAY
+    flags: 0
+  }
+one #Sample$42
+  priority=7 hkbClipGenerator {
+    variableBindingSet: null
+    userData: 0
+    name: FNISCG_44250512
+    animationName: Animations\Sample\sample_loop.hkx
+    triggers: null
+    cropStartAmountLocalTime: 0.000000
+    cropEndAmountLocalTime: 0.000000
+    startTime: 0.000000
+    playbackSpeed: 1.000000
+    enforcedDuration: 0.000000
+    userControlledTimeFraction: 0.000000
+    animationBindingIndex: -1
+    mode: MODE_LOOPING
+    flags: 0
+  }
+one #Sample$43
+  priority=7 hkbClipTriggerArray {
+    triggers: []
+  }
+one #Sample$44
+  priority=7 hkbStateMachineStateInfo {
+    variableBindingSet: null
+    listeners: []
+    enterNotifyEvents: null
+    exitNotifyEvents: #Sample$46
+    transitions: null
+    generator: #Sample$51
+    name: sample_exit
+    stateId: 3
+    probability: 1.000000
+    enable: true
+  }
+one #Sample$46
+  priority=7 hkbStateMachineEventPropertyArray {
+    events: [{id: 18, payload: null}]
+  }
+one #Sample$47
+  priority=7 hkbStateMachineTransitionInfoArray {
+    transitions: [{triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #FNIS_aa_global_auto_gen5235, condition: null, eventId: 152, toStateId: 3, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_DISABLE_CONDITION}]
+  }
+one #Sample$5
+  priority=7 hkbStateMachineEventPropertyArray {
+    events: [{id: 20, payload: null}, {id: 393, payload: #Sample$6}, {id: 394, payload: #Sample$6}]
+  }
+one #Sample$51
+  priority=7 hkbClipGenerator {
+    variableBindingSet: null
+    userData: 0
+    name: FNISCG_474697873
+    animationName: Animations\Sample\sample_exit.hkx
+    triggers: #Sample$52
+    cropStartAmountLocalTime: 0.000000
+    cropEndAmountLocalTime: 0.000000
+    startTime: 0.000000
+    playbackSpeed: 1.000000
+    enforcedDuration: 0.000000
+    userControlledTimeFraction: 0.000000
+    animationBindingIndex: -1
+    mode: MODE_SINGLE_PLAY
+    flags: 0
+  }
+one #Sample$52
+  priority=7 hkbClipTriggerArray {
+    triggers: [{localTime: -0.050000, event: {id: 130, payload: null}, relativeToEndOfClip: true, acyclic: false, isAnnotation: false}, {localTime: -0.200000, event: {id: $eventID[sample_exit_DONE]$, payload: null}, relativeToEndOfClip: true, acyclic: false, isAnnotation: false}, {localTime: -0.200000, event: {id: 5, payload: null}, relativeToEndOfClip: true, acyclic: false, isAnnotation: false}]
+  }
+one #Sample$53
+  priority=7 hkbStateMachineStateInfo {
+    variableBindingSet: null
+    listeners: []
+    enterNotifyEvents: null
+    exitNotifyEvents: null
+    transitions: null
+    generator: #Sample$57
+    name: FNIS_Furniture1452789547_State
+    stateId: 1452789547
+    probability: 1.000000
+    enable: true
+  }
+one #Sample$57
+  priority=7 hkbStateMachine {
+    variableBindingSet: null
+    userData: 0
+    name: FNIS_Furniture1452789547_Behavior
+    eventToSendWhenStateOrTransitionChanges: {id: -1, payload: null}
+    startStateChooser: null
+    startStateId: 1
+    returnToPreviousStateEventId: -1
+    randomTransitionEventId: -1
+    transitionToNextHigherStateEventId: -1
+    transitionToNextLowerStateEventId: -1
+    syncVariableIndex: -1
+    wrapAroundStateId: false
+    maxSimultaneousTransitions: 32
+    startStateMode: START_STATE_MODE_DEFAULT
+    selfTransitionMode: SELF_TRANSITION_MODE_NO_TRANSITION
+    states: [#Sample$26, #Sample$35, #Sample$44]
+    wildcardTransitions: #Sample$58
+  }
+one #Sample$58
+  priority=7 hkbStateMachineTransitionInfoArray {
+    transitions: [{triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #FNIS_aa_global_auto_gen5235, condition: null, eventId: $eventID[sample_enter]$, toStateId: 1, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION}, {triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #FNIS_aa_global_auto_gen5235, condition: null, eventId: $eventID[sample_loop]$, toStateId: 2, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION}, {triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #FNIS_aa_global_auto_gen5235, condition: null, eventId: $eventID[sample_exit]$, toStateId: 3, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION}]
+  }
+one #Sample$6
+  priority=7 hkbStringEventPayload {
+    data: _AnimObjectMead
+  }
+one #Sample$7
+  priority=7 hkbStateMachineStateInfo {
+    variableBindingSet: null
+    listeners: []
+    enterNotifyEvents: #Sample$8
+    exitNotifyEvents: #1731
+    transitions: #1730
+    generator: #Sample$9
+    name: FNISChairIdleState1757867038
+    stateId: 1757867038
+    probability: 1.000000
+    enable: true
+  }
+one #Sample$8
+  priority=7 hkbStateMachineEventPropertyArray {
+    events: []
+  }
+one #Sample$9
+  priority=7 hkbStateMachine {
+    variableBindingSet: #Sample$10
+    userData: 0
+    name: FNISChairIdleBehavior1757867038
+    eventToSendWhenStateOrTransitionChanges: {id: -1, payload: null}
+    startStateChooser: null
+    startStateId: 0
+    returnToPreviousStateEventId: -1
+    randomTransitionEventId: -1
+    transitionToNextHigherStateEventId: -1
+    transitionToNextLowerStateEventId: -1
+    syncVariableIndex: -1
+    wrapAroundStateId: false
+    maxSimultaneousTransitions: 32
+    startStateMode: START_STATE_MODE_DEFAULT
+    selfTransitionMode: SELF_TRANSITION_MODE_NO_TRANSITION
+    states: [#Sample$11, #Sample$14, #Sample$22]
+    wildcardTransitions: #1720
+  }
+seq #0083/hkbBehaviorGraphStringData/eventNames
+  priority=7 push [
+    sample_drink
+  ]
+  priority=7 push [
+    sample_sit
+  ]
+  priority=7 push [
+    sample_enter
+  ]
+  priority=7 push [
+    sample_loop
+  ]
+  priority=7 push [
+    sample_exit
+    sample_exit_DONE
+  ]
+seq #0085/hkbBehaviorGraphData/eventInfos
+  priority=7 push [
+    {flags: 0}
+  ]
+  priority=7 push [
+    {flags: 0}
+  ]
+  priority=7 push [
+    {flags: 0}
+  ]
+  priority=7 push [
+    {flags: 0}
+  ]
+  priority=7 push [
+    {flags: 0}
+    {flags: 0}
+  ]
+seq #0089/hkbStateMachineTransitionInfoArray/transitions
+  priority=7 push [
+    {triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #FNIS_fu_global_auto_gen5216, condition: null, eventId: $eventID[sample_enter]$, toStateId: 555, fromNestedStateId: 0, toNestedStateId: 1452789547, priority: 0, flags: FLAG_TO_NESTED_STATE_ID_IS_VALID|FLAG_IS_LOCAL_WILDCARD|FLAG_DISABLE_CONDITION}
+  ]
+seq #1227/hkbStateMachineTransitionInfoArray/transitions
+  priority=7 push [
+    {triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #0091, condition: null, eventId: $eventID[sample_sit]$, toStateId: 1757867038, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_DISABLE_CONDITION}
+  ]
+seq #1755/hkbStateMachine/states
+  priority=7 push [
+    #Sample$7
+  ]
+seq #4038/hkbStateMachineTransitionInfoArray/transitions
+  priority=7 push [
+    {triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #FNIS_aa_global_auto_gen5235, condition: null, eventId: $eventID[sample_drink]$, toStateId: 66720258, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION}
+  ]
+seq #5138/hkbStateMachine/states
+  priority=7 push [
+    #Sample$1
+  ]
+seq #5141/hkbStateMachineTransitionInfoArray/transitions
+  priority=7 push [
+    {triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #FNIS_aa_global_auto_gen5235, condition: null, eventId: $eventID[sample_drink]$, toStateId: 66720258, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION}
+  ]
+seq #5183/hkbStateMachine/states
+  priority=7 push [
+    #Sample$3
+  ]
+seq #5195/hkbStateMachine/states
+  priority=0 push [
+    #FNIS_fu_global_auto_gen5200
+  ]
+# template meshes/actors/character/characters female/defaultfemale.bin
+seq #0029/hkbCharacterStringData/animationNames
+  priority=7 push [
+    Animations\Sample\sample_drink.hkx
+    Animations\Sample\sample_eat.hkx
+    Animations\Sample\sample_enter.hkx
+    Animations\Sample\sample_exit.hkx
+    Animations\Sample\sample_first.hkx
+    Animations\Sample\sample_hug.hkx
+    Animations\Sample\sample_idle.hkx
+    Animations\Sample\sample_kill.hkx
+    Animations\Sample\sample_last.hkx
+    Animations\Sample\sample_loop.hkx
+    Animations\Sample\sample_sit.hkx
+    Animations\Sample\sample_sit2.hkx
+    Animations\Sample\sample_sit3.hkx
+    Animations\Sample\sample_sit4.hkx
+  ]
+# template meshes/actors/character/characters/defaultmale.bin
+seq #0029/hkbCharacterStringData/animationNames
+  priority=7 push [
+    Animations\Sample\sample_drink.hkx
+    Animations\Sample\sample_eat.hkx
+    Animations\Sample\sample_enter.hkx
+    Animations\Sample\sample_exit.hkx
+    Animations\Sample\sample_first.hkx
+    Animations\Sample\sample_hug.hkx
+    Animations\Sample\sample_idle.hkx
+    Animations\Sample\sample_kill.hkx
+    Animations\Sample\sample_last.hkx
+    Animations\Sample\sample_loop.hkx
+    Animations\Sample\sample_sit.hkx
+    Animations\Sample\sample_sit2.hkx
+    Animations\Sample\sample_sit3.hkx
+    Animations\Sample\sample_sit4.hkx
+  ]
+# index meshes/actors/character/behaviors/0_master.bin BehaviorIndexes { string_data: "#0106", behavior_graph: Some("#0108") }
+# index meshes/actors/character/behaviors/mt_behavior.bin BehaviorIndexes { string_data: "#0083", behavior_graph: Some("#0085") }
+# asdsf AsdsfPatch { target: "DefaultFemaleData~DefaultFemale", id: "Sample", priority: 7, patch: AddSet { file_name: "NPCFNIS_Sample_1Start.txt", set: AnimSet { triggers: ["sample_hug"], conditions: [], attacks: [], anim_infos: [AnimInfo { hashed_path: 1697945044, hashed_file_name: 2335180037, ascii_extension: 7891816 }] }, replaces: true } }
+# asdsf AsdsfPatch { target: "DefaultFemaleData~DefaultFemale", id: "Sample", priority: 7, patch: AddSet { file_name: "PlayerFNIS_Sample_1Start.txt", set: AnimSet { triggers: ["pa_sample_hug"], conditions: [], attacks: [], anim_infos: [AnimInfo { hashed_path: 1697945044, hashed_file_name: 2335180037, ascii_extension: 7891816 }] }, replaces: true } }
+# asdsf AsdsfPatch { target: "DefaultMaleData~DefaultMale", id: "Sample", priority: 7, patch: AddSet { file_name: "NPCFNIS_Sample_1Start.txt", set: AnimSet { triggers: ["sample_hug"], conditions: [], attacks: [], anim_infos: [AnimInfo { hashed_path: 1697945044, hashed_file_name: 2335180037, ascii_extension: 7891816 }] }, replaces: true } }
+# asdsf AsdsfPatch { target: "DefaultMaleData~DefaultMale", id: "Sample", priority: 7, patch: AddSet { file_name: "PlayerFNIS_Sample_1Start.txt", set: AnimSet { triggers: ["pa_sample_hug"], conditions: [], attacks: [], anim_infos: [AnimInfo { hashed_path: 1697945044, hashed_file_name: 2335180037, ascii_extension: 7891816 }] }, replaces: true } }
+# asdsf AsdsfPatch { target: "DefaultFemaleData~DefaultFemale", id: "Sample", priority: 7, patch: AddSet { file_name: "NPCFNIS_Sample_2Start.txt", set: AnimSet { triggers: ["sample_kill"], conditions: [], attacks: [], anim_infos: [AnimInfo { hashed_path: 1697945044, hashed_file_name: 3499673032, ascii_extension: 7891816 }] }, replaces: true } }
+# asdsf AsdsfPatch { target: "DefaultFemaleData~DefaultFemale", id: "Sample", priority: 7, patch: AddSet { file_name: "PlayerFNIS_Sample_2Start.txt", set: AnimSet { triggers: ["pa_sample_kill"], conditions: [], attacks: [], anim_infos: [AnimInfo { hashed_path: 1697945044, hashed_file_name: 3499673032, ascii_extension: 7891816 }] }, replaces: true } }
+# asdsf AsdsfPatch { target: "DefaultMaleData~DefaultMale", id: "Sample", priority: 7, patch: AddSet { file_name: "NPCFNIS_Sample_2Start.txt", set: AnimSet { triggers: ["sample_kill"], conditions: [], attacks: [], anim_infos: [AnimInfo { hashed_path: 1697945044, hashed_file_name: 3499673032, ascii_extension: 7891816 }] }, replaces: true } }
+# asdsf AsdsfPatch { target: "DefaultMaleData~DefaultMale", id: "Sample", priority: 7, patch: AddSet { file_name: "PlayerFNIS_Sample_2Start.txt", set: AnimSet { triggers: ["pa_sample_kill"], conditions: [], attacks: [], anim_infos: [AnimInfo { hashed_path: 1697945044, hashed_file_name: 3499673032, ascii_extension: 7891816 }] }, replaces: true } }
+# asdsf AsdsfPatch { target: "DefaultFemaleData~DefaultFemale", id: "Sample", priority: 7, patch: EditSet { file_name: "H2HDual.txt", patch: SetPatch { triggers: ListPatch { fields: [], entries: [] }, conditions: ListPatch { fields: [], entries: [] }, attacks: ListPatch { fields: [], entries: [] }, clip_names: {}, anim_infos: ListPatch { fields: [], entries: [Ranked { priority: 7, value: Push { values: [AnimInfo { hashed_path: 1697945044, hashed_file_name: 3499673032, ascii_extension: 7891816 }] } }] } } } }
+# asdsf AsdsfPatch { target: "DefaultFemaleData~DefaultFemale", id: "Sample", priority: 7, patch: EditSet { file_name: "H2HSolo.txt", patch: SetPatch { triggers: ListPatch { fields: [], entries: [] }, conditions: ListPatch { fields: [], entries: [] }, attacks: ListPatch { fields: [], entries: [] }, clip_names: {}, anim_infos: ListPatch { fields: [], entries: [Ranked { priority: 7, value: Push { values: [AnimInfo { hashed_path: 1697945044, hashed_file_name: 3499673032, ascii_extension: 7891816 }] } }] } } } }
+# asdsf AsdsfPatch { target: "DefaultMaleData~DefaultMale", id: "Sample", priority: 7, patch: EditSet { file_name: "H2HDual.txt", patch: SetPatch { triggers: ListPatch { fields: [], entries: [] }, conditions: ListPatch { fields: [], entries: [] }, attacks: ListPatch { fields: [], entries: [] }, clip_names: {}, anim_infos: ListPatch { fields: [], entries: [Ranked { priority: 7, value: Push { values: [AnimInfo { hashed_path: 1697945044, hashed_file_name: 3499673032, ascii_extension: 7891816 }] } }] } } } }
+# asdsf AsdsfPatch { target: "DefaultMaleData~DefaultMale", id: "Sample", priority: 7, patch: EditSet { file_name: "H2HSolo.txt", patch: SetPatch { triggers: ListPatch { fields: [], entries: [] }, conditions: ListPatch { fields: [], entries: [] }, attacks: ListPatch { fields: [], entries: [] }, clip_names: {}, anim_infos: ListPatch { fields: [], entries: [Ranked { priority: 7, value: Push { values: [AnimInfo { hashed_path: 1697945044, hashed_file_name: 3499673032, ascii_extension: 7891816 }] } }] } } } }
+# next class #Sample$109

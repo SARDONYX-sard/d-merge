@@ -33,7 +33,7 @@ use std::{
 use stdx::arena::StrArena;
 use tokio::fs;
 
-use crate::{errors::FnisError, patch_gen::generated_behaviors::BehaviorEntry};
+use crate::{errors::FnisError, generated_behaviors::BehaviorEntry};
 
 /// The necessary information for creating a single FNIS mod as a d_merge patch for hkx.
 /// # Note
@@ -410,7 +410,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "local only"]
     async fn test_collect_fnis_injection() {
-        use crate::patch_gen::generated_behaviors::HUMANOID;
+        use crate::generated_behaviors::HUMANOID;
 
         let input = "../../../dummy/fnis_test_mods/FNIS Flyer SE 7.0/Data/Meshes/actors/character/animations/FNISFlyer";
         let behavior_entry = HUMANOID.get("character").unwrap();

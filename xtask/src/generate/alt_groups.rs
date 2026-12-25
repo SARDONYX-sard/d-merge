@@ -1,5 +1,5 @@
 //! `cargo xtask gen alt-groups`: `xtask/data/Alternate_AnimationGroups.json`
-//! -> `fnis_patch_gen/src/patch_gen/alternate/generated_group_table.rs`.
+//! -> `fnis_patch_gen/src/alternate/generated_group_table.rs`.
 //!
 //! ```json
 //! { "_mtidle": { "id": 0, "count": 21, "animations": ["male/mt_idle.hkx"] }, ... }
@@ -44,7 +44,7 @@ pub(crate) static ALT_GROUPS: phf::Map<&'static str, AltGroup> = phf::phf_map! {
     }
     code.push_str("};\n");
 
-    let output = ws.join("crates/core/fnis_patch_gen/src/patch_gen/alternate/generated_group_table.rs");
+    let output = ws.join("crates/core/fnis_patch_gen/src/alternate/generated_group_table.rs");
     std::fs::write(&output, code)?;
     println!("generated: {}", output.display());
     Ok(())

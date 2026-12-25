@@ -1,77 +1,58 @@
-//! - FNIS Sequenced Animation: s|so [-<option,option,...>] <AnimEvent> <AnimFile> [<AnimObject> ...]
-
-use winnow::{
-    ModalResult, Parser,
-    combinator::fail,
-    error::{StrContext, StrContextValue},
-};
-
-use crate::combinator::{
-    comment::skip_ws_and_comments0,
-    fnis_animation::{FNISAnimation, parse_fnis_animation},
+//! Sequence: `s` or `so`, and one or more `+`.
+//!
+//! ```text
+//! s -a     MyCheer1 my_cheer1.hkx       plays once, then the next one starts
+//! +        MyCheer2 my_cheer2.hkx       repeats, until something sends `MyCheer3`
+//! + -a     MyCheer3 my_cheer3.hkx       plays once, then the actor leaves the sequence
+//! ```
+//!
+//! | Animation             | At its end                                                                    |
+//! |-----------------------|-------------------------------------------------------------------------------|
+//! | The last one, `-a`    | The actor leaves the sequence. The event for this is sent                     |
+//! | Another one with `-a` | The next one starts, 0.3 seconds before                                       |
+//! | Without `-a`          | It repeats, until something sends the event of another one. Also the last one |
+//!
+//! So `-a` is a choice at each of them. FNIS only wants two or more animations.
+//!
+//! With `s`, each animation shows and takes away its own AnimObjects. With `so` ("optimized"), those that the next one
+//! has too stay.
+use crate::{
+    error::{Problem, Wrong},
+    line::{anim_types::FNISAnimType, fnis_animation::FNISAnimation},
+    patterns::read_group,
+    reader::Lines,
 };
 
 /// sequenced animations
 #[derive(Debug, PartialEq)]
 pub struct SequencedAnimation<'a> {
-    /// sequenced animations
+    /// At least 2
     pub animations: Vec<FNISAnimation<'a>>,
 }
 
-pub(crate) fn parse_seq_animation<'a>(input: &mut &'a str) -> ModalResult<SequencedAnimation<'a>> {
-    use crate::combinator::anim_types::FNISAnimType::{Sequenced, SequencedContinued, SequencedOptimized};
-
-    let seq_start_anim = parse_fnis_animation
-        .verify(|anim| matches!(anim.anim_type, Sequenced | SequencedOptimized))
-        .parse_next(input)?;
-
-    let mut animations = vec![];
-    animations.push(seq_start_anim);
-
-    // NOTE: To avoid intermediate allocations of `Vec` caused by using `repeat`, manually perform the loop.
-    loop {
-        skip_ws_and_comments0.parse_next(input)?;
-        match parse_fnis_animation.verify(|anim| matches!(anim.anim_type, SequencedContinued)).parse_next(input) {
-            Ok(anim) => animations.push(anim),
-            Err(winnow::error::ErrMode::Backtrack(_)) => break, // End if no further action.
-            Err(e) => return Err(e),
-        }
-    }
+/// `None` if the next line is no `s` or `so`.
+pub(crate) fn read_sequence<'a>(lines: &mut Lines<'a>) -> Result<Option<SequencedAnimation<'a>>, Wrong<'a>> {
+    let place = lines.first_word().unwrap_or_default();
+    let Some(animations) = read_group(lines, [FNISAnimType::Sequenced, FNISAnimType::SequencedOptimized])? else {
+        return Ok(None);
+    };
 
     if animations.len() < 2 {
-        return fail
-            .context(StrContext::Expected(StrContextValue::Description(
-                "Sequenced Animation requires at least 2 consecutive animations.",
-            )))
-            .parse_next(input)?;
+        return Err(Problem::ShortSequence.at(place));
     }
-    // TODO: Once I understand it, I should perform verification here.
-    // It seems seq anims must always have acyclic(`-a`) appended at the end.
-    // However, the sample has `-a` at the beginning.
-    // I don't quite understand this.
-
-    Ok(SequencedAnimation { animations })
+    Ok(Some(SequencedAnimation { animations }))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        combinator::{
-            anim_types::FNISAnimType,
-            flags::{FNISAnimFlagSet, FNISAnimFlags},
-        },
-        test_helpers::must_parse,
-    };
+    use crate::line::flags::{FNISAnimFlagSet, FNISAnimFlags};
 
     #[test]
-    fn test_parse_fnis_animation_valid() {
-        let parsed = must_parse(
-            parse_seq_animation,
-            r"s -a,k MyCheerSA1 ..\idlewave.hkx
+    fn a_sequence_has_all_plus_lines() {
+        let list = r"s -a,k MyCheerSA1 ..\idlewave.hkx
 + -o MyCheerSA2 MyCheerAnim1.hkx AnimObjectIronSword
-+ -o,k MyCheerSA3 MyCheerAnim2.hkx AnimObjectIronSword",
-        );
++ -o,k MyCheerSA3 MyCheerAnim2.hkx AnimObjectIronSword";
 
         let expected = SequencedAnimation {
             animations: vec![
@@ -86,7 +67,6 @@ mod tests {
                     anim_event: "MyCheerSA1",
                     anim_file: "..\\idlewave.hkx",
                     anim_objects: vec![],
-                    anim_vars: vec![],
                     motions: vec![],
                     rotations: vec![],
                 },
@@ -101,7 +81,6 @@ mod tests {
                     anim_event: "MyCheerSA2",
                     anim_file: "MyCheerAnim1.hkx",
                     anim_objects: vec!["AnimObjectIronSword"],
-                    anim_vars: vec![],
                     motions: vec![],
                     rotations: vec![],
                 },
@@ -116,23 +95,21 @@ mod tests {
                     anim_event: "MyCheerSA3",
                     anim_file: "MyCheerAnim2.hkx",
                     anim_objects: vec!["AnimObjectIronSword"],
-                    anim_vars: vec![],
                     motions: vec![],
                     rotations: vec![],
                 },
             ],
         };
 
-        assert_eq!(parsed, expected);
+        assert_eq!(read_sequence(&mut Lines::new(list)), Ok(Some(expected)));
     }
 
+    /// The type does not matter, and neither does `-a`.
     #[test]
-    #[ignore]
-    fn test_list() {
-        use crate::combinator::version::parse_version_line;
-
-        let list = std::fs::read_to_string("../../../dummy/fnis_test_mods/FNIS Flyer SE 7.0/Data/Meshes/actors/character/animations/FNISFlyer/FNIS_FNISFLyer_List.txt").unwrap();
-        let ret = must_parse((parse_version_line, parse_seq_animation, parse_fnis_animation), &list);
-        std::fs::write("./debug.log", format!("{ret:#?}")).unwrap();
+    fn any_of_them_can_repeat() {
+        for list in ["s A a.hkx\n+ B b.hkx", "so -a A a.hkx\n+ -a B b.hkx", "s A a.hkx\n+ -a B b.hkx"] {
+            let sequence = read_sequence(&mut Lines::new(list)).unwrap().unwrap();
+            assert_eq!(sequence.animations.len(), 2);
+        }
     }
 }

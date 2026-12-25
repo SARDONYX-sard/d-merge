@@ -1,111 +1,66 @@
-//! - FNIS Animation: <AnimType> [-<option,option,...>] <AnimEvent> <AnimFile> [<AnimObject> ...]
-
-use winnow::{
-    ModalResult, Parser,
-    ascii::{space0, space1},
-    combinator::{delimited, repeat, seq},
-    error::{StrContext, StrContextValue},
-    token::take_till,
-};
-
-use crate::combinator::{
-    anim_types::FNISAnimType,
-    comment::skip_ws_and_comments0,
-    flags::FNISAnimFlags,
-    fnis_animation::{FNISAnimation, parse_fnis_animation},
+//! Chair: `ch`, and three `+`.
+//!
+//! ```text
+//! ch -o PlayFlute   flute_start.hkx AnimObjectFlute     its event starts the group
+//! +     PlayFlute_2 flute_base.hkx                      the events of these are never used
+//! +     PlayFlute_3 flute_variant1.hkx
+//! +     PlayFlute_4 flute_variant2.hkx
+//! ```
+//!
+//! The document has only `-o`. FNIS also reads the other options, but its templates of `ch` have no place for them. Of
+//! the `+` lines, only the files are used: the AnimObjects are those of the first line.
+use crate::{
+    error::{Problem, Wrong},
+    line::{anim_types::FNISAnimType, fnis_animation::FNISAnimation},
+    patterns::read_group,
+    reader::Lines,
 };
 
 #[derive(Debug, PartialEq)]
 pub struct FNISChairAnimation<'a> {
     /// start chair animation
     pub start: FNISAnimation<'a>,
-    /// files
-    ///
-    /// base, var1, var2
-    pub sequenced: Vec<&'a str>,
+    /// The files after it: base, variant 1, variant 2
+    pub sequenced: [&'a str; 3],
 }
 
-pub(crate) fn parse_fnis_chair_animation<'a>(input: &mut &'a str) -> ModalResult<FNISChairAnimation<'a>> {
-    seq!(FNISChairAnimation{
-            _: space0,
-            start: parse_fnis_animation.verify(|anim| {
-                let is_chair = anim.anim_type == FNISAnimType::Chair;
-                let flags = anim.flag_set.flags;
-                let has_none_or_anim_obj_only = flags == FNISAnimFlags::AnimObjects || flags.is_empty();
-                is_chair && has_none_or_anim_obj_only
-            }).context(StrContext::Label("Chair start animation: only -o or no options are allowed")),
-            sequenced: parse_sequenced_animation,
-    })
-    .context(StrContext::Label("FNIS Chair Animation"))
-    .context(StrContext::Expected(StrContextValue::Description(
-        "Format: ch [-o] <AnimEvent_1> <AnimFile1> [<AnimObject> …]
-        + <Unused_AnimEvent_dummy2> <AnimFile2>
-        + <Unused_AnimEvent_dummy3> <AnimFile3>
-        + <Unused_AnimEvent_dummy4> <AnimFile4>",
-    )))
-    .parse_next(input)
-}
+/// `None` if the next line is no `ch`.
+pub(crate) fn read_chair<'a>(lines: &mut Lines<'a>) -> Result<Option<FNISChairAnimation<'a>>, Wrong<'a>> {
+    let place = lines.first_word().unwrap_or_default();
+    let Some(animations) = read_group(lines, [FNISAnimType::Chair; 2])? else {
+        return Ok(None);
+    };
 
-fn parse_sequenced_animation<'a>(input: &mut &'a str) -> ModalResult<Vec<&'a str>> {
-    repeat(3.., delimited(skip_ws_and_comments0, parse_file, skip_ws_and_comments0))
-        .context(StrContext::Expected(StrContextValue::Description(
-            "Chair animation requires at least 4 consecutive animations.",
-        )))
-        .parse_next(input)
-}
-
-fn parse_file<'a>(input: &mut &'a str) -> ModalResult<&'a str> {
-    let (file,) = seq! {
-        _: space0,
-        _: "+".context(StrContext::Expected(StrContextValue::StringLiteral("+"))),
-        _: space1,
-        _: take_till(1.., [' ' , '\t']).context(StrContext::Label("dummy_event: str")),
-        _: space1,
-        take_till(1.., [' ' , '\t', '\r', '\n']).context(StrContext::Label("anim_file: str")),
-        _: skip_ws_and_comments0,
-    }
-    .parse_next(input)?;
-    Ok(file)
+    let animations: [_; 4] = animations.try_into().map_err(|_| Problem::ChairLines.at(place))?;
+    let [start, others @ ..] = animations;
+    Ok(Some(FNISChairAnimation { start, sequenced: others.map(|other| other.anim_file) }))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        combinator::{anim_types::FNISAnimType, flags::FNISAnimFlagSet},
-        test_helpers::must_parse,
-    };
+    use crate::line::flags::{FNISAnimFlagSet, FNISAnimFlags};
 
     #[test]
-    fn test_parse_fnis_animation_valid() {
-        let parsed = must_parse(
-            parse_fnis_chair_animation,
-            r"ch -o PlayFluteSitting PlayFluteSittingStart.hkx AnimObjectFlute
+    fn a_chair_has_a_start_and_three_files() {
+        let list = r"ch -o PlayFluteSitting PlayFluteSittingStart.hkx AnimObjectFlute
 + PlayFluteSitting_2 PlayFluteSittingIdlebase.hkx
 ' comment
-+ PlayFluteSitting_3 PlayFluteSittingIdlevar1.hkx
-+ PlayFluteSitting_4 PlayFluteSittingIdlevar2.hkx",
-        );
++ PlayFluteSitting_3 PlayFluteSittingIdlevar1.hkx ' comment
++ -o PlayFluteSitting_4 PlayFluteSittingIdlevar2.hkx AnimObjectFlute";
 
-        assert_eq!(
-            parsed,
-            FNISChairAnimation {
-                start: FNISAnimation {
-                    anim_type: FNISAnimType::Chair,
-                    anim_event: "PlayFluteSitting",
-                    anim_file: "PlayFluteSittingStart.hkx",
-                    anim_objects: vec!["AnimObjectFlute"],
-                    flag_set: FNISAnimFlagSet { flags: FNISAnimFlags::AnimObjects, ..Default::default() },
-                    anim_vars: vec![],
-                    motions: vec![],
-                    rotations: vec![],
-                },
-                sequenced: vec![
-                    "PlayFluteSittingIdlebase.hkx",
-                    "PlayFluteSittingIdlevar1.hkx",
-                    "PlayFluteSittingIdlevar2.hkx"
-                ]
-            }
-        );
+        let expected = FNISChairAnimation {
+            start: FNISAnimation {
+                anim_type: FNISAnimType::Chair,
+                anim_event: "PlayFluteSitting",
+                anim_file: "PlayFluteSittingStart.hkx",
+                anim_objects: vec!["AnimObjectFlute"],
+                flag_set: FNISAnimFlagSet { flags: FNISAnimFlags::AnimObjects, ..Default::default() },
+                motions: vec![],
+                rotations: vec![],
+            },
+            sequenced: ["PlayFluteSittingIdlebase.hkx", "PlayFluteSittingIdlevar1.hkx", "PlayFluteSittingIdlevar2.hkx"],
+        };
+        assert_eq!(read_chair(&mut Lines::new(list)), Ok(Some(expected)));
     }
 }
