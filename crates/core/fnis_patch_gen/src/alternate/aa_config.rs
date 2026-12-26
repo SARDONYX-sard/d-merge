@@ -95,7 +95,6 @@ pub(crate) struct AAMod {
 /// # Example
 /// ```json
 /// {
-///   "$schema": "https://raw.githubusercontent.com/SARDONYX-sard/fnis_aa/main/schema/aa_config.schema.json",
 ///   "crc": 123456,
 ///   "fnis_version": "V07.06.00.0",
 ///   "mods": [
@@ -114,7 +113,7 @@ pub(crate) struct AAMod {
 pub(crate) struct AAConfig {
     /// CRC fingerprint of the current slot layout.
     ///
-    /// Computed from mod load order and slot counts. Written to
+    /// Computed from mod load order and slot counts, at most [`MAX_CRC`]. Written to
     /// `FNISaa_crc` on the actor at game load. If the saved value differs,
     /// all animation variables must be re-applied to reflect the new layout.
     pub crc: u32,
@@ -164,17 +163,27 @@ fn compute_bases(mods: &mut [AAMod]) {
     }
 }
 
-/// CRC fingerprint of the current slot layout.
-/// Any change in load order or slot counts invalidates saved Papyrus values.
+/// The largest crc that XPMSE can use.
+///
+/// XPMSE saves the crc as a float, and compares it as an int after loading a game. A float has all whole
+/// numbers only up to 2^24: a larger crc comes back as another number, e.g. 3214399935 as 3214400000, and
+/// XPMSE then drops the animation that it saved.
+const MAX_CRC: u64 = (1 << 24) - 1;
+
+/// CRC fingerprint of the current slot layout, from 1 to [`MAX_CRC`]: 0 is "nothing saved" in XPMSE.
+///
+/// Any change in the mods, their order or the slot counts invalidates saved Papyrus values.
 fn compute_crc(mods: &[AAMod]) -> u32 {
     use std::hash::{Hash, Hasher};
+
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     for aa_mod in mods {
-        for group in &aa_mod.groups {
-            group.hash(&mut hasher);
-        }
+        // Without it, two mods with equal groups could swap their ids and keep the crc.
+        aa_mod.prefix.hash(&mut hasher);
+        aa_mod.groups.hash(&mut hasher);
     }
-    hasher.finish() as u32
+
+    ((hasher.finish() % MAX_CRC) as u32).saturating_add(1)
 }
 
 // =============================================================================
@@ -252,10 +261,6 @@ fn collect_aa_mods(jobs: &[AnimIoJob]) -> IndexMap<Arc<str>, AAMod, fast_hash::R
 
     aa_mods
 }
-
-// =============================================================================
-// Tests
-// =============================================================================
 
 #[cfg(test)]
 mod tests {
@@ -341,6 +346,34 @@ mod tests {
 
         assert_ne!(&mods_a, &mods_b);
         assert_ne!(compute_crc(&mods_a), compute_crc(&mods_b));
+    }
+
+    /// The ids of the mods change, though each place in the order has the same groups, slots and bases as before.
+    #[test]
+    fn crc_changes_when_equal_mods_swap() {
+        let xpe = make_fnis_job("xpe", AAGroupName::OneHmEqp, 0, 5);
+        let tst = make_fnis_job("tst", AAGroupName::OneHmEqp, 0, 5);
+
+        let mut mods: Vec<AAMod> = collect_aa_mods(&[xpe, tst]).into_values().collect();
+        compute_bases(&mut mods);
+        let crc = compute_crc(&mods);
+
+        mods.reverse();
+        compute_bases(&mut mods);
+        assert_ne!(compute_crc(&mods), crc);
+    }
+
+    #[test]
+    fn crc_survives_the_float_of_xpmse() {
+        // 100 crcs: one alone is below 2^24 by chance in 1 of 256 cases
+        for slot_count in 1..=100 {
+            let mods: Vec<AAMod> =
+                collect_aa_mods(&[make_fnis_job("xpe", AAGroupName::OneHmEqp, 0, slot_count)]).into_values().collect();
+            let crc = compute_crc(&mods);
+
+            assert_ne!(crc, 0);
+            assert_eq!(f64::from(crc as f32), f64::from(crc));
+        }
     }
 
     #[test]
