@@ -228,7 +228,7 @@ impl App {
         use gui_shared::locale;
 
         if self.languages.is_empty() {
-            self.languages = locale::languages(&locale::dirs());
+            self.languages = locale::languages(&locale::dirs(&self.settings.ui.i18n_dir));
         }
         egui::Grid::new("i18n_grid").num_columns(2).spacing(GRID_SPACING).show(ui, |ui| {
             ui.label(self.i18n.t(I18nKey::LanguageLabel)).on_hover_markdown(self.i18n.t(I18nKey::LanguageLabelHover));
@@ -250,6 +250,12 @@ impl App {
                 self.load_language();
             }
             ui.end_row();
+
+            if path_row(ui, &self.i18n, &mut self.settings.ui.i18n_dir, &I18N_ROW) {
+                // Another directory may have other languages.
+                self.languages.clear();
+                self.load_language();
+            }
 
             ui.label("English:");
             if ui
@@ -343,7 +349,8 @@ impl App {
     pub(crate) fn load_language(&mut self) {
         use gui_shared::locale;
 
-        self.locale_file = locale::LocaleFile::find(&locale::dirs(), &self.settings.ui.language);
+        self.locale_file =
+            locale::LocaleFile::find(&locale::dirs(&self.settings.ui.i18n_dir), &self.settings.ui.language);
         self.i18n = I18nMap::new();
         self.read_locale_file();
     }
@@ -368,7 +375,7 @@ impl App {
     }
 
     fn write_new_i18n(&mut self) {
-        let dirs = gui_shared::locale::dirs();
+        let dirs = gui_shared::locale::dirs(&self.settings.ui.i18n_dir);
         let mut dialog = gui_shared::rfd::FileDialog::new()
             .set_title("Save a translation")
             .set_file_name("en.json")
@@ -409,6 +416,8 @@ const FONT_ROW: PathRow = PathRow {
 };
 const LOG_ROW: PathRow =
     PathRow { label: I18nKey::LogDirPathLabel, reload_hover: I18nKey::LogReloadHover, picker: Picker::Folder };
+const I18N_ROW: PathRow =
+    PathRow { label: I18nKey::I18nDirLabel, reload_hover: I18nKey::I18nDirReloadHover, picker: Picker::Folder };
 const BACKGROUND_ROW: PathRow = PathRow {
     label: I18nKey::BackgroundImageLabel,
     reload_hover: I18nKey::BackgroundImageReloadHover,

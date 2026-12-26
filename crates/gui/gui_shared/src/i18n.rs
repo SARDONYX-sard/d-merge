@@ -971,6 +971,15 @@ pub enum I18nKey {
     /// This tab has unsaved changes. Save it first, or close it with ✖.
     HkannoTabUnsaved,
 
+    /// Translation Dir:
+    I18nDirLabel,
+
+    /// Reads the translations of this directory (`<language>.json`) again.
+    ///
+    /// # Notes
+    /// - Default: `./.d_merge/locales`, also used when this is empty
+    I18nDirReloadHover,
+
     /// Language & Translation
     I18nTitleLabel,
 
@@ -1047,7 +1056,7 @@ pub enum I18nKey {
     /// Language:
     LanguageLabel,
 
-    /// The files in the `locales` directory next to the exe, by their names.
+    /// The files in the translation directory, by their names.
     ///
     /// # Notes
     /// - A language without a file is in English

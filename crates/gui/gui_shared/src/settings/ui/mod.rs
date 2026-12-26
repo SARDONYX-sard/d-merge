@@ -36,6 +36,10 @@ pub struct UiSettings {
     /// font settings
     pub font: FontSettings,
 
+    /// Directory of the translation files, `<language>.json`. Empty: [`crate::locale::DEFAULT_DIR`].
+    /// Added in v3.0.0
+    pub i18n_dir: String,
+
     /// The language of the UI: [`crate::locale::SYSTEM`] or the name of a translation file, e.g. `ja`.
     /// Added in v3.0.0, for the path of a translation file.
     pub language: String,
@@ -106,6 +110,7 @@ impl Default for UiSettings {
             background_image: BackgroundImageSettings::default(),
             custom_theme: CustomTheme::default(),
             font: FontSettings::default(),
+            i18n_dir: crate::locale::DEFAULT_DIR.into(),
             language: crate::locale::SYSTEM.into(),
             lsp: editor::LspOptions::default(),
             page: Page::default(),

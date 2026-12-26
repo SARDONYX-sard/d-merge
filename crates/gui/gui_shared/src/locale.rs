@@ -1,5 +1,5 @@
-//! The translation files, `locales/<language>.json` next to the exe: finding the one of a language,
-//! and seeing it change.
+//! The translation files, `<language>.json` in the directory of the settings ([`DEFAULT_DIR`]): finding
+//! the one of a language, and seeing it change.
 
 use std::{
     path::{Path, PathBuf},
@@ -15,6 +15,9 @@ pub const SYSTEM: &str = "system";
 /// English is in the exe: see [`crate::i18n::I18nKey`].
 pub const ENGLISH: &str = "en";
 
+/// Where the translations are unless the settings tell another directory: next to the settings file.
+pub const DEFAULT_DIR: &str = "./.d_merge/locales";
+
 /// How often, in seconds, the file in use is checked for changes.
 const CHECK_SECONDS: f64 = 1.0;
 
@@ -25,18 +28,18 @@ pub fn system_language() -> &'static str {
     &LANGUAGE
 }
 
-/// Where the translations are: `locales` next to the exe, and for an exe cargo built
-/// (`target/<profile>/`) the one of the source tree.
-pub fn dirs() -> Vec<PathBuf> {
-    std::env::current_exe().ok().as_deref().and_then(Path::parent).map(dirs_of).unwrap_or_default()
+/// Where to look for translations, the first one first: `i18n_dir` of the settings ([`DEFAULT_DIR`] if
+/// it is empty), and for an exe cargo built the `locales` of the source tree.
+pub fn dirs(i18n_dir: &str) -> Vec<PathBuf> {
+    let chosen = if i18n_dir.is_empty() { DEFAULT_DIR } else { i18n_dir };
+    let source_tree = std::env::current_exe().ok().as_deref().and_then(source_tree_dir);
+    std::iter::once(PathBuf::from(chosen)).chain(source_tree).collect()
 }
 
-fn dirs_of(exe_dir: &Path) -> Vec<PathBuf> {
-    let mut dirs = vec![exe_dir.join("locales")];
-    if let Some(target) = exe_dir.parent().filter(|dir| dir.ends_with("target")) {
-        dirs.push(target.with_file_name("locales"));
-    }
-    dirs
+/// `locales` of the repository, for an exe in `target/<profile>/`.
+fn source_tree_dir(exe: &Path) -> Option<PathBuf> {
+    let target = exe.parent()?.parent().filter(|dir| dir.ends_with("target"))?;
+    Some(target.with_file_name("locales"))
 }
 
 /// The languages to choose from: English, then those with a file in `dirs`.
@@ -175,10 +178,13 @@ mod tests {
 
     #[test]
     fn an_exe_of_cargo_uses_the_source_tree_too() {
-        assert_eq!(dirs_of(Path::new("mods/d_merge")), [Path::new("mods/d_merge/locales")]);
-        assert_eq!(
-            dirs_of(Path::new("repo/target/debug")),
-            [Path::new("repo/target/debug/locales"), Path::new("repo/locales")]
-        );
+        assert_eq!(source_tree_dir(Path::new("mods/d_merge/d_merge.exe")), None);
+        assert_eq!(source_tree_dir(Path::new("repo/target/debug/d_merge.exe")), Some("repo/locales".into()));
+    }
+
+    #[test]
+    fn the_directory_of_the_settings_comes_first() {
+        assert_eq!(dirs("D:/my/locales")[0], Path::new("D:/my/locales"));
+        assert_eq!(dirs("")[0], Path::new(DEFAULT_DIR));
     }
 }

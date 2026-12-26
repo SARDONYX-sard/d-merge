@@ -189,6 +189,7 @@ impl From<v2::Settings> for Settings {
                 custom_theme: old.ui.custom_theme,
                 background_image: old.ui.background_image,
                 font: old.ui.font,
+                i18n_dir: crate::locale::DEFAULT_DIR.into(),
                 language: crate::locale::SYSTEM.into(),
                 page: ui::Page::default(),
                 lsp: super::LspOptions::default(),
