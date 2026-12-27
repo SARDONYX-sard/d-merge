@@ -286,7 +286,7 @@ pub(crate) fn user_patch_priority(mods: &[ModItem]) -> usize {
 /// IDs become what `behavior_merge` expects:
 /// - Nemesis/FNIS (manual): e.g. `aaaa`
 /// - Nemesis (vfs): e.g. `<skyrim data dir>/Nemesis_Engine/mod/aaaa`
-/// - FNIS: always the bare id
+/// - FNIS: the id. e.g. `cccc` (vfs), `<data dir>/meshes/actors/character/animations/cccc` (manual)
 fn to_patches(skyrim_data_dir: &str, is_vfs: bool, mod_infos: &[ModItem]) -> PatchMaps {
     let (nemesis_entries, fnis_entries) = mod_infos.par_iter().filter(|item| item.enabled).partition_map(|mod_item| {
         let ModItem { id, priority, mod_type, .. } = mod_item;
@@ -327,7 +327,7 @@ pub(crate) fn patch_mods(settings: &PatchSettings) -> Vec<PatchMod> {
 
     let mods = mod_list.iter().filter(|item| item.enabled).map(|item| {
         let source = match item.mod_type {
-            ModType::Fnis => PatchSource::Fnis(item.id.clone()),
+            ModType::Fnis => PatchSource::Fnis(code_of(&item.id).to_owned()),
             ModType::Nemesis | ModType::NemesisExt => PatchSource::Nemesis(nemesis_dir(data_dir, is_vfs, item).into()),
         };
         PatchMod { label: mod_label(item), source }
@@ -341,11 +341,18 @@ pub(crate) fn patch_mods(settings: &PatchSettings) -> Vec<PatchMod> {
 
 /// The name and the code, by which it is found in the mod list. e.g. `Character Behaviors Enhanced (zcbe)`
 fn mod_label(ModItem { id, name, .. }: &ModItem) -> String {
-    let code = id.rsplit(['/', '\\']).next().unwrap_or(id);
+    let code = code_of(id);
     match name.trim() {
         "" => code.to_owned(),
         name => format!("{name} ({code})"),
     }
+}
+
+/// The mod code, or the namespace of a FNIS mod.
+///
+/// e.g. `zcbe` or `D:/mods/a/Nemesis_Engine/mod/zcbe` -> `zcbe`
+fn code_of(id: &str) -> &str {
+    id.rsplit(['/', '\\']).next().unwrap_or(id)
 }
 
 #[cfg(test)]

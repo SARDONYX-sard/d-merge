@@ -18,6 +18,19 @@ pub fn joined(root: &Path, parts: &[&str]) -> PathBuf {
     path
 }
 
+/// The directory that has the directory `name` which `path` is in. The case of `name` does not matter.
+///
+/// ```
+/// # use std::path::Path;
+/// let list = Path::new("D:/mods/A/Meshes/actors/character/animations/XPMSE");
+/// assert_eq!(stdx::path::dir_with(list, "meshes"), Some(Path::new("D:/mods/A")));
+/// assert_eq!(stdx::path::dir_with(Path::new("XPMSE"), "meshes"), None);
+/// ```
+#[must_use]
+pub fn dir_with<'p>(path: &'p Path, name: &str) -> Option<&'p Path> {
+    path.ancestors().find(|dir| dir.file_name().is_some_and(|found| found.eq_ignore_ascii_case(name)))?.parent()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

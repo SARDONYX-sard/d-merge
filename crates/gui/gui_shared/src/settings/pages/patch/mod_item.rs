@@ -55,12 +55,28 @@ pub fn is_code_on(list: &[ModItem], code: &str) -> bool {
 /// Inherit priority/enabled from old list.
 /// New items are appended in alphabetical order.
 /// Final priorities are always normalized.
+///
+/// # FNIS
+/// In manual mode, the id of a FNIS mod was its namespace up to 3.0.0-beta.1: all mods of it take over what that had.
+///
+/// ```text
+/// old: XPMSE (on, 36)    new: D:/mods/A/meshes/actors/character/animations/XPMSE (on, 36)
+///                             D:/mods/B/meshes/actors/character/animations/XPMSE (on, 37)
+/// ```
 pub fn inherit_reorder_cast(old: &[ModItem], new: Vec<ModInfo>) -> Vec<ModItem> {
     let old_map: fast_hash::HashMap<&str, (bool, usize)> =
         old.par_iter().map(|m| (m.id.as_str(), (m.enabled, m.priority))).collect();
 
+    let old_of = |info: &ModInfo| {
+        let of_namespace = || {
+            let namespace = std::path::Path::new(&info.id).file_name()?.to_str()?;
+            old_map.get(namespace).filter(|_| info.mod_type == ModType::Fnis)
+        };
+        old_map.get(info.id.as_str()).or_else(of_namespace).copied()
+    };
+
     let (mut with_old, mut without_old): (Vec<ModItem>, Vec<ModItem>) = new.into_par_iter().partition_map(|info| {
-        if let Some(&(enabled, priority)) = old_map.get(info.id.as_str()) {
+        if let Some((enabled, priority)) = old_of(&info) {
             Either::Left(ModItem {
                 enabled,
                 id: info.id,
@@ -82,8 +98,8 @@ pub fn inherit_reorder_cast(old: &[ModItem], new: Vec<ModInfo>) -> Vec<ModItem> 
     });
 
     rayon::join(
-        // Existing mods: order by old priority
-        || with_old.par_sort_unstable_by(|a, b| a.priority.cmp(&b.priority)),
+        // Existing mods: order by old priority. FNIS mods can have got the same one.
+        || with_old.par_sort_unstable_by(|a, b| (a.priority, &a.id).cmp(&(b.priority, &b.id))),
         // New mods: alphabetical
         || without_old.par_sort_unstable_by(|a, b| a.id.cmp(&b.id)),
     );
@@ -205,6 +221,26 @@ mod tests {
 
         let ids: Vec<&str> = result.iter().map(|m| m.id.as_str()).collect();
         assert_eq!(ids, vec!["a", "b", "c"]);
+    }
+
+    #[test]
+    fn fnis_mods_take_over_what_their_namespace_had() {
+        let item = |id: &str, enabled, priority| ModItem { id: id.into(), enabled, priority, ..Default::default() };
+        let old = [item("XPMSE", true, 0), item("D:/mods/C/Nemesis_Engine/mod/tudm", true, 1), item("Off", false, 2)];
+        let ids = [
+            ("D:/mods/B/meshes/actors/character/animations/XPMSE", ModType::Fnis),
+            ("D:/mods/A/meshes/actors/character/animations/XPMSE", ModType::Fnis),
+            ("D:/mods/A/meshes/actors/character/animations/Off", ModType::Fnis),
+            ("D:/mods/A/Nemesis_Engine/mod/XPMSE", ModType::Nemesis), // no FNIS mod: it is new
+            ("D:/mods/C/Nemesis_Engine/mod/tudm", ModType::Nemesis),
+        ];
+        let new = ids.map(|(id, mod_type)| ModInfo { id: id.into(), mod_type, ..Default::default() });
+
+        let result = inherit_reorder_cast(&old, new.into());
+
+        let result: Vec<_> = result.iter().map(|item| (item.id.as_str(), item.enabled)).collect();
+        let expected = [(ids[1].0, true), (ids[0].0, true), (ids[4].0, true), (ids[2].0, false), (ids[3].0, false)];
+        assert_eq!(result, expected);
     }
 
     #[test]

@@ -359,7 +359,7 @@
   "mods_list_fetch_state_error": "MODリストの更新に失敗しました",
   "mods_list_fetch_state_fetching": "MODリストを取得しています...",
   "mods_list_title": "MOD一覧",
-  "mods_list_title_hover": "Modリストは、Skyrim Dataディレクトリの次のパスから集めます。\n\n- Nemesis: `Nemesis_Engine/mod/*/info.ini`\n- NemesisExt: `Nemesis_EngineExt/mod/*/info.ini`\n- FNIS: `meshes/**/animations/*/FNIS_*_List.txt`",
+  "mods_list_title_hover": "Modリストは、Skyrim Dataディレクトリの次のパスから集めます。\n\n- Nemesis: `Nemesis_Engine/mod/*/info.ini`\n- NemesisExt: `Nemesis_EngineExt/mod/*/info.ini`\n- FNIS: `meshes/**/animations/*/FNIS_*_List.txt`\n\n手動モードでは、同じFNISリストを持つModが複数あることがあります。有効なもののうち、優先度が最も高い1つだけを使います。",
   "no_change": "変更なし",
   "none_text": "なし",
   "normalize_button": "正規化",
