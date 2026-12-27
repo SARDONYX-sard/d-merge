@@ -4,6 +4,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0-beta.2](https://github.com/SARDONYX-sard/d-merge/releases/tag/3.0.0-beta.2) - 2026-12-27
+No build for macOS this time: GitHub had no macOS machine for it.
+
+<!-- Release notes generated using configuration in .github/release.yml at 3.0.0-beta.2 -->
+
+### :sparkles: New Features
+* feat(gui): line numbers in the log window, a wider template window, and the time of a generation in the log by @SARDONYX-sard in https://github.com/SARDONYX-sard/d-merge/pull/303
+* feat(gui): health check of the behaviors that the game will use, with the mods that a problem is from by @SARDONYX-sard in https://github.com/SARDONYX-sard/d-merge/pull/305
+* feat(gui): list each FNIS mod in manual mode, and use the list of the highest priority by @SARDONYX-sard in https://github.com/SARDONYX-sard/d-merge/pull/306
+### :bug: Bug Fixes
+* fix(fnis): read lists and make their patches as FNIS 7.6 does by @SARDONYX-sard in https://github.com/SARDONYX-sard/d-merge/pull/302
+* fix(fnis): do not write `fnis_aa/config.json` in a conflict check by @SARDONYX-sard in https://github.com/SARDONYX-sard/d-merge/pull/304
+* fix(behavior_health): open the files of OAR by their real path, as case matters on Linux by @SARDONYX-sard in https://github.com/SARDONYX-sard/d-merge/pull/307
+
+
+**Full Changelog**: https://github.com/SARDONYX-sard/d-merge/compare/3.0.0-beta.1...3.0.0-beta.2
+
 ## [3.0.0-beta.1](https://github.com/SARDONYX-sard/d-merge/releases/tag/3.0.0-beta.1) - 2026-12-25
 <!-- Release notes generated using configuration in .github/release.yml at 3.0.0-beta.1 -->
 
