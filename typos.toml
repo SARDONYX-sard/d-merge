@@ -1,0 +1,34 @@
+#:schema https://raw.githubusercontent.com/crate-ci/typos/master/config.schema.json
+# Spell check: https://github.com/crate-ci/typos (VS Code: `tekumara.typos-vscode`)
+#
+# Only known misspellings are reported, so terms like `hkparam` need no entry here.
+
+[files]
+extend-exclude = [
+  "CHANGELOG.md", # titles of past commits
+  "resource/", # files of the game
+  "snapshots/", # generated, with names of the game
+]
+
+# `word = "word"`: correct as it is, in any case.
+[default.extend-words]
+# Names of the game and of mods. Never "fix" them: they have to match.
+diable = "diable"
+idel   = "idel" # `IdelChairGetUp_DeactivateMod`
+lod    = "lod"
+
+# Abbreviations, and parts of names
+abd   = "abd"
+ba    = "ba"
+iy    = "iy" # `AVIy`
+mis   = "mis"
+nam   = "nam"
+struc = "struc" # `dwStrucVersion` of the Windows API
+tto   = "tto" # a file extension of fonts
+
+# Misspelled on purpose: the input of tests, and what the quick fixes of `hkanno_lsp` rename
+chanse   = "chanse"
+chek     = "chek"
+closee   = "closee"
+modifers = "modifers"
+whne     = "whne"

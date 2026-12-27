@@ -68,7 +68,7 @@ where θ = delta_z_angle (radians).
 - Example
 
 ```vb
-' format(2nd patten): time delta_z_angle
+' format(2nd pattern): time delta_z_angle
 RD 1.5 0
 RD 1.5 30
 RD 1.5 -30

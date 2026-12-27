@@ -2,7 +2,7 @@
 //!
 //! Two layers, like the former Monaco setup:
 //! 1. **basic**: a cheap word scanner (comments, numbers, well-known event names).
-//!    Always on, so even unparseable lines get some color.
+//!    Always on, so even unparsable lines get some color.
 //! 2. **semantic** (optional): parser-based tokens drawn **over** the basic layer.
 //!    e.g., the parameters of `PIE.@SGVB|IsAttacking|1` become string / number.
 //! 3. **JSON** (always): the `{...}` body of `SpecialFrames_Invincible{...}` /

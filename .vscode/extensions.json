@@ -2,6 +2,7 @@
   "recommendations": [
     "editorconfig.editorconfig",
     "rust-lang.rust-analyzer",
-    "Dylan23691.toml-analyzer"
+    "Dylan23691.toml-analyzer",
+    "tekumara.typos-vscode"
   ]
 }

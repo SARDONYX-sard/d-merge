@@ -24,7 +24,7 @@ pub struct AlternateAnimation<'a> {
     pub trigger: Vec<AnimTrigger<'a>>,
 }
 
-/// AlterativeAnimation set
+/// AlternativeAnimation set
 ///
 /// `AAset <animation_group> <number>`
 #[derive(Debug, Clone, PartialEq)]
