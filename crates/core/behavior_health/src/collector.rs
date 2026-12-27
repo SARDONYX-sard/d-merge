@@ -233,9 +233,10 @@ fn oar_by_project<'p>(
     project_dirs
         .par_iter()
         .map(|&project| {
-            let mut files = oar::files_of_project(data_dir, project);
+            let on_disk = oar::files_of_project(data_dir, project);
+            let mut files: HashSet<&str> = on_disk.keys().map(String::as_str).collect();
             // They may be in a mod that is not on yet. If it is, the set has them once.
-            files.extend(generated.iter().filter(|path| path.starts_with(project)).cloned());
+            files.extend(generated.iter().map(String::as_str).filter(|path| path.starts_with(project)));
             (
                 project,
                 files

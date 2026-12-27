@@ -7,9 +7,9 @@
 //! <project>/animations/DynamicAnimationReplacer/<plugin>/<form id>/mt_idle.hkx             animations/mt_idle.hkx
 //! ```
 //! A file is added for each character of the project that has the animation it replaces.
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use fast_hash::HashSet;
+use fast_hash::HashMap;
 use rayon::prelude::*;
 
 use crate::game_path::normalize;
@@ -42,15 +42,19 @@ pub(crate) fn replaced_animation(path: &str) -> Option<String> {
     })
 }
 
-/// The normalized paths under `data_dir` of all files that may be replacements in this project.
-pub(crate) fn files_of_project(data_dir: &Path, project_dir: &str) -> HashSet<String> {
+/// All files that may be replacements in this project: the normalized path under `data_dir`, and the path to open.
+/// The normalized one opens nothing where case matters (Linux).
+///
+/// e.g. `meshes/actors/bear/animations/openanimationreplacer/a/b/idle.hkx`
+///   -> `<data_dir>/meshes/actors/bear/animations/OpenAnimationReplacer/A/B/Idle.hkx`
+pub(crate) fn files_of_project(data_dir: &Path, project_dir: &str) -> HashMap<String, PathBuf> {
     let animations = data_dir.join(project_dir).join("animations");
     ROOTS
         .par_iter()
         .map(|root| animations.join(root))
         .filter(|root| root.is_dir())
         .flat_map(jwalk_glob::walk_files)
-        .filter_map(|file| Some(normalize(&file.strip_prefix(data_dir).ok()?.to_string_lossy())))
+        .filter_map(|file| Some((normalize(&file.strip_prefix(data_dir).ok()?.to_string_lossy()), file)))
         .collect()
 }
 
@@ -91,10 +95,11 @@ mod tests {
         }
 
         let files = files_of_project(&data_dir, "meshes/actors/bear");
+        assert!(files.values().all(|path| path.is_file()), "{files:?}");
         std::fs::remove_dir_all(&data_dir).unwrap();
 
         let mut replaced: Vec<_> =
-            files.iter().filter_map(|path| replaced_animation(path.strip_prefix("meshes/actors/bear/")?)).collect();
+            files.keys().filter_map(|path| replaced_animation(path.strip_prefix("meshes/actors/bear/")?)).collect();
         replaced.sort_unstable();
         assert_eq!(files.len(), 2);
         assert_eq!(replaced, ["animations/idle.hkx", "animations/run.hkx"]);
