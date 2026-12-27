@@ -100,7 +100,7 @@ fn find<'u>(data_dirs: &[PathBuf], used: &'u UsedNames, with_oar: bool) -> Vec<(
                     name.and_then(oar::replaced_animation).is_some_and(|name| names.contains(&name))
                 };
                 let files = oar::files_of_project(data_dir, project).into_iter();
-                files.filter(move |key| is_used(key)).map(move |key| (project.as_str(), data_dir.join(key)))
+                files.filter(move |(key, _)| is_used(key)).map(move |(_, path)| (project.as_str(), path))
             })
         }));
     }
