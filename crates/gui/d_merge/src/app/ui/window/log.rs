@@ -157,7 +157,6 @@ fn log_view(
             .keymap(keymap)
             .labels(labels)
             .minimap(true)
-            .line_numbers(false)
             .whitespace(false)
             .show(ui, &mut editor.state);
     });

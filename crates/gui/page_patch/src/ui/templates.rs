@@ -12,7 +12,8 @@ use super::{
     options::{PATH_ACTIONS, auto_detect_button},
 };
 
-const WINDOW_SIZE: [f32; 2] = [760.0, 300.0];
+/// At first. The width shows the hint on one line and long paths in full; a smaller viewport limits it.
+const WINDOW_SIZE: [f32; 2] = [1190.0, 300.0];
 
 impl PatchView<'_> {
     /// It shows up by itself if no Skyrim was found at the first start.

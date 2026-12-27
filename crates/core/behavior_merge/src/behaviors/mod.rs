@@ -28,6 +28,9 @@ use crate::{
 /// # Errors
 /// Returns an error if file parsing, I/O operations, or JSON serialization fails.
 pub async fn behavior_gen(patches: PatchMaps, config: Config) -> Result<()> {
+    #[cfg(feature = "tracing")]
+    let start = std::time::Instant::now();
+
     let PatchMaps { nemesis_entries, fnis_entries } = &patches;
 
     #[cfg(feature = "tracing")]
@@ -66,6 +69,12 @@ pub async fn behavior_gen(patches: PatchMaps, config: Config) -> Result<()> {
         anim_set_patches: owned_anim_set_patches,
         errors: owned_file_errors,
     } = collect_owned_patches(nemesis_entries, &config);
+
+    // Counted here, because the patches are moved into the tasks below.
+    #[cfg(feature = "tracing")]
+    let nemesis_files = [owned_patches.len(), owned_anim_data_patches.len(), owned_anim_set_patches.len()]
+        .into_iter()
+        .fold(0, usize::saturating_add);
 
     let mut anim_data_errors = vec![];
     let mut anim_set_errors = vec![];
@@ -110,6 +119,18 @@ pub async fn behavior_gen(patches: PatchMaps, config: Config) -> Result<()> {
             all_errors.par_extend(hkx_errors);
             all_errors
         };
+
+        // Also with errors: what fits is generated then too. An inspector only reads the patches (e.g. to find conflicts).
+        #[cfg(feature = "tracing")]
+        if config.patch_inspector.is_none() {
+            tracing::info!(
+                elapsed = ?start.elapsed(),
+                nemesis_files,
+                fnis_lists = owned_fnis_patches.len(),
+                errors = all_errors.len(),
+                "Behavior generation finished"
+            );
+        }
 
         if !all_errors.is_empty() {
             let err = BehaviorGenerationError {
