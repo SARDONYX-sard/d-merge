@@ -882,8 +882,9 @@ mod tests {
                 let raw = egui::RawInput { events, time: Some(now), screen_rect, ..Default::default() };
                 let start = Instant::now();
                 tool.problems.diagnose(&tool.work);
-                let output =
+                let mut output =
                     ctx.run_ui(raw, |ui| tool.draw(ui, &i18n, &mut Notification::default(), ModChoices::default()));
+                output.textures_delta.clear(); // egui wants them handled.
                 let drawn = start.elapsed();
                 let shapes = output.shapes.len();
                 let start = Instant::now();

@@ -16,9 +16,10 @@
 use std::{borrow::Cow, ops::Range};
 
 use crate::{
-    kept_array::is_kept_line,
+    kept_array::elements_follow,
     offset_in,
-    rewrite::{Rewrite, lines_at},
+    rewrite::Rewrite,
+    tags::{Kind, tags},
 };
 
 /// How patches refer to an event: `$eventID[name]$`.
@@ -106,10 +107,7 @@ impl VariableType {
 /// The `<hkcstring>` names of an array, e.g. `eventNames` of a `hkbBehaviorGraphStringData`.
 pub fn names<'a>(object: &'a str, param: &str) -> Vec<&'a str> {
     let Some(array) = Array::find(object, param) else { return Vec::new() };
-    let name_of = |element: &'a str| {
-        let line = element.lines().next()?;
-        line.trim().strip_prefix("<hkcstring>")?.strip_suffix("</hkcstring>")
-    };
+    let name_of = |element: &'a str| element.trim().strip_prefix("<hkcstring>")?.strip_suffix("</hkcstring>");
     array.elements().filter_map(name_of).collect()
 }
 
@@ -118,31 +116,35 @@ pub fn names<'a>(object: &'a str, param: &str) -> Vec<&'a str> {
 ///
 /// e.g., `eventNames` + `moveStop` -> the line of `<hkcstring>moveStop</hkcstring>`
 pub fn name_line(object: &str, param: &str, name: &str) -> Option<usize> {
-    let mut lines = object.lines().enumerate();
-    lines.find(|(_, line)| after_name(line, param).is_some())?;
-    let (line, _) = lines.take_while(|(_, line)| !line.trim_start().starts_with("</hkparam>")).find(|(_, line)| {
-        let value = line.trim().strip_prefix("<hkcstring>").and_then(|v| v.strip_suffix("</hkcstring>"));
-        value.is_some_and(|value| value.eq_ignore_ascii_case(name))
-    })?;
-    Some(line)
+    let found = names(object, param).into_iter().find(|found| found.eq_ignore_ascii_case(name))?;
+    Some(line_of(object, found))
+}
+
+/// The 0-based line `part`, a slice of `object`, starts on.
+fn line_of(object: &str, part: &str) -> usize {
+    object[..offset_in(object, part)].matches('\n').count()
 }
 
 /// The type of each entry of `variableInfos` of a `hkbBehaviorGraphData`, by index, without the
-/// `VARIABLE_TYPE_` prefix.
+/// `VARIABLE_TYPE_` prefix. Empty for one that has no type.
 ///
 /// e.g., `<hkparam name="type">VARIABLE_TYPE_REAL</hkparam>` -> `REAL`
 pub fn variable_types(graph_data: &str) -> Vec<&str> {
-    const OPEN: &str = "<hkparam name=\"type\">";
-    let mut lines = graph_data.lines();
-    if !lines.any(|line| line.trim_start().starts_with("<hkparam name=\"variableInfos\"")) {
-        return Vec::new();
-    }
-    // The array ends at a `</hkparam>` with its own indent, or a field on one line when it is empty.
-    lines
-        .take_while(|line| !line.trim_start().starts_with("<hkparam name=\"") || line.contains(OPEN) || is_nested(line))
-        .filter_map(|line| line.trim().strip_prefix(OPEN)?.strip_suffix("</hkparam>"))
-        .map(|kind| kind.strip_prefix("VARIABLE_TYPE_").unwrap_or(kind))
-        .collect()
+    let Some(array) = Array::find(graph_data, "variableInfos") else { return Vec::new() };
+    let type_of = |element| {
+        let kind = field_value(element, "type").unwrap_or_default();
+        kind.strip_prefix("VARIABLE_TYPE_").unwrap_or(kind)
+    };
+    array.elements().map(type_of).collect()
+}
+
+/// The value of the field `field` in `element`, trimmed.
+///
+/// e.g. `<hkobject><hkparam name="value">7</hkparam></hkobject>`, `value` -> `7`
+fn field_value<'a>(element: &'a str, field: &str) -> Option<&'a str> {
+    let open = tags(element).find(|tag| tag.kind == Kind::OpenField && after_name(tag.text, field).is_some())?;
+    let (value, _) = element[open.end()..].split_once('<')?;
+    Some(value.trim())
 }
 
 /// The `value` of each element of `wordVariableValues` of a `hkbVariableValueSet`, by index: the
@@ -151,12 +153,7 @@ pub fn variable_types(graph_data: &str) -> Vec<&str> {
 /// e.g. `<hkobject><hkparam name="value">1045220557</hkparam></hkobject>` -> `1045220557`
 pub fn word_values(value_set: &str) -> Vec<i64> {
     let Some(array) = Array::find(value_set, "wordVariableValues") else { return Vec::new() };
-    let value_of = |element: &str| {
-        element.lines().find_map(|line| {
-            let value = line.trim().strip_prefix("<hkparam name=\"value\">")?.strip_suffix("</hkparam>")?;
-            value.trim().parse::<i64>().ok()
-        })
-    };
+    let value_of = |element: &str| field_value(element, "value")?.parse::<i64>().ok();
     array.elements().map(|element| value_of(element).unwrap_or_default()).collect()
 }
 
@@ -165,7 +162,7 @@ pub fn word_values(value_set: &str) -> Vec<i64> {
 /// e.g. `wordVariableValues`, 1 -> the line of the second `<hkobject>` of it
 pub fn element_line(object: &str, param: &str, index: usize) -> Option<usize> {
     let element = Array::find(object, param)?.elements().nth(index)?;
-    Some(object[..offset_in(object, element)].matches('\n').count())
+    Some(line_of(object, element.trim_start()))
 }
 
 /// `object` with the field `field` of element `index` of the array `param` set to `value`. `None`:
@@ -175,15 +172,12 @@ pub fn element_line(object: &str, param: &str, index: usize) -> Option<usize> {
 /// `wordVariableValues`, 3, `value`, `1045220557`
 pub fn set_element_field(object: &str, param: &str, index: usize, field: &str, value: &str) -> Option<String> {
     let array = Array::find(object, param)?;
-    let mut lines = array.elements().nth(index)?.lines();
-    let line = lines.find(|line| after_name(line, field).is_some_and(|rest| rest.starts_with('>')))?;
-
-    Some(array.with_line(line, &format!("<hkparam name=\"{field}\">{value}</hkparam>")))
-}
-
-/// A field inside a `variableInfos` element, not the next field of the object.
-fn is_nested(line: &str) -> bool {
-    ["\"role\"", "\"flags\""].iter().any(|name| line.contains(name))
+    let element = array.elements().nth(index)?;
+    let old = field_value(element, field)?;
+    let start = offset_in(object, old);
+    let mut out = array.edit();
+    out.replace(start..start.saturating_add(old.len()), value);
+    Some(array.finish(out))
 }
 
 /// Element `index` of the name array `param` with a new name.
@@ -191,8 +185,11 @@ fn is_nested(line: &str) -> bool {
 /// e.g., `eventNames`, 1, `run` turns `<hkcstring>moveStop</hkcstring>` into `<hkcstring>run</hkcstring>`
 pub fn rename(object: &str, param: &str, index: usize, new_name: &str) -> Option<String> {
     let array = Array::find(object, param)?;
-    let line = array.elements().nth(index)?.lines().next()?;
-    Some(array.with_line(line, &format!("<hkcstring>{new_name}</hkcstring>")))
+    let old = array.elements().nth(index)?.trim();
+    let start = offset_in(object, old);
+    let mut out = array.edit();
+    out.replace(start..start.saturating_add(old.len()), &format!("<hkcstring>{new_name}</hkcstring>"));
+    Some(array.finish(out))
 }
 
 /// `text` with every use of a name changed, or `None` if it has none. Case is ignored, as Nemesis
@@ -295,19 +292,16 @@ fn after_name<'a>(line: &'a str, field: &str) -> Option<&'a str> {
     line.trim_start().strip_prefix("<hkparam name=\"")?.strip_prefix(field)?.strip_prefix('"')
 }
 
-/// Is `line` the closing tag `tag` of what was opened at `indent`?
-fn closes(line: &str, tag: &str, indent: &str) -> bool {
-    line.trim() == tag && indent_of(line) == indent
-}
-
-/// Where an array field and its elements are in an object.
+/// Where an array field and its elements are in an object. The tags tell, not the lines: they may be
+/// written anywhere.
 struct Array<'a> {
     object: &'a str,
-    /// The field's indent.
+    /// The indent of the field's line.
     indent: &'a str,
-    /// From the `</hkparam>` on the opening line to the end of that line, if it has one: an edit takes it out.
+    /// The `</hkparam>` right after the opening tag, and its line end: an edit takes it out.
     inline_close: Option<Range<usize>>,
-    /// The lines of the elements: from the end of the opening line to the closing `</hkparam>` line.
+    /// From the line after the opening tag to the line of the closing `</hkparam>`. From and to the tag
+    /// itself, if there is something else on its line.
     elements: Range<usize>,
     /// `<hkparam name="x" numelements="0"></hkparam>` without elements: an edit writes the closing line.
     is_empty_line: bool,
@@ -315,44 +309,56 @@ struct Array<'a> {
 
 impl<'a> Array<'a> {
     fn find(object: &'a str, param: &str) -> Option<Self> {
-        let (at, line) = lines_at(object).find(|(_, line)| after_name(line, param).is_some())?;
-        let indent = indent_of(line);
-        let start = at.saturating_add(line.len());
-        let rest = &object[start..];
+        let open = tags(object).find(|tag| tag.kind == Kind::OpenField && after_name(tag.text, param).is_some())?;
+        let line = object[..open.at].rfind('\n').map_or(0, |at| at.saturating_add(1));
+        let indent = indent_of(&object[line..]);
 
-        let opening = line.trim_end_matches(['\n', '\r']).strip_suffix("</hkparam>");
-        // A push that kept the line of the empty array has its elements after it.
-        let is_empty_line = opening.is_some() && !is_kept_line(line, rest);
-        let len = if is_empty_line {
-            0
+        let mut start = open.end();
+        let mut inline_close = None;
+        let mut is_empty_line = false;
+        if object[start..].starts_with(FIELD_CLOSE) {
+            let end = skip_line_end(object, start.saturating_add(FIELD_CLOSE.len()));
+            // A push that kept the line of the empty array has its elements after it.
+            is_empty_line = !elements_follow(&object[end..]);
+            inline_close = Some(start..end);
+            start = end;
         } else {
-            lines_at(rest).find(|(_, line)| closes(line, "</hkparam>", indent)).map(|(close, _)| close)?
-        };
-        Some(Self {
-            object,
-            indent,
-            inline_close: opening.map(|opening| at.saturating_add(opening.len())..start),
-            elements: start..start.saturating_add(len),
-            is_empty_line,
-        })
+            start = skip_line_end(object, start);
+        }
+
+        let len = if is_empty_line { 0 } else { len_of_elements(&object[start..])? };
+        Some(Self { object, indent, inline_close, elements: start..start.saturating_add(len), is_empty_line })
     }
 
-    /// The lines of each element: one line (`<hkcstring>`, a pointer) or an `<hkobject>` block.
+    /// The text of each element, an `<hkcstring>` or an `<hkobject>` with what is in it. An element on lines
+    /// of its own has these whole lines.
     fn elements(&self) -> impl Iterator<Item = &'a str> + use<'a> {
-        let mut rest = &self.object[self.elements.clone()];
-        std::iter::from_fn(move || {
-            let element;
-            (element, rest) = rest.split_at(first_element_len(rest)?);
-            Some(element)
+        let object = self.object;
+        let range = self.elements.clone();
+        let mut depth = 0_usize; // How deep in the objects of the array.
+        let mut start = 0;
+        tags(&object[range.clone()]).filter_map(move |tag| {
+            let (at, end) = (range.start.saturating_add(tag.at), range.start.saturating_add(tag.end()));
+            match tag.kind {
+                Kind::OpenObject => {
+                    if depth == 0 {
+                        start = at;
+                    }
+                    depth = depth.saturating_add(1);
+                    return None;
+                }
+                Kind::CloseObject => {
+                    depth = depth.saturating_sub(1);
+                }
+                Kind::String | Kind::Empty => {
+                    if depth == 0 {
+                        start = at;
+                    }
+                }
+                Kind::OpenField | Kind::CloseField | Kind::Other => return None,
+            }
+            (depth == 0).then(|| whole_lines(object, start..end))
         })
-    }
-
-    /// The object with `line` of an element (without its line end) replaced by `new`, at the same indent.
-    fn with_line(&self, line: &str, new: &str) -> String {
-        let start = offset_in(self.object, line);
-        let mut out = self.edit();
-        out.replace(start.saturating_add(indent_of(line).len())..start.saturating_add(line.len()), new);
-        self.finish(out)
     }
 
     /// Starts an edit of the elements. See [`Self::finish`].
@@ -379,15 +385,40 @@ impl<'a> Array<'a> {
     }
 }
 
-/// How long the first element of `elements` is. `None`: there are no more.
-fn first_element_len(elements: &str) -> Option<usize> {
-    let mut lines = lines_at(elements);
-    let (_, first) = lines.next()?;
-    if first.trim() != "<hkobject>" {
-        return Some(first.len());
+const FIELD_CLOSE: &str = "</hkparam>";
+
+/// The byte after the line end at `at`, if there is nothing else before it. Otherwise `at`.
+fn skip_line_end(text: &str, at: usize) -> usize {
+    match text[at..].split_once('\n') {
+        Some((rest, _)) if rest.trim().is_empty() => at.saturating_add(rest.len()).saturating_add(1),
+        _ => at,
     }
-    let close = lines.find(|(_, line)| closes(line, "</hkobject>", indent_of(first)));
-    Some(close.map_or(elements.len(), |(start, line)| start.saturating_add(line.len())))
+}
+
+/// `range` with its indent and its line end, if there is nothing else on its lines.
+fn whole_lines(text: &str, range: Range<usize>) -> &str {
+    let line = text[..range.start].rfind('\n').map_or(0, |at| at.saturating_add(1));
+    let end = skip_line_end(text, range.end);
+    if text[line..range.start].trim().is_empty() && end > range.end { &text[line..end] } else { &text[range] }
+}
+
+/// How long the elements `rest` starts with are: up to the line of the `</hkparam>` that closes them. `None`:
+/// it is missing, e.g. while it is being typed.
+fn len_of_elements(rest: &str) -> Option<usize> {
+    let mut objects = 0_usize;
+    for tag in tags(rest) {
+        match tag.kind {
+            Kind::OpenObject => objects = objects.saturating_add(1),
+            Kind::CloseObject => objects = objects.checked_sub(1)?,
+            Kind::OpenField if objects == 0 => return None,
+            Kind::CloseField if objects == 0 => {
+                let line = rest[..tag.at].rfind('\n').map_or(0, |at| at.saturating_add(1));
+                return Some(if rest[line..tag.at].trim().is_empty() { line } else { tag.at });
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 #[cfg(test)]
@@ -497,5 +528,35 @@ mod tests {
         let value_set = set_element_field(&value_set, "wordVariableValues", 0, "value", "7").unwrap();
         assert_eq!(word_values(&value_set), [7]);
         assert!(set_element_field(&value_set, "wordVariableValues", 1, "value", "7").is_none(), "no element 1");
+    }
+
+    /// The arrays are found by their tags, however they are written.
+    #[test]
+    fn the_layout_of_an_array_does_not_matter() {
+        let (string_data, graph_data, value_set) =
+            add_variable(STRING_DATA, GRAPH_DATA, VALUE_SET, "a", VariableType::Real, 7).unwrap();
+        let (string_data, graph_data, value_set) =
+            add_variable(&string_data, &graph_data, &value_set, "b", VariableType::Bool, 1).unwrap();
+
+        let joined = |text: &str| text.lines().map(str::trim).collect::<Vec<_>>().join(" ");
+        let flat = |text: &str| text.lines().map(str::trim).collect::<Vec<_>>().join("\n");
+        let layouts: [&dyn Fn(&str) -> String; 2] = [&joined, &flat];
+        for write in layouts {
+            let (strings, graph, values) = (write(&string_data), write(&graph_data), write(&value_set));
+            assert_eq!(names(&strings, "eventNames"), ["moveStart", "moveStop"]);
+            assert_eq!(names(&strings, "variableNames"), ["a", "b"]);
+            assert_eq!(variable_types(&graph), ["REAL", "BOOL"]);
+            assert_eq!(word_values(&values), [7, 1]);
+
+            let more = push(&strings, "eventNames", &["<hkcstring>new</hkcstring>"]).unwrap();
+            assert_eq!(names(&more, "eventNames"), ["moveStart", "moveStop", "new"]);
+            assert_eq!(names(&remove(&more, "eventNames", 0).unwrap(), "eventNames"), ["moveStop", "new"]);
+            assert_eq!(names(&rename(&more, "eventNames", 0, "x").unwrap(), "eventNames"), ["x", "moveStop", "new"]);
+
+            let values = set_element_field(&values, "wordVariableValues", 1, "value", "9").unwrap();
+            assert_eq!(word_values(&values), [7, 9]);
+            assert_eq!(word_values(&remove(&values, "wordVariableValues", 0).unwrap()), [9]);
+        }
+        assert_eq!(name_line(&joined(&string_data), "eventNames", "moveStop"), Some(0));
     }
 }

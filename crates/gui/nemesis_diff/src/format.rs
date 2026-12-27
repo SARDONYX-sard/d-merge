@@ -60,12 +60,13 @@ fn is_marker(trimmed: &str) -> bool {
 /// `<hkparam name="a"/>` -> `(1, 1)`, `</hkobject>` -> `(0, 1)`, `#0107` -> `(0, 0)`,
 /// `<hkcstring>FootLeft</hkcstring>` -> `(0, 0)`: an element of an array, on its line.
 fn tags_of(trimmed: &str) -> (usize, usize) {
-    let opened = trimmed.matches("<hkobject").count().saturating_add(trimmed.matches("<hkparam").count());
-    let closed = trimmed
-        .matches("</hkobject>")
-        .count()
-        .saturating_add(trimmed.matches("</hkparam>").count())
-        .saturating_add(usize::from(trimmed.ends_with("/>")));
+    // From `<` to `<`: a search for each of the tags would go through every line several times.
+    let (mut opened, mut closed) = (0_usize, usize::from(trimmed.ends_with("/>")));
+    for (at, _) in trimmed.match_indices('<') {
+        let tag = &trimmed[at..];
+        opened = opened.saturating_add(usize::from(tag.starts_with("<hkobject") || tag.starts_with("<hkparam")));
+        closed = closed.saturating_add(usize::from(tag.starts_with("</hkobject>") || tag.starts_with("</hkparam>")));
+    }
     (opened, closed)
 }
 

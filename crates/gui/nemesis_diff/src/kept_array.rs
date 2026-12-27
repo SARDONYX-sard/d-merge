@@ -67,7 +67,7 @@ pub(crate) fn is_kept_line(line: &str, rest: &str) -> bool {
 /// Do the lines after a kept line belong to its array? The first line that says anything tells: only
 /// the next field, the end of the object or the next object is not an element, as these end an empty
 /// array. A `</hkparam>` nothing opened is the end of its elements.
-fn elements_follow(rest: &str) -> bool {
+pub(crate) fn elements_follow(rest: &str) -> bool {
     for line in rest.lines() {
         let line = line.trim();
         if line.is_empty() || line.starts_with("<!--") {

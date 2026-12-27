@@ -20,7 +20,7 @@
 
 use std::ops::Range;
 
-use crate::{attribute, schema::walk_line};
+use crate::{attribute, schema::walk_line, tags::Split};
 
 /// What an id of [`id_fields`] names. See the module docs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -99,6 +99,17 @@ impl Frame {
 ///
 /// e.g. `<hkparam name="stateId">3</hkparam>` of a `hkbStateMachineStateInfo` -> `State` `3`
 pub fn id_fields(object: &str) -> Vec<IdField> {
+    let split = Split::new(object);
+    let mut found = ids_of_lines(split.text());
+    for id in &mut found {
+        let (line, start) = split.source_place(id.line, id.columns.start);
+        (id.line, id.columns) = (line, start..start.saturating_add(id.columns.len()));
+    }
+    found
+}
+
+/// [`id_fields`] of a text with one tag on a line.
+fn ids_of_lines(object: &str) -> Vec<IdField> {
     let object = crate::open_kept_arrays(object);
     let mut found = Vec::new();
     let mut objects: Vec<Option<&str>> = Vec::new();

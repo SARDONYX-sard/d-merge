@@ -31,6 +31,7 @@ mod kept_array;
 mod layout;
 mod rewrite;
 pub mod schema;
+mod tags;
 pub mod vars;
 
 use std::{borrow::Cow, fmt::Write as _, ops::Range};
@@ -43,10 +44,12 @@ pub use self::{
     hunks::{Hunk, line_changes},
     kept_array::{is_in_kept_array, open_kept_arrays},
     layout::laid_out_like,
+    tags::Split,
 };
 use self::{
     hunks::{Lines, Side},
     rewrite::{Rewrite, lines_at},
+    tags::one_tag_per_line,
 };
 
 /// One top-level `<hkobject name="#0106" class="..">` of a behavior xml.
@@ -100,11 +103,29 @@ pub(crate) fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
     Some(&tag[start..start.saturating_add(len)])
 }
 
-/// Splits lines holding only pointers into one pointer per line (same indentation), and takes out
-/// what the templates do not have. Most texts already are so, and stay borrowed.
+/// The lines of `text` as a patch has them: one tag on a line (see [`tags`]), and one pointer (same
+/// indentation), without what the templates do not have. Most texts already are so, and stay borrowed.
 ///
-/// e.g. `\t\t\t\t#0105 #0109 #0107\n` -> `\t\t\t\t#0105\n\t\t\t\t#0109\n\t\t\t\t#0107\n`
+/// e.g.
+/// - `\t\t\t\t#0105 #0109 #0107\n` -> `\t\t\t\t#0105\n\t\t\t\t#0109\n\t\t\t\t#0107\n`
+/// - `\t</hkobject> <hkobject>\n` -> `\t</hkobject>\n\t<hkobject>\n`
 pub fn normalize(text: &str) -> Cow<'_, str> {
+    then(one_tag_per_line(text), normalize_lines)
+}
+
+/// `rewrite` of a text that is a rewrite itself.
+fn then<'a>(text: Cow<'a, str>, rewrite: impl Fn(&str) -> Cow<'_, str>) -> Cow<'a, str> {
+    match text {
+        Cow::Borrowed(text) => rewrite(text),
+        Cow::Owned(text) => match rewrite(&text) {
+            Cow::Borrowed(same) if same.len() == text.len() => Cow::Owned(text),
+            changed => Cow::Owned(changed.into_owned()),
+        },
+    }
+}
+
+/// [`normalize`] for a text with one tag on a line.
+fn normalize_lines(text: &str) -> Cow<'_, str> {
     let mut out = Rewrite::new(text);
     for (start, line) in lines_at(text) {
         let end = start.saturating_add(line.len());
@@ -175,15 +196,57 @@ impl std::fmt::Display for MarkerOpen<'_> {
 const ORIGINAL: &str = "<!-- ORIGINAL -->";
 const CLOSE: &str = "<!-- CLOSE -->";
 
+/// The template and the edited object as they are compared: [`normalize`]d, and with the indents and the
+/// `numelements` of the template. What is left to differ is what the mod changes.
+///
+/// XML does not mind the white space between tags, but a diff of lines does. So the edited object is written
+/// as the template is. It stays as it was typed while its tags do not close, or if the template is not
+/// formatted itself: then there is no telling what its indents are.
+///
+/// e.g. `</hkobject> <hkobject>` of the edited object are two lines, as in the template.
+pub(crate) fn sides<'a>(template: &'a str, edited: &'a str) -> (Cow<'a, str>, Cow<'a, str>) {
+    let (before, edited) = (normalize(template), normalize(edited));
+    if before == edited {
+        return (before, edited);
+    }
+    // Not animation data, which comes here too: its lines are not XML, and a blank one is a value.
+    let is_formatted =
+        before.starts_with("\t\t<hkobject ") && format_object(&before).is_some_and(|formatted| formatted == before);
+    let edited = match is_formatted.then(|| format_object(&edited)).flatten() {
+        Some(formatted) => Cow::Owned(without_blank_lines(&formatted).into_owned()),
+        None => edited,
+    };
+    let after = then(edited, |edited| align_numelements(&before, edited));
+    (before, after)
+}
+
+fn without_blank_lines(text: &str) -> Cow<'_, str> {
+    let mut out = Rewrite::new(text);
+    for (start, line) in lines_at(text).filter(|(_, line)| line.trim().is_empty()) {
+        out.remove(start..start.saturating_add(line.len()));
+    }
+    out.finish()
+}
+
+/// Does `edited` say the same as `template`? They may be written differently: see [`object_patch`].
+///
+/// e.g. `<hkobject> <hkparam name="flags">0</hkparam>` on one line, and on two: the same
+#[inline]
+pub fn is_unchanged(template: &str, edited: &str) -> bool {
+    template == edited || {
+        let (before, after) = sides(template, edited);
+        before == after
+    }
+}
+
 /// The `#XXXX.txt` contents for an edited template object, or `None` when nothing changed.
 ///
-/// Both sides are [`normalize`]d first.
+/// Only what the object says is compared, not where its lines break or how they are indented.
 pub fn object_patch(mod_code: &str, template: &str, edited: &str) -> Option<String> {
     if template == edited {
         return None;
     }
-    let (before, edited) = (normalize(template), normalize(edited));
-    let after = align_numelements(&before, &edited);
+    let (before, after) = sides(template, edited);
     if before == after {
         return None;
     }
@@ -219,14 +282,13 @@ fn write_patch(mod_code: &str, lines: &Lines<'_>, hunks: &[Hunk]) -> String {
 /// The changed blocks of an edited object (the `OPEN` blocks of its patch, in order).
 #[inline]
 pub fn hunks(template: &str, edited: &str) -> Vec<Hunk> {
-    let (before, edited) = (normalize(template), normalize(edited));
-    Lines::new(&before, &align_numelements(&before, &edited)).hunks()
+    let (before, after) = sides(template, edited);
+    Lines::new(&before, &after).hunks()
 }
 
-/// `edited` ([`normalize`]d) with hunk `index` put back to the template's lines.
+/// `edited`, written as the template is, with hunk `index` put back to the template's lines.
 pub fn revert_hunk(template: &str, edited: &str, index: usize) -> String {
-    let (before, edited) = (normalize(template), normalize(edited));
-    let after = align_numelements(&before, &edited);
+    let (before, after) = sides(template, edited);
     let lines = Lines::new(&before, &after);
     let Some(Hunk { old, new }) = lines.hunks().into_iter().nth(index) else {
         return after.into_owned();
@@ -242,7 +304,7 @@ pub fn revert_hunk(template: &str, edited: &str, index: usize) -> String {
 ///   a changed `<hkparam ...>` line would become a patch block where the parsers do not accept one.
 /// - An array that is empty in the template keeps its line, however its elements were written, so
 ///   that the patch only adds them instead of replacing the array: see [`kept_array`].
-pub(crate) fn align_numelements<'a>(template: &str, edited: &'a str) -> Cow<'a, str> {
+fn align_numelements<'a>(template: &str, edited: &'a str) -> Cow<'a, str> {
     if template == edited || !edited.contains(NUMELEMENTS) {
         return Cow::Borrowed(edited);
     }
@@ -671,6 +733,16 @@ pub struct FieldProblem {
 /// Checks the class and field names of an object (and of its nested classless `<hkobject>`s)
 /// against the table of Havok classes, e.g. a typo like `<hkparam name="modifers">`.
 pub fn check_fields(object: &str) -> Vec<FieldProblem> {
+    let split = Split::new(object);
+    let mut problems = check_lines(split.text());
+    for problem in &mut problems {
+        problem.line = split.source_line(problem.line);
+    }
+    problems
+}
+
+/// [`check_fields`] of a text with one tag on a line.
+fn check_lines(object: &str) -> Vec<FieldProblem> {
     let object = open_kept_arrays(object);
     let mut problems = Vec::new();
     // Open objects: (class name, the class if there is one).
@@ -905,6 +977,91 @@ mod tests {
     fn a_kept_line_has_no_problems_in_its_fields() {
         let edited = resolve(PUSH, View::Mod);
         assert_eq!(check_fields(&edited), []);
+    }
+
+    /// The object of the report: an array of objects in an object.
+    const NESTED: &str = "\t\t<hkobject name=\"#0087\" class=\"hkbBehaviorGraphData\" signature=\"0x95aca5d\">
+\t\t\t<hkparam name=\"attributeDefaults\" numelements=\"0\"></hkparam>
+\t\t\t<hkparam name=\"variableInfos\" numelements=\"2\">
+\t\t\t\t<hkobject>
+\t\t\t\t\t<hkparam name=\"role\">
+\t\t\t\t\t\t<hkobject>
+\t\t\t\t\t\t\t<hkparam name=\"role\">ROLE_DEFAULT</hkparam>
+\t\t\t\t\t\t\t<hkparam name=\"flags\">0</hkparam>
+\t\t\t\t\t\t</hkobject>
+\t\t\t\t\t</hkparam>
+\t\t\t\t\t<hkparam name=\"type\">VARIABLE_TYPE_REAL</hkparam>
+\t\t\t\t</hkobject>
+\t\t\t\t<hkobject>
+\t\t\t\t\t<hkparam name=\"role\">
+\t\t\t\t\t\t<hkobject>
+\t\t\t\t\t\t\t<hkparam name=\"role\">ROLE_DEFAULT</hkparam>
+\t\t\t\t\t\t\t<hkparam name=\"flags\">0</hkparam>
+\t\t\t\t\t\t</hkobject>
+\t\t\t\t\t</hkparam>
+\t\t\t\t\t<hkparam name=\"type\">VARIABLE_TYPE_REAL</hkparam>
+\t\t\t\t</hkobject>
+\t\t\t</hkparam>
+\t\t</hkobject>
+";
+
+    /// [`NESTED`] with only its white space changed.
+    fn other_layouts() -> Vec<String> {
+        let with = |from: &str, to: &str| {
+            assert!(NESTED.contains(from), "{from}");
+            NESTED.replacen(from, to, 1)
+        };
+        vec![
+            with("<hkobject>\n\t\t\t\t\t\t\t<", "<hkobject> <"),
+            with("DEFAULT</hkparam>\n\t\t\t\t\t\t\t<", "DEFAULT</hkparam><"),
+            with("0</hkparam>\n\t\t\t\t\t\t</", "0</hkparam></"),
+            with("</hkobject>\n\t\t\t\t<hkobject>", "</hkobject> <hkobject>"),
+            with("\t\t\t\t<hkobject>", "  <hkobject>"),
+            with("\t\t\t\t\t\t\t<hkparam name=\"flags\"", "<hkparam name=\"flags\""),
+            with("\t\t\t\t\t\t</hkobject>", "</hkobject>"),
+            with("\t\t\t</hkparam>\n\t\t</hkobject>", "</hkparam>\n</hkobject>"),
+            with("<hkobject>\n", "<hkobject>  \n\n"),
+            with(">0<", ">\n0\n<"),
+            with("<hkparam name=\"flags\"", "<hkparam\n  name=\"flags\""),
+            NESTED.lines().map(str::trim).collect(),
+            NESTED.replace('\n', "\r\n"),
+        ]
+    }
+
+    #[test]
+    fn the_layout_of_an_object_is_not_a_change() {
+        for edited in other_layouts() {
+            assert_eq!(object_patch("m", NESTED, &edited), None, "{edited}");
+            assert!(is_unchanged(NESTED, &edited), "{edited}");
+            assert_eq!(hunks(NESTED, &edited), [], "{edited}");
+            assert_eq!(check_fields(&edited), [], "{edited}");
+        }
+    }
+
+    #[test]
+    fn a_change_in_another_layout_is_the_change_alone() {
+        let (value, new) = ("<hkparam name=\"type\">VARIABLE_TYPE_REAL", "<hkparam name=\"type\">VARIABLE_TYPE_BOOL");
+        let expected = object_patch("m", NESTED, &NESTED.replacen(value, new, 1));
+        for edited in other_layouts() {
+            assert_eq!(object_patch("m", NESTED, &edited.replacen(value, new, 1)), expected, "{edited}");
+        }
+        validate(&expected.unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_problem_is_on_the_line_it_was_typed_on() {
+        let edited = NESTED.replacen("</hkobject>\n\t\t\t\t<hkobject>\n", "</hkobject> <hkobject> ", 1);
+        let edited =
+            format!("{}typo{}", &edited[..edited.rfind("flags").unwrap()], &edited[edited.rfind("flags").unwrap()..]);
+        let line = edited.lines().position(|line| line.contains("typo")).unwrap();
+        assert_eq!(check_fields(&edited).iter().map(|problem| problem.line).collect::<Vec<_>>(), [line]);
+    }
+
+    /// While the tags do not close, it is a mistake, not a layout.
+    #[test]
+    fn a_missing_tag_is_still_an_error() {
+        let edited = NESTED.replacen("\t\t\t\t\t\t</hkobject>\n", "", 1);
+        assert!(validate(&object_patch("m", NESTED, &edited).unwrap()).is_err());
     }
 
     fn patch_of(common: &str, block: &str, rest: &str) -> String {

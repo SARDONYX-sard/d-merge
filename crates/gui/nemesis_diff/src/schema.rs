@@ -6,7 +6,7 @@ use std::fmt::Write as _;
 use hkx::schema::HK2010;
 pub use hkx::schema::{Class, EnumRef, Field, Kind, Shape};
 
-use crate::attribute;
+use crate::{attribute, tags::Split};
 
 /// Every class name (alphabetical).
 pub fn class_names() -> Vec<&'static str> {
@@ -120,6 +120,14 @@ pub struct ArrayElement<'a> {
 /// ```
 /// e.g., on `#0106` above: `children`, index 1.
 pub fn array_element(object: &str, line: usize, column: usize) -> Option<ArrayElement<'_>> {
+    let split = Split::new(object);
+    let (line, column) = split.place_of(line, column);
+    let ArrayElement { field, index, len } = element_of_lines(split.text(), line, column)?;
+    Some(ArrayElement { field: split.source_of(field), index, len })
+}
+
+/// [`array_element`] of a text with one tag on a line.
+fn element_of_lines(object: &str, line: usize, column: usize) -> Option<ArrayElement<'_>> {
     /// An open tag around the current line. `count`: the elements seen so far (arrays only).
     enum Open<'a> {
         Object,
@@ -224,6 +232,7 @@ fn array_tokens(text: &str) -> Vec<std::ops::Range<usize>> {
 /// e.g., a `hkbEventProperty`-like class without `id` -> `["id"]`.
 /// Havok's XML reader needs every field of a class, unlike Nemesis patches that only change some.
 pub fn missing_fields(object: &str) -> Vec<&'static str> {
+    let object = crate::tags::one_tag_per_line(object);
     let Some(class) = object.lines().next().and_then(|line| attribute(line, "class")) else { return Vec::new() };
     // `depth` = open tags below the top `<hkobject>`: only 0 is the object's own level.
     let mut depth = 0_usize;
@@ -293,7 +302,9 @@ pub fn is_subclass(class: &str, base: &str) -> bool {
 /// The class (and its XML fields) of the innermost `<hkobject>` open at 0-based `line` of an
 /// object text. A classless nested `<hkobject>` gets the class from its field's type.
 pub fn field_context(object: &str, line: usize) -> Option<(&'static str, Vec<&'static Field>)> {
-    let object = crate::open_kept_arrays(object);
+    let split = Split::new(object);
+    let (line, _) = split.place_of(line, 0);
+    let object = crate::open_kept_arrays(split.text());
     let mut objects: Vec<Option<&str>> = Vec::new();
     let mut fields: Vec<Option<&'static str>> = Vec::new();
     for text in object.lines().take(line) {
@@ -327,7 +338,9 @@ pub const fn holds_strings(field: &Field) -> bool {
 
 /// The field whose opening line is above 0-based `line`, and whose closing line is not, if any.
 pub fn open_field(object: &str, line: usize) -> Option<&'static Field> {
-    let object = crate::open_kept_arrays(object);
+    let split = Split::new(object);
+    let (line, _) = split.place_of(line, 0);
+    let object = crate::open_kept_arrays(split.text());
     let mut objects: Vec<Option<&str>> = Vec::new();
     let mut fields: Vec<Option<&'static str>> = Vec::new();
     let mut open: Vec<Option<&'static Field>> = Vec::new();
@@ -470,7 +483,8 @@ pub fn check_pointers<'c>(
     own_code: &str,
     class_of: &dyn Fn(&str) -> Option<&'c str>,
 ) -> Vec<PointerProblem> {
-    let object = crate::open_kept_arrays(object);
+    let split = Split::new(object);
+    let object = crate::open_kept_arrays(split.text());
     let mut problems = Vec::new();
     let mut objects: Vec<Option<&str>> = Vec::new();
     let mut fields: Vec<Option<&'static str>> = Vec::new();
@@ -523,6 +537,9 @@ pub fn check_pointers<'c>(
             trimmed.split_whitespace().for_each(|p| check(p, field));
         }
         walk_line(text, &mut objects, &mut fields);
+    }
+    for problem in &mut problems {
+        problem.line = split.source_line(problem.line);
     }
     problems
 }
@@ -663,5 +680,17 @@ mod tests {
         let problems = check_pointers(OBJECT, "m", &class_of);
         let lines: Vec<_> = problems.iter().map(|p| p.line).collect();
         assert_eq!(lines, [1, 3], "{problems:?}"); // wrong class, `#0002` missing
+    }
+
+    /// The help of the editor for what is typed on one line.
+    #[test]
+    fn joined_tags_are_read_as_if_on_their_lines() {
+        let joined = "<hkobject name=\"#1\" class=\"hkbBehaviorGraphData\">\n\
+                      <hkparam name=\"variableInfos\" numelements=\"3\"><hkobject>\n\
+                      </hkobject> <hkobject>\n\n</hkobject> </hkparam>\n</hkobject>\n";
+        assert_eq!(field_context(joined, 3).map(|(class, _)| class), Some("hkbVariableInfo"));
+        assert_eq!(open_field(joined, 3).map(|field| field.name), Some("variableInfos"));
+        assert_eq!(array_element(joined, 1, 46), Some(ArrayElement { field: "variableInfos", index: 0, len: Some(3) }));
+        assert_eq!(array_element(joined, 2, 14), Some(ArrayElement { field: "variableInfos", index: 1, len: Some(3) }));
     }
 }

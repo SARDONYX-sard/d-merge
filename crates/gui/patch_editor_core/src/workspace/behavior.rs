@@ -8,7 +8,7 @@ use std::{
 };
 
 use gui_shared::settings::pages::patch::behavior::ParserMode;
-use nemesis_diff::{View, laid_out_like, normalize, object_patch, resolve};
+use nemesis_diff::{View, is_unchanged, laid_out_like, normalize, object_patch, resolve};
 use skyrim_anim_data::packed::Packed;
 
 use super::{
@@ -477,7 +477,7 @@ impl Behavior {
             self.pandora_doc = Some(text.to_owned());
         } else if let Some(added) = self.added.get_mut(id) {
             text.clone_into(added);
-        } else if self.template_object(id).is_some_and(|o| normalize(o.text) == normalize(text)) {
+        } else if self.template_object(id).is_some_and(|o| is_unchanged(o.text, text)) {
             self.edits.remove(id);
         } else if let Some(edited) = self.edits.get_mut(id) {
             text.clone_into(edited);

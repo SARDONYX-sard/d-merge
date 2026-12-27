@@ -22,7 +22,7 @@
 //! ↶ <Remove path="#0001/list/Element2" />        (red)
 //! ```
 
-use nemesis_diff::open_kept_arrays;
+use nemesis_diff::{Split, open_kept_arrays};
 use pandora_patch::{
     Op, OpKind,
     path::{line_of_path, path_of_line},
@@ -197,8 +197,12 @@ impl Preview {
         if self.is_pandora {
             return self.row_of_operation_above(line, editor_text);
         }
-        let target = editor_text.lines().nth(line)?.trim();
-        let occurrence = editor_text.lines().take(line).filter(|other| other.trim() == target).count();
+        // A line of several tags is several rows: the first of them.
+        let split = Split::new(editor_text);
+        let mut lines = split.lines().skip_while(|(of_editor, _)| *of_editor < line);
+        let target = lines.next().filter(|(of_editor, _)| *of_editor == line)?.1.trim();
+        let above = split.lines().take_while(|(of_editor, _)| *of_editor < line);
+        let occurrence = above.filter(|(_, other)| other.trim() == target).count();
         let is_mod_line = |kind: Kind| matches!(kind, Kind::Common | Kind::New);
         let rows = self.lines.iter().enumerate();
         let mut same = rows.filter(|(_, (kind, text))| is_mod_line(*kind) && text.trim() == target);
@@ -243,7 +247,8 @@ impl Preview {
 
         let mod_lines_before = || self.lines[..target_row].iter().filter(|(kind, _)| is_mod_line(*kind));
         let occurrence = mod_lines_before().filter(|(_, line)| line.trim() == target).count();
-        let found = editor_text.lines().enumerate().filter(|(_, line)| line.trim() == target).nth(occurrence);
+        let split = Split::new(editor_text);
+        let found = split.lines().filter(|(_, line)| line.trim() == target).nth(occurrence);
         // Not found (e.g., pointers joined on a line there): about the same place.
         let last_line = editor_text.lines().count().saturating_sub(1);
         Some(found.map_or_else(|| mod_lines_before().count().min(last_line), |(line, _)| line))
@@ -392,6 +397,15 @@ mod tests {
         assert_eq!(line(4), Some(3)); // the 2nd `x`
         assert_eq!(line(6), Some(4)); // the template's `old`: not in the editor, goes on to `b`
         assert_eq!(line(99), None);
+    }
+
+    /// The patch has one tag on a line, whatever the editor has.
+    #[test]
+    fn several_rows_are_one_line_of_the_editor() {
+        let preview = Preview::new("<hkobject>\n\t<hkparam name=\"a\">1</hkparam>\n</hkobject>\n<hkobject>\n");
+        let editor = "<hkobject> <hkparam name=\"a\">1</hkparam>\n</hkobject> <hkobject>\n";
+        assert_eq!([0, 1, 2, 3].map(|row| preview.editor_line_of(row, editor)), [0, 0, 1, 1].map(Some));
+        assert_eq!([0, 1].map(|line| preview.row_of_editor_line(line, editor)), [0, 2].map(Some));
     }
 
     #[test]

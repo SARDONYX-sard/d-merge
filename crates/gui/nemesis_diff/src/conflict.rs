@@ -222,8 +222,7 @@ pub fn apply_block_over(template: &str, text: &str, block: &Replaced<'_>) -> Opt
 ///
 /// e.g. `#a`, `#b` became `#x`, `#y`, and now `#p` is picked for `#a`: `#p`, `#y`.
 fn replace_in_hunk(template: &str, text: &str, block: &Replaced<'_>) -> Option<(String, usize)> {
-    let (before, edited) = (crate::normalize(template), crate::normalize(text));
-    let after = crate::align_numelements(&before, &edited);
+    let (before, after) = crate::sides(template, text);
     let original = crate::normalize(block.original);
     let original: Vec<&str> = original.lines().collect();
     let before_lines: Vec<&str> = before.split('\n').collect();
