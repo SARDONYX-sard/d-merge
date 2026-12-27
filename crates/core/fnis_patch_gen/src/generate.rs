@@ -96,7 +96,7 @@ pub fn collect_borrowed_patches<'a>(
     )
 }
 
-/// If a mod has alternate animations: writes `fnis_aa/config.json`, and adds what `0_master` needs for
+/// If a mod has alternate animations: writes `fnis_aa/config.json` (not in a conflict check), and adds what `0_master` needs for
 /// them. Returns the base of each group, for writing the configs of the slots later.
 fn apply_alternate_animations(
     patches: &mut BehaviorPatchesMap<'_>,
@@ -107,7 +107,9 @@ fn apply_alternate_animations(
     if !conversion_jobs.iter().any(|job| matches!(job, AnimIoJob::FnisAANamespaceConfig(_))) {
         return None;
     }
-    match build_aa_config_from_jobs(conversion_jobs, &config.output_dir) {
+    // A conflict check must leave the output as it is.
+    let output_dir = config.patch_inspector.is_none().then_some(config.output_dir.as_path());
+    match build_aa_config_from_jobs(conversion_jobs, output_dir) {
         Ok(aa_base_map) => {
             patches.0.entry(THREAD_PERSON_0_MASTER_KEY).or_default().extend(new_push_alt_anim_values_seq_patch(0));
             Some(aa_base_map)

@@ -190,19 +190,13 @@ fn compute_crc(mods: &[AAMod]) -> u32 {
 // Output
 // =============================================================================
 
-fn write_aa_config(mods: Vec<AAMod>, output_dir: &Path) -> Result<BaseMap, Error> {
-    let mut mods = mods;
-    compute_bases(&mut mods);
-    let config = AAConfig::new("V07.06.00.0", mods);
-
+fn write_aa_config(config: &AAConfig, output_dir: &Path) -> Result<(), Error> {
     let path = output_dir.join("SKSE/Plugins/fnis_aa/config.json");
-    let json = sonic_rs::to_string_pretty(&config).map_err(|e| Error::JsonError { path: path.clone(), source: e })?;
+    let json = sonic_rs::to_string_pretty(config).map_err(|e| Error::JsonError { path: path.clone(), source: e })?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| Error::FailedIo { path: parent.to_path_buf(), source: e })?;
     }
-    std::fs::write(&path, &json).map_err(|e| Error::FailedIo { path: path.clone(), source: e })?;
-
-    Ok(build_base_map(&config))
+    std::fs::write(&path, &json).map_err(|e| Error::FailedIo { path, source: e })
 }
 
 // =============================================================================
@@ -215,14 +209,22 @@ fn write_aa_config(mods: Vec<AAMod>, output_dir: &Path) -> Result<BaseMap, Error
 /// Load order is preserved via `IndexMap` to ensure a stable CRC.
 ///
 /// # Output path
-/// `SKSE/Plugins/fnis_aa/config.json`
-pub(crate) fn build_aa_config_from_jobs(jobs: &[AnimIoJob], output_dir: &Path) -> Result<BaseMap, Error> {
+/// `SKSE/Plugins/fnis_aa/config.json` in `output_dir`. `None`: it is not written, e.g. in a conflict check.
+pub(crate) fn build_aa_config_from_jobs(jobs: &[AnimIoJob], output_dir: Option<&Path>) -> Result<BaseMap, Error> {
     let mut aa_mods = collect_aa_mods(jobs);
 
     // `mod_id`/`base` and the CRC depend on the order: load order, and the prefix within the same priority.
     aa_mods.sort_unstable_by(|_, a, _, b| (a.priority, &a.prefix).cmp(&(b.priority, &b.prefix)));
 
-    write_aa_config(aa_mods.into_values().collect(), output_dir)
+    let config = {
+        let mut mods: Vec<AAMod> = aa_mods.into_values().collect();
+        compute_bases(&mut mods);
+        AAConfig::new("V07.06.00.0", mods)
+    };
+    if let Some(output_dir) = output_dir {
+        write_aa_config(&config, output_dir)?;
+    }
+    Ok(build_base_map(&config))
 }
 
 /// The groups that the jobs of each prefix use, e.g. `xpe` -> `_1hmeqp`, `_dageqp`.
@@ -377,13 +379,22 @@ mod tests {
     }
 
     #[test]
-    fn write_aa_config_smoke() {
+    fn the_config_is_written_only_with_an_output_directory() {
         let jobs = vec![
             make_fnis_job("xpe", AAGroupName::OneHmEqp, 0, 5),
             make_fnis_job("xpe", AAGroupName::DagEqp, 0, 6),
             make_fnis_job("xpe", AAGroupName::Sprint, 0, 1),
         ];
-        let output_dir = Path::new("../../../dummy/debug");
-        build_aa_config_from_jobs(&jobs, output_dir).unwrap();
+        let output_dir = std::env::temp_dir().join(format!("fnis_aa_config_{}", std::process::id()));
+        let path = output_dir.join("SKSE/Plugins/fnis_aa/config.json");
+
+        let unwritten = build_aa_config_from_jobs(&jobs, None).unwrap();
+        assert!(!output_dir.exists(), "a conflict check leaves the output as it is");
+
+        let written = build_aa_config_from_jobs(&jobs, Some(&output_dir)).unwrap();
+        let is_written = path.is_file();
+        std::fs::remove_dir_all(&output_dir).unwrap();
+        assert!(is_written);
+        assert_eq!(unwritten, written);
     }
 }
