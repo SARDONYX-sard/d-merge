@@ -137,6 +137,7 @@ pub enum I18nKey {
     /// # Notes
     /// - Manual mode with a glob Skyrim Data directory (e.g. `MO2/mods/*`) may patch wrongly
     ///   -> When several `skeleton.xml` are found, the first is used, and a warning is logged
+    /// - If a `skeleton.xml` is not found: an error if the parser is "Strict". If it is "Lenient", it is skipped, and a warning is logged
     ArmFixHover,
 
     /// Arm fix
@@ -617,6 +618,9 @@ pub enum I18nKey {
     /// - `<output directory>/.d_merge/.debug/meshes/.../0_master.xml`
     /// - `<output directory>/.d_merge/.debug/meshes/animationdatasinglefile.json`
     /// - `<output directory>/.d_merge/.debug/patches/meshes/.../0_master.patch.json`
+    ///
+    /// # Notes
+    /// - Patching takes longer, as it writes these files too. Turn it off if you do not need them
     DebugOutputHover,
 
     /// Delete
@@ -916,6 +920,70 @@ pub enum I18nKey {
 
     /// Back to 100%
     GraphZoomResetHover,
+
+    /// Animations
+    HealthAnimationsLabel,
+
+    /// Counts the nodes and animations while patching, against the limits of the game, and looks for mistakes in the objects of the output. The result button shows them.
+    ///
+    /// # Limits
+    /// - Nodes: 65,535 for a behavior with all it refers to. Past it, the game crashes
+    /// - Animations: 32,767 for a character, with the files of Open Animation Replacer
+    ///
+    /// # Objects
+    /// - Pointers to an object of a wrong class
+    /// - A `stateId` that two states of a state machine have
+    /// - A `toStateId` that no state has. The game crashes when such a transition is taken
+    ///
+    /// # Used hkx files
+    /// - Whether the animations, skeletons and behaviors that are used are hk2010, and of LE (32 bit) or SE (64 bit) as the output is
+    ///
+    /// # Notes
+    /// - It takes extra time to count after patching. Turn it off if you do not need it
+    /// - From 90% on it is a danger
+    /// - The files of Open Animation Replacer are not counted if the Skyrim Data directory is a glob (`*`)
+    HealthCheckHover,
+
+    /// Health Check
+    HealthCheckLabel,
+
+    /// Danger
+    HealthDangerLabel,
+
+    /// `←` is the mod whose patch refers to it.
+    /// A usual cause: only the patch is on, but the mod itself is not installed. (Nemesis brings patches for other mods.)
+    /// If you do not use that mod, turn it off in the mod list.
+    HealthMissingHint,
+
+    /// These behaviors were not found, so there are more nodes:
+    HealthMissingHover,
+
+    /// Nodes
+    HealthNodesLabel,
+
+    /// Without the files of Open Animation Replacer: the Skyrim Data directory is a glob (`*`), which also has the mods that are off, so an exact number is not possible.
+    HealthOarSkippedHint,
+
+    /// `←` is the mod that adds or changes the object. A usual cause: mods with the same code in `()`, or several versions of a mod (`×2`), are on at the same time. Leave only one of them on.
+    HealthObjectsHint,
+
+    /// Objects
+    HealthObjectsLabel,
+
+    /// Passed
+    HealthPassedLabel,
+
+    /// Health Result
+    HealthResultButton,
+
+    /// Total
+    HealthTotalLabel,
+
+    /// The Skyrim Data directory is a glob (`*`), so files of mods that are off are here too.
+    HealthUsedHkxGlobHint,
+
+    /// Used hkx files
+    HealthUsedHkxLabel,
 
     /// Annotation
     HkannoAnnotationLabel,

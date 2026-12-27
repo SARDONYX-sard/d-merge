@@ -2,6 +2,7 @@
 
 mod bottom_panel;
 mod conflicts;
+mod health;
 mod label_ext;
 mod mod_list;
 mod options;
@@ -36,6 +37,7 @@ impl PatchPage {
         view.ui_conflict_window(ui.ctx());
         view.ui_settings_extra_window(ui.ctx());
         view.ui_templates_window(ui.ctx());
+        view.ui_health_window(ui.ctx());
         view.page.first_frame = false;
     }
 }

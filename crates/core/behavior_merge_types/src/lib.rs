@@ -27,8 +27,8 @@ pub mod template_key;
 
 pub use crate::{
     config::{
-        CollectedPatches, Config, DebugOptions, HiddenPatch, HiddenPatches, OutPutTarget, ParserMode, PatchInspectorFn,
-        Status, StatusReporterFn,
+        CollectedPatches, Config, DebugOptions, HiddenPatch, HiddenPatches, OutPutTarget, Output, OutputInspectorFn,
+        ParserMode, PatchInspectorFn, Status, StatusReporterFn,
     },
     priority::{PatchMaps, PriorityMap},
 };

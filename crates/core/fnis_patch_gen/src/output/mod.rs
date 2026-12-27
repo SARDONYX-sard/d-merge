@@ -6,7 +6,7 @@ pub(super) mod fnis_aa;
 pub(super) mod hkx;
 mod unique;
 
-use std::sync::Arc;
+use std::{path::Path, sync::Arc};
 
 use rayon::prelude::*;
 
@@ -42,6 +42,21 @@ impl FNISIoJobRunner {
         aa_base_map: Option<super::alternate::aa_config::BaseMap>,
     ) -> Self {
         Self { jobs, output_target, aa_base_map }
+    }
+
+    /// The alternate animations that [`Self::convert`] writes for Open Animation Replacer.
+    ///
+    /// NOTE: Not those without an input: a mod registers more slots than it has files for.
+    #[inline]
+    pub fn oar_animations(&self) -> impl Iterator<Item = &Path> {
+        self.jobs.iter().filter_map(|job| match job {
+            AnimIoJob::Hkx(ConversionJob { input_path, output_path, kind: AnimKind::FnisAA { .. } })
+                if input_path.exists() =>
+            {
+                Some(output_path.as_path())
+            }
+            _ => None,
+        })
     }
 
     /// Run the HKX conversion jobs in parallel.

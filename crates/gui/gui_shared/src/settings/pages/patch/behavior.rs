@@ -75,6 +75,12 @@ pub struct BehaviorSettings {
     #[serde(default = "apply_user_patch_default")]
     pub apply_user_patch: bool,
 
+    /// Count the nodes and animations of what a merge made, against the limits of the game. See `behavior_health`.
+    ///
+    /// The merge takes no longer, but what no mod changed is read and counted after it (about 0.5 s with 125 mods).
+    #[serde(default)]
+    pub health_check: bool,
+
     /// Controls how parser input is validated and whether recoverable
     /// inconsistencies are automatically repaired.
     pub parser_mode: ParserMode,
@@ -102,6 +108,7 @@ impl Default for BehaviorSettings {
             generate_fnis_esp: false,
             skeleton_arm_fix: false,
             apply_user_patch: apply_user_patch_default(),
+            health_check: false,
             parser_mode: ParserMode::Strict,
             template_dir: "./assets/templates".into(),
         }

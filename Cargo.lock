@@ -458,6 +458,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
+name = "behavior_health"
+version = "0.0.0"
+dependencies = [
+ "behavior_merge_types",
+ "fast_hash",
+ "hkx",
+ "hkx_io",
+ "jwalk_glob",
+ "parking_lot 0.13.0",
+ "rayon",
+ "tracing",
+]
+
+[[package]]
 name = "behavior_merge"
 version = "0.0.0"
 dependencies = [
@@ -492,6 +506,7 @@ dependencies = [
  "array_patch",
  "fast_hash",
  "hashbrown 0.17.2",
+ "hkx",
  "hkx_patch",
  "phf 0.14.0",
  "rayon",
@@ -1188,7 +1203,7 @@ dependencies = [
 [[package]]
 name = "egui_code_editor"
 version = "0.1.0"
-source = "git+https://github.com/SARDONYX-sard/egui_widgets?rev=f4488f06f709cf625506c3ad26297a8e79885346#f4488f06f709cf625506c3ad26297a8e79885346"
+source = "git+https://github.com/SARDONYX-sard/egui_widgets?rev=34ab9b2ad73aa98644cf893dde6c6e35f3649b23#34ab9b2ad73aa98644cf893dde6c6e35f3649b23"
 dependencies = [
  "egui",
  "egui_widgets",
@@ -1211,7 +1226,7 @@ dependencies = [
 [[package]]
 name = "egui_dock_area"
 version = "0.1.0"
-source = "git+https://github.com/SARDONYX-sard/egui_widgets?rev=f4488f06f709cf625506c3ad26297a8e79885346#f4488f06f709cf625506c3ad26297a8e79885346"
+source = "git+https://github.com/SARDONYX-sard/egui_widgets?rev=34ab9b2ad73aa98644cf893dde6c6e35f3649b23#34ab9b2ad73aa98644cf893dde6c6e35f3649b23"
 dependencies = [
  "egui",
 ]
@@ -1234,7 +1249,7 @@ dependencies = [
 [[package]]
 name = "egui_glass"
 version = "0.1.0"
-source = "git+https://github.com/SARDONYX-sard/egui_widgets?rev=f4488f06f709cf625506c3ad26297a8e79885346#f4488f06f709cf625506c3ad26297a8e79885346"
+source = "git+https://github.com/SARDONYX-sard/egui_widgets?rev=34ab9b2ad73aa98644cf893dde6c6e35f3649b23#34ab9b2ad73aa98644cf893dde6c6e35f3649b23"
 dependencies = [
  "egui",
  "raw-window-handle",
@@ -1284,7 +1299,7 @@ dependencies = [
 [[package]]
 name = "egui_tree"
 version = "0.1.0"
-source = "git+https://github.com/SARDONYX-sard/egui_widgets?rev=f4488f06f709cf625506c3ad26297a8e79885346#f4488f06f709cf625506c3ad26297a8e79885346"
+source = "git+https://github.com/SARDONYX-sard/egui_widgets?rev=34ab9b2ad73aa98644cf893dde6c6e35f3649b23#34ab9b2ad73aa98644cf893dde6c6e35f3649b23"
 dependencies = [
  "egui",
 ]
@@ -1292,7 +1307,7 @@ dependencies = [
 [[package]]
 name = "egui_widgets"
 version = "0.1.0"
-source = "git+https://github.com/SARDONYX-sard/egui_widgets?rev=f4488f06f709cf625506c3ad26297a8e79885346#f4488f06f709cf625506c3ad26297a8e79885346"
+source = "git+https://github.com/SARDONYX-sard/egui_widgets?rev=34ab9b2ad73aa98644cf893dde6c6e35f3649b23#34ab9b2ad73aa98644cf893dde6c6e35f3649b23"
 dependencies = [
  "egui",
  "egui_glass",
@@ -3434,6 +3449,7 @@ name = "page_patch"
 version = "0.0.0"
 dependencies = [
  "array_patch",
+ "behavior_health",
  "behavior_merge",
  "behavior_merge_types",
  "egui",

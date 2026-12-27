@@ -100,9 +100,15 @@ pub fn glob_files(pattern: &str) -> Vec<PathBuf> {
     expand(pattern, false)
 }
 
+/// Does it have a glob meta character (`*`, `?`, `[`)? If not, it is the path of one file or directory.
+#[inline]
+#[must_use]
+pub fn is_glob(pattern: &str) -> bool {
+    pattern.contains(['*', '?', '['])
+}
+
 fn expand(pattern: &str, is_dir: bool) -> Vec<PathBuf> {
-    let has_glob = pattern.contains(['*', '?', '[']);
-    if !has_glob {
+    if !is_glob(pattern) {
         return vec![PathBuf::from(pattern)];
     }
 

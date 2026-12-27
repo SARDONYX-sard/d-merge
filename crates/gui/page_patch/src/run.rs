@@ -5,6 +5,7 @@
 
 use std::sync::{Arc, atomic::Ordering};
 
+use behavior_health::{PatchMod, PatchSource};
 use behavior_merge::PatchMaps;
 use egui_widgets::notify::{Notification, NotificationColor};
 use gui_shared::{
@@ -35,7 +36,7 @@ pub(crate) struct PatchRun {
 }
 
 impl PatchRun {
-    /// Starts a merge of the enabled mods of the current mode.
+    /// Starts a merge of the enabled mods of the current mode. `output_inspector` is shown what it writes.
     pub(crate) fn start(
         &mut self,
         ctx: &egui::Context,
@@ -43,6 +44,7 @@ impl PatchRun {
         notify: &mut Notification,
         i18n: &I18nMap,
         runtime: &tokio::runtime::Runtime,
+        output_inspector: behavior_merge::OutputInspectorFn,
     ) {
         self.started = Some(std::time::Instant::now());
         self.is_scan = false;
@@ -62,7 +64,7 @@ impl PatchRun {
                 output_merged_json: enable_debug_output,
                 output_merged_xml: enable_debug_output,
             },
-            None,
+            Inspectors { patches: None, output: output_inspector },
         );
     }
 
@@ -89,7 +91,7 @@ impl PatchRun {
                 output_merged_json: false,
                 output_merged_xml: false,
             },
-            Some(Box::new(move |patches| collector.inspect(patches))),
+            Inspectors { patches: Some(Box::new(move |patches| collector.inspect(patches))), output: None },
         );
     }
 
@@ -104,7 +106,7 @@ impl PatchRun {
         settings: &PatchSettings,
         runtime: &tokio::runtime::Runtime,
         debug: behavior_merge::DebugOptions,
-        patch_inspector: behavior_merge::PatchInspectorFn,
+        inspectors: Inspectors,
     ) {
         let (skyrim_data_dir, is_vfs, mod_list) = match settings.behavior.mode {
             DataMode::Vfs => (&settings.vfs.skyrim_data_dir, true, &settings.vfs.mod_list),
@@ -116,18 +118,14 @@ impl PatchRun {
             patches.nemesis_entries.insert(dir, user_patch_priority(mod_list));
         }
 
-        let BehaviorSettings { target_runtime, generate_fnis_esp, skeleton_arm_fix, template_dir, parser_mode, .. } =
+        let BehaviorSettings { generate_fnis_esp, skeleton_arm_fix, template_dir, parser_mode, .. } =
             &settings.behavior;
-        let output_target = match target_runtime {
-            Runtime::Le | Runtime::Enderal => behavior_merge::OutPutTarget::SkyrimLe,
-            Runtime::Se | Runtime::EnderalSe | Runtime::Vr => behavior_merge::OutPutTarget::SkyrimSe,
-        };
         let progress = Arc::clone(&self.progress);
         let ctx = ctx.clone();
         let config = behavior_merge::Config {
             resource_dir: template_dir.to_string().into(),
             output_dir: settings.current_output_dir().to_owned().into(),
-            output_target,
+            output_target: output_target(settings),
             status_report: Some(Box::new(move |status| progress.apply(status, &ctx))),
             parser_mode: to_nemesis_parser_mode(*parser_mode),
             debug,
@@ -135,12 +133,13 @@ impl PatchRun {
             generate_fnis_esp: *generate_fnis_esp,
             skeleton_arm_fix: *skeleton_arm_fix,
             // A conflict check sees them, to tell what is hidden.
-            hidden_patches: if settings.behavior.apply_user_patch && patch_inspector.is_none() {
+            hidden_patches: if settings.behavior.apply_user_patch && inspectors.patches.is_none() {
                 crate::hidden::load(settings.current_output_dir())
             } else {
                 behavior_merge::HiddenPatches::default()
             },
-            patch_inspector,
+            patch_inspector: inspectors.patches,
+            output_inspector: inspectors.output,
         };
 
         runtime.spawn(behavior_merge::behavior_gen(patches, config));
@@ -163,6 +162,12 @@ impl PatchRun {
         }
         false
     }
+}
+
+/// Who looks at a merge.
+struct Inspectors {
+    patches: behavior_merge::PatchInspectorFn,
+    output: behavior_merge::OutputInspectorFn,
 }
 
 /// `auto_remove_meshes`: deletes the old output, unless it is the game's own data directory.
@@ -288,18 +293,59 @@ fn to_patches(skyrim_data_dir: &str, is_vfs: bool, mod_infos: &[ModItem]) -> Pat
         let priority = *priority;
 
         match mod_type {
-            ModType::Nemesis => {
-                let id = if is_vfs { format!("{skyrim_data_dir}/Nemesis_Engine/mod/{id}") } else { id.clone() };
-                Either::Left((id, priority))
-            }
-            ModType::NemesisExt => {
-                let id = if is_vfs { format!("{skyrim_data_dir}/Nemesis_EngineExt/mod/{id}") } else { id.clone() };
-                Either::Left((id, priority))
+            ModType::Nemesis | ModType::NemesisExt => {
+                Either::Left((nemesis_dir(skyrim_data_dir, is_vfs, mod_item), priority))
             }
             ModType::Fnis => Either::Right((id.clone(), priority)),
         }
     });
     PatchMaps { nemesis_entries, fnis_entries }
+}
+
+/// The format of the hkx files that the game reads.
+pub(crate) const fn output_target(settings: &PatchSettings) -> behavior_merge::OutPutTarget {
+    match settings.behavior.target_runtime {
+        Runtime::Le | Runtime::Enderal => behavior_merge::OutPutTarget::SkyrimLe,
+        Runtime::Se | Runtime::EnderalSe | Runtime::Vr => behavior_merge::OutPutTarget::SkyrimSe,
+    }
+}
+
+/// The directory with the patches of a Nemesis mod.
+fn nemesis_dir(skyrim_data_dir: &str, is_vfs: bool, ModItem { id, mod_type, .. }: &ModItem) -> String {
+    if !is_vfs {
+        return id.clone(); // It is the path.
+    }
+    let engine = if matches!(mod_type, ModType::NemesisExt) { "Nemesis_EngineExt" } else { "Nemesis_Engine" };
+    format!("{skyrim_data_dir}/{engine}/mod/{id}")
+}
+
+/// The enabled mods as the health check wants them, to tell which refer to what is not there.
+pub(crate) fn patch_mods(settings: &PatchSettings) -> Vec<PatchMod> {
+    let is_vfs = settings.behavior.mode == DataMode::Vfs;
+    let data_dir = settings.current_skyrim_data_dir();
+    let mod_list = if is_vfs { &settings.vfs.mod_list } else { &settings.manual.mod_list };
+
+    let mods = mod_list.iter().filter(|item| item.enabled).map(|item| {
+        let source = match item.mod_type {
+            ModType::Fnis => PatchSource::Fnis(item.id.clone()),
+            ModType::Nemesis | ModType::NemesisExt => PatchSource::Nemesis(nemesis_dir(data_dir, is_vfs, item).into()),
+        };
+        PatchMod { label: mod_label(item), source }
+    });
+    let user_patch = uses_user_patch(settings).then(|| PatchMod {
+        label: "User Patch".to_owned(),
+        source: PatchSource::Nemesis(user_patch_mod_dir(settings.current_output_dir())),
+    });
+    mods.chain(user_patch).collect()
+}
+
+/// The name and the code, by which it is found in the mod list. e.g. `Character Behaviors Enhanced (zcbe)`
+fn mod_label(ModItem { id, name, .. }: &ModItem) -> String {
+    let code = id.rsplit(['/', '\\']).next().unwrap_or(id);
+    match name.trim() {
+        "" => code.to_owned(),
+        name => format!("{name} ({code})"),
+    }
 }
 
 #[cfg(test)]
@@ -317,6 +363,14 @@ mod tests {
         mods[1].priority = 7;
         assert_eq!(user_patch_priority(&mods), 8);
         assert_eq!(user_patch_priority(&[]), 0);
+    }
+
+    #[test]
+    fn a_mod_is_told_by_its_name_and_code() {
+        let mut nemesis = item("D:/mods/Nemesis/Nemesis_Engine/mod/zcbe", ModType::Nemesis, true);
+        assert_eq!(mod_label(&nemesis), "zcbe");
+        nemesis.name = "Character Behaviors Enhanced".to_owned();
+        assert_eq!(mod_label(&nemesis), "Character Behaviors Enhanced (zcbe)");
     }
 
     #[test]

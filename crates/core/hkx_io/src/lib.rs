@@ -2,7 +2,7 @@
 //!
 //! | Function          | From / to                                          |
 //! | ----------------- | -------------------------------------------------- |
-//! | [`with_document`] | `.hkx` or `.xml` bytes -> [`Document`]             |
+//! | [`with_document`] | hkx or XML bytes -> [`Document`]                   |
 //! | [`to_bytes`]      | [`Document`] -> bytes of a [`Format`]              |
 //! | [`template_xml`]  | hkx template -> the XML that Nemesis patches use   |
 //! | [`convert`]       | a file or directory -> another format              |
@@ -44,8 +44,9 @@ impl Format {
 #[derive(Debug, snafu::Snafu)]
 #[non_exhaustive]
 pub enum Error {
-    #[snafu(display("{}: expected the extension `.hkx` or `.xml`", path.display()))]
-    UnsupportedExtension { path: PathBuf },
+    /// Neither its content nor its extension is of one.
+    #[snafu(display("{}: neither an hkx file nor an XML file", path.display()))]
+    UnknownFormat { path: PathBuf },
 
     #[snafu(display("{}: {source}", path.display()))]
     Io { path: PathBuf, source: io::Error },
@@ -65,24 +66,58 @@ pub enum Error {
     Directory { total: usize, errors: Vec<Self> },
 }
 
-/// Reads `.hkx` or `.xml` and passes the document to `f`. `path` has the extension, and is shown in errors.
+/// Reads hkx or XML and passes the document to `f`. `path` is shown in errors.
+///
+/// The content tells which one it is: XML can be named `.hkx`, and hkx can have any name.
+/// The extension of `path` only counts if the content tells nothing, for an error that fits.
 ///
 /// A callback, because XML in another encoding is decoded to a temporary string that the document borrows from.
 ///
 /// # Errors
-/// Another extension, or the content is wrong.
+/// It is neither of them, or the content is wrong.
 pub fn with_document<T>(bytes: &[u8], path: &Path, f: impl FnOnce(Document<'_>) -> T) -> Result<T> {
     let read_error = |message| Error::Read { path: path.to_path_buf(), message };
-    if has_extension(path, "hkx") {
+    let kind = Content::of(bytes).or_else(|| Content::of_extension(path));
+    let kind = kind.ok_or_else(|| Error::UnknownFormat { path: path.to_path_buf() })?;
+    if kind == Content::Hkx {
         let document = read_bytes(bytes).map_err(|error| read_error(error.to_string()))?;
         return Ok(f(document));
     }
-    if has_extension(path, "xml") {
-        let text = auto_charset::decode_str_to_utf8(bytes).map_err(|error| read_error(error.to_string()))?;
-        let document = read_xml(&text).map_err(|error| read_error(error.to_string()))?;
-        return Ok(f(document));
+    let text = auto_charset::decode_str_to_utf8(bytes).map_err(|error| read_error(error.to_string()))?;
+    let document = read_xml(&text).map_err(|error| read_error(error.to_string()))?;
+    Ok(f(document))
+}
+
+/// What the bytes of a file are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Content {
+    Hkx,
+    Xml,
+}
+
+impl Content {
+    /// The first 4 bytes of an hkx, and of a tag file: the reader tells that it does not support the latter.
+    const HKX_MAGICS: [[u8; 4]; 2] = [[0x57, 0xE0, 0xE0, 0x57], [0x1E, 0x0D, 0xB0, 0xCA]];
+    /// UTF-8, UTF-16 LE and UTF-16 BE.
+    const BYTE_ORDER_MARKS: [&[u8]; 3] = [&[0xEF, 0xBB, 0xBF], &[0xFF, 0xFE], &[0xFE, 0xFF]];
+
+    /// `None`: it begins as neither of them.
+    fn of(bytes: &[u8]) -> Option<Self> {
+        if Self::HKX_MAGICS.iter().any(|magic| bytes.starts_with(magic)) {
+            return Some(Self::Hkx);
+        }
+        let text = Self::BYTE_ORDER_MARKS.iter().find_map(|mark| bytes.strip_prefix(*mark)).unwrap_or(bytes);
+        // `<` in UTF-16 BE has a zero before it.
+        let first = text.iter().find(|byte| **byte != 0 && !byte.is_ascii_whitespace());
+        (first == Some(&b'<')).then_some(Self::Xml)
     }
-    Err(Error::UnsupportedExtension { path: path.to_path_buf() })
+
+    fn of_extension(path: &Path) -> Option<Self> {
+        if has_extension(path, "hkx") {
+            return Some(Self::Hkx);
+        }
+        has_extension(path, "xml").then_some(Self::Xml)
+    }
 }
 
 /// Writes a document. `path` is only shown in errors.
@@ -174,7 +209,8 @@ fn convert_file(input: &Path, output: Option<&Path>, format: Format) -> Result<(
     let converted = with_document(&bytes, input, |mut document| {
         // Objects of hkx have no names. The ones of hkxcmd are those that the patches of mods use.
         // A file that hkxcmd cannot number keeps the numbers of the file order.
-        if format == Format::Xml && has_extension(input, "hkx") && hkxcmd_ids::assign_ids(&mut document).is_ok() {
+        let is_hkx = Content::of(&bytes) == Some(Content::Hkx);
+        if format == Format::Xml && is_hkx && hkxcmd_ids::assign_ids(&mut document).is_ok() {
             return Ok(to_xml(&document, input)?.into_bytes());
         }
         to_bytes(&mut document, format, input)
@@ -249,9 +285,29 @@ mod tests {
     }
 
     #[test]
-    fn other_extensions_are_an_error() {
-        let result = with_document(b"", Path::new("a.json"), |_| ());
-        assert!(matches!(result, Err(Error::UnsupportedExtension { .. })));
+    fn the_content_tells_the_format_before_the_extension() {
+        let read =
+            |bytes: &[u8], path: &str| with_document(bytes, Path::new(path), |document| document.objects().count());
+        let hkx = with_document(XML.as_bytes(), Path::new("a.hkx"), |mut document| {
+            to_bytes(&mut document, Format::Amd64, Path::new("a.hkx")).unwrap()
+        });
+        let hkx = hkx.unwrap();
+        for path in ["a.hkx", "a.xml", "a.bin", "a"] {
+            assert_eq!(read(&hkx, path).unwrap(), 2, "hkx named {path}");
+            assert_eq!(read(XML.as_bytes(), path).unwrap(), 2, "XML named {path}");
+        }
+
+        let utf16 = [0xFE, 0xFF, 0, b'\n', 0, b'<'];
+        assert_eq!(Content::of(&utf16), Some(Content::Xml));
+        assert_eq!(Content::of(b"\xEF\xBB\xBF <"), Some(Content::Xml));
+    }
+
+    #[test]
+    fn what_begins_as_neither_is_an_error() {
+        let error = |path: &str| with_document(b"DMANIM01", Path::new(path), |_| ()).unwrap_err();
+        assert!(matches!(error("a.bin"), Error::UnknownFormat { .. }));
+        assert!(error("a.hkx").to_string().contains("not an hkx file"), "{}", error("a.hkx"));
+        assert!(matches!(error("a.xml"), Error::Read { .. }));
     }
 
     /// Patches of Nemesis are made by comparing lines with its templates. So the same objects have the same text.

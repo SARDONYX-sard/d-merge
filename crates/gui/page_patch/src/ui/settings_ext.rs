@@ -327,6 +327,7 @@ const NATIVE_FIELDS: &[NativeField] = native_fields![
     behavior.generate_fnis_esp,
     behavior.skeleton_arm_fix,
     behavior.apply_user_patch,
+    behavior.health_check,
     behavior.parser_mode,
     behavior.template_dir,
     view_state,
@@ -629,11 +630,11 @@ mod tests {
     }
 
     #[test]
-    fn preview_2_8_0_only_lacks_the_new_user_patch_option() {
+    fn preview_2_8_0_only_lacks_the_options_added_since() {
         let text = include_str!("../../../gui_shared/src/settings/fixtures/2.8.0.json");
         let rows = native_rows(&sonic_rs::from_str(text).unwrap());
         let missing: Vec<_> = rows.iter().filter(|row| row.value.is_err()).map(|row| row.key).collect();
-        assert_eq!(missing, ["behavior.apply_user_patch"]);
+        assert_eq!(missing, ["behavior.apply_user_patch", "behavior.health_check"]);
     }
 
     #[test]

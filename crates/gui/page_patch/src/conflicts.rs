@@ -1557,6 +1557,7 @@ mod tests {
                 let collector = Arc::clone(&collector);
                 Some(Box::new(move |patches| collector.inspect(patches)))
             },
+            output_inspector: None,
         };
         let start = Instant::now();
         let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();

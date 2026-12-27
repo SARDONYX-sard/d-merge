@@ -27,6 +27,7 @@ tracing     = { workspace = true }
 
 # workspace members
 fast_hash            = { workspace = true }
+behavior_health      = { workspace = true }
 behavior_merge       = { workspace = true, features = ["tracing"] }
 behavior_merge_types = { workspace = true } # the patches the conflict check looks at
 array_patch          = { workspace = true }

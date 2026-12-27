@@ -71,17 +71,18 @@ hkx          = { git = "https://github.com/SARDONYX-sard/serde-hkx-enhanced", re
 hkxcmd_ids   = { git = "https://github.com/SARDONYX-sard/serde-hkx-enhanced", rev = "c62a6ec8d14c242c91571318dc129529465d7cd9", default-features = false }
 
 ## egui_widgets
-egui_code_editor = { git = "https://github.com/SARDONYX-sard/egui_widgets", rev = "f4488f06f709cf625506c3ad26297a8e79885346", features = ["vim"] }
-egui_dock_area   = { git = "https://github.com/SARDONYX-sard/egui_widgets", rev = "f4488f06f709cf625506c3ad26297a8e79885346" }
-egui_tree        = { git = "https://github.com/SARDONYX-sard/egui_widgets", rev = "f4488f06f709cf625506c3ad26297a8e79885346" }
-egui_glass       = { git = "https://github.com/SARDONYX-sard/egui_widgets", rev = "f4488f06f709cf625506c3ad26297a8e79885346" }
-egui_widgets     = { git = "https://github.com/SARDONYX-sard/egui_widgets", rev = "f4488f06f709cf625506c3ad26297a8e79885346" }
+egui_code_editor = { git = "https://github.com/SARDONYX-sard/egui_widgets", rev = "34ab9b2ad73aa98644cf893dde6c6e35f3649b23", features = ["vim"] }
+egui_dock_area   = { git = "https://github.com/SARDONYX-sard/egui_widgets", rev = "34ab9b2ad73aa98644cf893dde6c6e35f3649b23" }
+egui_tree        = { git = "https://github.com/SARDONYX-sard/egui_widgets", rev = "34ab9b2ad73aa98644cf893dde6c6e35f3649b23" }
+egui_glass       = { git = "https://github.com/SARDONYX-sard/egui_widgets", rev = "34ab9b2ad73aa98644cf893dde6c6e35f3649b23" }
+egui_widgets     = { git = "https://github.com/SARDONYX-sard/egui_widgets", rev = "34ab9b2ad73aa98644cf893dde6c6e35f3649b23" }
 
 # dev-dependencies
 pretty_assertions = "1.4.1" # Color diff assertion
 # quick_tracing     = { version = "0.1.5", features = ["derive"] } # Easy logging
 
 # workspace members
+behavior_health      = { path = "./crates/core/behavior_health" }
 behavior_merge       = { path = "./crates/core/behavior_merge" }
 behavior_merge_types = { path = "./crates/core/behavior_merge_types" }
 fast_hash            = { path = "./crates/core/fast_hash" }

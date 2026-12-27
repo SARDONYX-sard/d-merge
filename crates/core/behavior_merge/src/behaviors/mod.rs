@@ -19,7 +19,7 @@ use crate::{
             types::{OwnedPatchMap, OwnedPatches, PatchCollection},
         },
     },
-    config::{CollectedPatches, Config, Status},
+    config::{CollectedPatches, Config, Output, Status},
     errors::{BehaviorGenerationError, Error, Result, writer::write_errors},
 };
 
@@ -84,7 +84,14 @@ pub async fn behavior_gen(patches: PatchMaps, config: Config) -> Result<()> {
     rayon::scope(|s| {
         // What FNIS converts is for the game: not needed if nothing is generated.
         if config.patch_inspector.is_none() {
-            s.spawn(|_| fnis_convert_errors = io_job_runner.convert());
+            s.spawn(|_| {
+                if let Some(inspect) = &config.output_inspector {
+                    for path in io_job_runner.oar_animations() {
+                        inspect(Output::OarAnimation { path: path.strip_prefix(&config.output_dir).unwrap_or(path) });
+                    }
+                }
+                fnis_convert_errors = io_job_runner.convert();
+            });
         }
         s.spawn(|_| {
             anim_data_errors = apply_anim_data_patches(owned_anim_data_patches, &config, fnis_anim_data_patches);

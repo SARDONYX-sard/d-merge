@@ -15,6 +15,7 @@ rust-version.workspace = true
 [dependencies]
 fast_hash = { workspace = true }
 hashbrown = { workspace = true } # `PriorityMap`
+hkx       = { workspace = true }
 phf       = { workspace = true, features = ["macros"] }
 rayon     = { workspace = true }
 serde     = { workspace = true }

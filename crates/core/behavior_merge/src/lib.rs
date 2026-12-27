@@ -10,8 +10,8 @@ pub mod errors;
 // Imported at the root so paths read `crate::config::..`, as before the crate split.
 use behavior_merge_types::config;
 pub use behavior_merge_types::{
-    CollectedPatches, Config, DebugOptions, HiddenPatch, HiddenPatches, OutPutTarget, ParserMode, PatchInspectorFn,
-    PatchMaps, PriorityMap, Status, StatusReporterFn,
+    CollectedPatches, Config, DebugOptions, HiddenPatch, HiddenPatches, OutPutTarget, Output, OutputInspectorFn,
+    ParserMode, PatchInspectorFn, PatchMaps, PriorityMap, Status, StatusReporterFn,
 };
 
 pub use crate::behaviors::behavior_gen;

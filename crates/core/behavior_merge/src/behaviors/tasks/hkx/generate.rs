@@ -12,6 +12,7 @@ use super::names::{check_lengths, id_maps};
 use crate::{
     Config, OutPutTarget,
     behaviors::tasks::{patches::types::BehaviorIndexes, templates::key::TemplateKey},
+    config::Output,
     errors::{FailedIoSnafu, HkxWriteSnafu, NamesSnafu, Result},
 };
 
@@ -50,8 +51,8 @@ pub(crate) fn write_behavior(
         None => IdMaps::default(),
     };
 
+    let mut document = behavior.into_document();
     let hkx_bytes = {
-        let mut document = behavior.into_document();
         document.sort_for_bytes(); // NOTE: If we don't sort hkx by dependency order, a T/A pose will occur.
         let header = match config.output_target {
             OutPutTarget::SkyrimLe => Header::skyrim_le(),
@@ -62,6 +63,10 @@ pub(crate) fn write_behavior(
 
     output_path.set_extension("hkx");
     fs::write(&output_path, hkx_bytes).with_context(|_| FailedIoSnafu { path: output_path.clone() })?;
+
+    if let Some(inspect) = &config.output_inspector {
+        inspect(Output::Hkx { path: inner_path, document: &document });
+    }
 
     #[cfg(feature = "tracing")]
     tracing::info!("Generated: {}", output_path.display());

@@ -132,6 +132,7 @@ impl PatchView<'_> {
             ),
             (&mut self.ctx.settings.behavior.skeleton_arm_fix, I18nKey::ArmFixLabel, I18nKey::ArmFixHover),
             (&mut self.ctx.settings.behavior.apply_user_patch, I18nKey::UserPatchApply, I18nKey::UserPatchApplyHover),
+            (&mut self.ctx.settings.behavior.health_check, I18nKey::HealthCheckLabel, I18nKey::HealthCheckHover),
             (&mut self.ctx.settings.behavior.auto_run, I18nKey::AutoRun, I18nKey::AutoRunHover),
         ] {
             ui.add(Checkbox::new(value, self.ctx.i18n.t(label))).on_hover_markdown(self.ctx.i18n.t(hover));

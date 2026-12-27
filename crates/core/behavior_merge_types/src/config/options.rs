@@ -1,6 +1,6 @@
 use std::{fmt, path::PathBuf};
 
-use crate::config::{HiddenPatches, PatchInspectorFn, Status, StatusReporterFn};
+use crate::config::{HiddenPatches, OutputInspectorFn, PatchInspectorFn, Status, StatusReporterFn};
 
 /// A configuration structure used to specify various directories and a status report callback.
 ///
@@ -85,6 +85,10 @@ pub struct Config {
     ///
     /// What every mod changes is all a conflict check needs.
     pub patch_inspector: PatchInspectorFn,
+
+    /// If set, it is shown what is written, while that is still in memory. A health check counts what is in the
+    /// behaviors with it, and does not have to read them again.
+    pub output_inspector: OutputInspectorFn,
 }
 
 impl Config {

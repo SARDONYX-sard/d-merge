@@ -6,7 +6,7 @@ mod status;
 
 pub use self::{
     hidden::{HiddenPatch, HiddenPatches, HiddenRules},
-    inspector::{CollectedPatches, PatchInspectorFn},
+    inspector::{CollectedPatches, Output, OutputInspectorFn, PatchInspectorFn},
     options::{Config, DebugOptions, OutPutTarget, ParserMode},
     reporter::{ReadingReporter, ReportType, StatusReportCounter},
     status::{Status, StatusReporterFn},
