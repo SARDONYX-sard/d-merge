@@ -471,10 +471,13 @@ pub(crate) fn other_mod_of_pointer<'a>(pointer: &'a str, own_code: &str) -> Opti
     (!code.eq_ignore_ascii_case(own_code)).then_some(code)
 }
 
-/// Checks every `#pointer` of an object: the target exists and has the field's class.
+/// Checks every pointer of an object: it is one, the target exists and has the field's class.
 ///
 /// `class_of` returns a target's class; it must be the field's pointer class or a subclass, e.g.
 /// `variableBindingSet` -> `hkbVariableBindingSet`. Nemesis variables (`$...$`) are not checked.
+///
+/// A pointer is `null` or an object. The parser reads any text as one, so what is neither has to be found
+/// here: `<hkparam name="generator"></hkparam>`, `<hkparam name="generator">000</hkparam>`.
 ///
 /// A new object of another mod (`#amco$17`) must be known too, by referencing that mod: `class_of`
 /// answers for those. If it is not, the message says so. `own_code`: this mod's.
@@ -493,55 +496,74 @@ pub fn check_pointers<'c>(
 
     for (line_no, text) in object.lines().enumerate() {
         let trimmed = text.trim();
-        let mut check = |pointer: &str, field: &Field| {
-            if pointer == "null" || !pointer.starts_with('#') {
-                return;
-            }
-            let Some(expected) = field.class else { return };
-            match class_of(pointer) {
-                None => {
-                    let message = match other_mod_of_pointer(pointer, own_code) {
-                        Some(code) => {
-                            format!("`{pointer}` is an object of the mod `{code}`, which is not referenced.")
-                        }
-                        None => format!("`{pointer}` does not exist."),
-                    };
-                    problems.push(PointerProblem { line: line_no, message });
-                }
-                Some(actual) if !pointer_accepts(field, actual) => problems.push(PointerProblem {
-                    line: line_no,
-                    message: format!("`{}` expects `{}`, but `{pointer}` is `{actual}`.", field.name, expected.name),
-                }),
-                Some(_) => {}
-            }
+        let mut check = |pointers: &str, field: &Field| {
+            let found = pointers.split_whitespace().filter_map(|p| pointer_problem(p, field, own_code, class_of));
+            problems.extend(found.map(|message| PointerProblem { line: split.source_line(line_no), message }));
         };
 
-        if let Some(rest) = trimmed.strip_prefix("<hkparam")
-            && let Some(field) =
-                field_of(objects.last().copied().flatten(), attribute(rest, "name").unwrap_or_default())
-        {
-            let is_pointer = holds_pointers(field);
-            // `<hkparam name="x">#0001</hkparam>` or `<hkparam name="xs" ...>#0001 #0002</hkparam>`
-            if is_pointer && let Some((_, value)) = rest.split_once('>') {
-                let value = value.split("</hkparam>").next().unwrap_or_default();
-                value.split_whitespace().for_each(|p| check(p, field));
+        if let Some(rest) = trimmed.strip_prefix("<hkparam") {
+            let field = field_of(objects.last().copied().flatten(), attribute(rest, "name").unwrap_or_default())
+                .filter(|field| holds_pointers(field));
+            let is_closed = trimmed.contains("</hkparam>");
+            // `<hkparam name="x">#0001</hkparam>`
+            if let Some(field) = field
+                && let Some((_, value)) = rest.split_once('>')
+            {
+                let value = value.split("</hkparam>").next().unwrap_or_default().trim();
+                // An empty array has no pointers. An empty field lacks its one.
+                if value.is_empty() && is_closed && !is_list(field) {
+                    let message = not_a_pointer(value, field);
+                    problems.push(PointerProblem { line: split.source_line(line_no), message });
+                } else if !value.starts_with('<') {
+                    check(value, field);
+                }
             }
-            if !trimmed.contains("</hkparam>") {
-                open_pointer_field.push(is_pointer.then_some(field));
+            if !is_closed && !trimmed.ends_with("/>") {
+                open_pointer_field.push(field);
             }
         } else if trimmed.starts_with("</hkparam>") {
             open_pointer_field.pop();
-        } else if trimmed.starts_with('#')
+        } else if !trimmed.starts_with('<')
             && let Some(Some(field)) = open_pointer_field.last()
         {
-            trimmed.split_whitespace().for_each(|p| check(p, field));
+            check(trimmed, field);
         }
         walk_line(text, &mut objects, &mut fields);
     }
-    for problem in &mut problems {
-        problem.line = split.source_line(problem.line);
-    }
     problems
+}
+
+/// What is wrong with one pointer of `field`, if anything. See [`check_pointers`].
+fn pointer_problem<'c>(
+    pointer: &str,
+    field: &Field,
+    own_code: &str,
+    class_of: &dyn Fn(&str) -> Option<&'c str>,
+) -> Option<String> {
+    if pointer == "null" || pointer.starts_with('$') {
+        return None;
+    }
+    if !pointer.starts_with('#') {
+        return Some(not_a_pointer(pointer, field));
+    }
+    let expected = field.class?;
+    let Some(actual) = class_of(pointer) else {
+        return Some(match other_mod_of_pointer(pointer, own_code) {
+            Some(code) => format!("`{pointer}` is an object of the mod `{code}`, which is not referenced."),
+            None => format!("`{pointer}` does not exist."),
+        });
+    };
+    (!pointer_accepts(field, actual))
+        .then(|| format!("`{}` expects `{}`, but `{pointer}` is `{actual}`.", field.name, expected.name))
+}
+
+fn not_a_pointer(value: &str, field: &Field) -> String {
+    let name = field.name;
+    if value.is_empty() {
+        format!("`{name}` is empty: expected an object (`#0106`) or `null`.")
+    } else {
+        format!("`{value}` is not a pointer: `{name}` expects an object (`#0106`) or `null`.")
+    }
 }
 
 #[cfg(test)]
@@ -680,6 +702,33 @@ mod tests {
         let problems = check_pointers(OBJECT, "m", &class_of);
         let lines: Vec<_> = problems.iter().map(|p| p.line).collect();
         assert_eq!(lines, [1, 3], "{problems:?}"); // wrong class, `#0002` missing
+    }
+
+    /// The parser takes any text for a pointer.
+    #[test]
+    fn what_is_no_pointer_is_a_problem() {
+        let object = |single: &str, element: &str| {
+            format!(
+                "\t\t<hkobject name=\"#1\" class=\"hkbModifierList\" signature=\"0xa4180ca1\">\n\
+                 \t\t\t<hkparam name=\"variableBindingSet\">{single}</hkparam>\n\
+                 \t\t\t<hkparam name=\"modifiers\" numelements=\"1\">\n\t\t\t\t{element}\n\t\t\t</hkparam>\n\
+                 \t\t</hkobject>\n"
+            )
+        };
+        let class_of = |id: &str| (id == "#0105").then_some("hkbEvaluateExpressionModifier");
+        let lines = |text: &str| check_pointers(text, "m", &class_of).iter().map(|p| p.line).collect::<Vec<_>>();
+
+        assert_eq!(lines(&object("null", "#0105")), []);
+        assert_eq!(lines(&object("null", "")), [], "an empty array");
+        assert_eq!(lines(&object("null", "<!-- a -->")), []);
+        assert_eq!(lines(&object("", "#0105")), [1]);
+        assert_eq!(lines(&object("000", "#0105")), [1]);
+        assert_eq!(lines(&object("0105", "#0105")), [1], "without its `#`");
+        assert_eq!(lines(&object("null", "000")), [3]);
+        assert_eq!(lines(&object("null", "#0105 000")), [3]);
+
+        let joined = object("null", "000").replace('\n', " ");
+        assert_eq!(lines(&joined), [0]);
     }
 
     /// The help of the editor for what is typed on one line.
