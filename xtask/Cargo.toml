@@ -16,8 +16,8 @@ rust-version.workspace = true
 serde_json = { workspace = true, features = ["preserve_order"] } # license-tree: `cargo metadata` (no derive: stays light)
 
 # gen
-rayon              = { workspace = true, optional = true }
-serde              = { workspace = true, optional = true }
+rayon = { workspace = true, optional = true }
+serde = { workspace = true, optional = true }
 
 # workspace members (gen)
 behavior_merge_types = { workspace = true, optional = true }
