@@ -22,9 +22,10 @@ use crate::error::Error;
 /// | false  | `{skyrim_data_dir}/Nemesis_EngineExt/mod/*/info.ini`      | full parent path (e.g. `MO2/mod/mod_name/meshes/.../Nemesis_Engine/mod/aaaa`) |
 ///
 /// # FNIS
-/// | is_vfs | glob pattern                                                         | id extracted as     |
-/// |--------|----------------------------------------------------------------------|---------------------|
-/// |  any   | `{skyrim_data_dir}/meshes/**/animations/*/FNIS_*_List.txt` | `<id>` from `animations/<id>` |
+/// | is_vfs | glob pattern                                               | id extracted as                                                          |
+/// |--------|------------------------------------------------------------|--------------------------------------------------------------------------|
+/// | true   | `{skyrim_data_dir}/meshes/**/animations/*/FNIS_*_List.txt` | `<id>` from `animations/<id>`                                            |
+/// | false  | `{skyrim_data_dir}/meshes/**/animations/*/FNIS_*_List.txt` | full parent path (e.g. `MO2/mod/mod_name/meshes/.../animations/FNISZoo`) |
 ///
 /// - `is_vfs`:
 ///   Whether the lookup is done in the virtualized `Data` directory (true) or directly under the mods directory (false).
@@ -46,7 +47,7 @@ pub fn get_all(skyrim_data_dir: &str, is_vfs: bool) -> Result<Vec<ModInfo>, Erro
     let mut mods = Vec::new();
     mods.par_extend(get_all_nemesis(skyrim_data_dir, is_vfs)?);
     mods.par_extend(get_all_nemesis_ext(skyrim_data_dir, is_vfs)?);
-    mods.par_extend(get_all_fnis(skyrim_data_dir)?);
+    mods.par_extend(get_all_fnis(skyrim_data_dir, is_vfs)?);
     Ok(mods)
 }
 
@@ -127,35 +128,44 @@ fn extract_nemesis_id_from_path(path: &Path) -> Option<&str> {
 
 /// FNIS: `<skyrim_data_dir>/meshes/actors/character/animations/*/FNIS_*_List.txt`
 ///
+/// One mod of each namespace that a `Data` directory has, however many creatures it has lists of.
+///
+/// ```text
+/// mods/FNIS Zoo/meshes/actors/bear/animations/FNISZoo/FNIS_FNISZoo_bear_List.txt      one mod: the id is the directory
+/// mods/FNIS Zoo/meshes/actors/canine/animations/FNISZoo/FNIS_FNISZoo_wolf_List.txt    of the first list
+/// ```
+///
 /// # Errors
 /// If invalid glob pattern.
-fn get_all_fnis(skyrim_data_dir: &str) -> Result<Vec<ModInfo>, Error> {
-    use fast_hash::HashSet;
-
-    fn collect_from_fnis_list(fnis_list_pattern: &str) -> Result<HashSet<ModInfo>, Error> {
-        let mods = jwalk_glob::glob_files(fnis_list_pattern)
-            .par_iter()
-            .filter_map(|path| {
-                // <skyrim_data_dir>/meshes/**/animations/<vfs_id>
-                let parent_dir = path.parent()?;
-
-                // get `<vfs_id>`
-                let name = parent_dir.file_name()?.display().to_string();
-                let id = name.clone();
-
-                let mod_info = ModInfo { id, name, mod_type: ModType::Fnis, ..Default::default() };
-                Some(mod_info)
-            })
-            .collect();
-
-        Ok(mods)
-    }
-
+fn get_all_fnis(skyrim_data_dir: &str, is_vfs: bool) -> Result<Vec<ModInfo>, Error> {
     // TkDodgeSE lacks FNIS_*_List.txt and consists solely of animations, making acquisition difficult.
     // It would be easier to distribute the FNIS patch separately as a Nemesis patch.
-    let fnis_list_pattern = format!("{skyrim_data_dir}/meshes/**/animations/*/FNIS_*_List.txt");
-    let mut mods: Vec<_> = collect_from_fnis_list(&fnis_list_pattern)?.into_par_iter().collect();
-    mods.par_sort_unstable_by(|a, b| a.name.cmp(&b.name));
+    let lists = jwalk_glob::glob_files(&format!("{skyrim_data_dir}/meshes/**/animations/*/FNIS_*_List.txt"));
+    // e.g. `D:/MO2/mods/*`: only then does the name of a `Data` directory tell the mod.
+    let is_mods_dir = jwalk_glob::is_glob(skyrim_data_dir);
+
+    let mut seen = fast_hash::HashSet::<_>::default();
+    let mut mods: Vec<_> = lists
+        .iter()
+        .filter_map(|path| {
+            let namespace_dir = path.parent()?;
+            let namespace = namespace_dir.file_name()?;
+            let data_dir = if is_vfs { None } else { stdx::path::dir_with(namespace_dir, "meshes") };
+            if !seen.insert((data_dir, namespace)) {
+                return None;
+            }
+
+            let id = if is_vfs { Path::new(namespace) } else { namespace_dir };
+            let name = data_dir.filter(|_| is_mods_dir).and_then(Path::file_name).unwrap_or(namespace);
+            Some(ModInfo {
+                id: id.display().to_string(),
+                name: name.display().to_string(),
+                mod_type: ModType::Fnis,
+                ..Default::default()
+            })
+        })
+        .collect();
+    mods.par_sort_unstable_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
 
     Ok(mods)
 }
@@ -319,6 +329,37 @@ mod tests {
         dbg!(info.len());
         std::fs::create_dir_all("../../../dummy/debug").unwrap();
         std::fs::write("../../../dummy/debug/get_all_mods_info.log", format!("{info:#?}")).unwrap();
+    }
+
+    #[test]
+    fn a_fnis_mod_is_one_namespace_of_one_data_directory() {
+        const LISTS: [&str; 4] = [
+            "A/meshes/actors/bear/animations/Zoo/FNIS_Zoo_bear_List.txt",
+            "A/meshes/actors/canine/animations/Zoo/FNIS_Zoo_wolf_List.txt",
+            "B/meshes/actors/bear/animations/Zoo/FNIS_Zoo_bear_List.txt",
+            "B/meshes/actors/character/animations/Fly/FNIS_Fly_List.txt",
+        ];
+        let root = std::env::temp_dir().join(format!("mod_info_fnis_{}", std::process::id()));
+        for list in LISTS {
+            let path = root.join(list);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, "").unwrap();
+        }
+
+        let manual = get_all_fnis(&format!("{}/*", root.display()), false).unwrap();
+        let vfs = get_all_fnis(&root.join("B").display().to_string(), true).unwrap();
+        fs::remove_dir_all(&root).unwrap();
+
+        let found: Vec<_> =
+            manual.iter().map(|info| (info.name.as_str(), Path::new(&info.id).strip_prefix(&root).unwrap())).collect();
+        let expected = [
+            ("A", Path::new("A/meshes/actors/bear/animations/Zoo")),
+            ("B", Path::new("B/meshes/actors/bear/animations/Zoo")),
+            ("B", Path::new("B/meshes/actors/character/animations/Fly")),
+        ];
+        assert_eq!(found, expected);
+        let found: Vec<_> = vfs.iter().map(|info| (info.name.as_str(), info.id.as_str())).collect();
+        assert_eq!(found, [("Fly", "Fly"), ("Zoo", "Zoo")]);
     }
 
     #[test]

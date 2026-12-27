@@ -22,6 +22,7 @@ snafu     = { workspace = true }
 
 # workspace members
 jwalk_glob = { workspace = true }
+stdx       = { workspace = true }
 
 [dev-dependencies]
 pretty_assertions = { workspace = true }

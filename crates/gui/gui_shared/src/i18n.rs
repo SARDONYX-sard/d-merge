@@ -1395,6 +1395,8 @@ pub enum I18nKey {
     /// - Nemesis: `Nemesis_Engine/mod/*/info.ini`
     /// - NemesisExt: `Nemesis_EngineExt/mod/*/info.ini`
     /// - FNIS: `meshes/**/animations/*/FNIS_*_List.txt`
+    ///
+    /// In manual mode, more than one mod can have the same FNIS list. Of those that are on, only the one with the highest priority is used.
     ModsListTitleHover,
 
     /// No change

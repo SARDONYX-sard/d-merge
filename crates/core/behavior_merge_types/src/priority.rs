@@ -16,14 +16,16 @@ pub struct PatchMaps {
     /// - value: priority
     pub nemesis_entries: PriorityMap,
     /// FNIS patch path
-    /// - key: namespace (e.g. `FNISFlyer`)
+    /// - key: one of these
+    ///   - namespace: that of any data directory (e.g. `FNISFlyer`)
+    ///   - path of a directory of the namespace: only that of the same data directory, of all its creatures
+    ///     (e.g. `D:/MO2/mods/A/meshes/actors/bear/animations/FNISZoo`)
     /// - value: priority
     ///
     /// # Important notes when using FNIS entries:
     /// 1. FNIS collects all files under `animations/<namespace>` across all mods.
     ///    If running in manual mode (outside of VFS) and multiple versions of the same mod exist,
-    ///    they share the same namespace, which can lead to unintended conflicts such as
-    ///    duplicate animation registrations and other bugs.
+    ///    they share the same namespace. Only the list with the highest priority is read then.
     /// 2. When using FNIS entries, ensure that `config.skyrim_data_dir_glob` includes
     ///    all relevant Skyrim data directories, e.g.:
     ///    - `"MO2/mods/*"`

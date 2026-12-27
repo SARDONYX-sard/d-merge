@@ -124,6 +124,13 @@ mod tests {
         }
         let json = std::fs::read_to_string(std::env::var("HEALTH_SETTINGS").unwrap()).unwrap();
         let File { pages: Pages { patch: mut settings } } = sonic_rs::from_str(&json).unwrap();
+        let is_vfs = settings.behavior.mode == gui_shared::settings::pages::patch::behavior::DataMode::Vfs;
+        let mods = mod_info::get_all(settings.current_skyrim_data_dir(), is_vfs).unwrap(); // As the app does at the start.
+        let mods = gui_shared::settings::pages::patch::mod_item::inherit_reorder_cast(settings.mod_list(), mods);
+        for item in mods.iter().filter(|item| item.mod_type == mod_info::ModType::Fnis) {
+            println!("FNIS: {} on: {} {} `{}`", item.priority, item.enabled, item.name, item.id);
+        }
+        *settings.mod_list_mut() = mods;
         let output = std::env::temp_dir().join(format!("d_merge_health_{}", std::process::id()));
         settings.vfs.output_dir = output.display().to_string();
         settings.manual.output_dir = output.display().to_string();
