@@ -12,14 +12,22 @@ use fast_hash as _;
 use imara_diff as _;
 use nemesis_diff::{View, apply_patches, diff_behavior, normalize, objects, resolve, validate};
 
-/// The template itself has no unknown class / field names (no false positives).
+/// The template itself has no unknown class / field names, no wrong value, and lacks no field (no false positives).
 #[test]
 #[ignore = "needs local mod files"]
 fn template_fields_are_known() {
     let template = std::fs::read_to_string(std::env::var("NEMESIS_DIFF_TEMPLATE").unwrap()).unwrap();
     let problems: Vec<_> = objects(&template)
         .iter()
-        .flat_map(|o| nemesis_diff::check_fields(o.text).into_iter().map(|p| format!("{}: {}", o.id, p.message)))
+        .flat_map(|o| {
+            let nemesis_diff::Structure { tags, fields } = nemesis_diff::check_structure(o.text);
+            let problems = nemesis_diff::check_fields(o.text).into_iter().chain(nemesis_diff::check_values(o.text));
+            tags.into_iter()
+                .chain(fields)
+                .chain(problems)
+                .map(|p| p.message)
+                .map(|message| format!("{}: {message}", o.id))
+        })
         .collect();
     assert!(problems.is_empty(), "{} problems, e.g. {:?}", problems.len(), &problems[..problems.len().min(5)]);
 }

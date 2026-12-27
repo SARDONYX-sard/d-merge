@@ -79,6 +79,19 @@ pub fn parse_nemesis(text: &str) -> std::result::Result<NemesisPatch<'_>, ReadEr
     }
 }
 
+/// Is `content` (what is in the `<hkparam>` of `field`) a value of `field`?
+///
+/// [`parse_nemesis`] stops at the first mistake of a file. This tells about one value, so that a caller can go
+/// on with the next.
+///
+/// # Errors
+/// The byte in `content` the mistake is at, and what it is. e.g. `tru` of a `hkBool` -> `(0, expected `true` or ...)`
+pub fn check_value(field: &'static Field, content: &str) -> std::result::Result<(), (usize, String)> {
+    let text = [content, "</hkparam>"].concat();
+    let mut values = ValueReader { scanner: Scanner::new(&text), dialect: Nemesis };
+    values.field(field).map(drop).map_err(|failure| (failure.position.min(content.len()), failure.message))
+}
+
 struct Nemesis;
 
 impl<'a> Dialect<'a> for Nemesis {

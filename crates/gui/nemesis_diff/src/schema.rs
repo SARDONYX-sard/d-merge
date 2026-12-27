@@ -387,7 +387,7 @@ pub(crate) fn walk_line<'a>(text: &'a str, objects: &mut Vec<Option<&'a str>>, f
     }
 }
 
-fn field_of(class: Option<&str>, name: &str) -> Option<&'static Field> {
+pub(crate) fn field_of(class: Option<&str>, name: &str) -> Option<&'static Field> {
     HK2010.find(class?)?.field(name).map(|(_, field)| field)
 }
 
@@ -702,6 +702,16 @@ mod tests {
         let problems = check_pointers(OBJECT, "m", &class_of);
         let lines: Vec<_> = problems.iter().map(|p| p.line).collect();
         assert_eq!(lines, [1, 3], "{problems:?}"); // wrong class, `#0002` missing
+    }
+
+    /// Its numbers are on lines of their own. The fields after it are still the object's.
+    #[test]
+    fn a_value_of_several_lines_is_no_missing_field() {
+        let object = skeleton("hkbTwistModifier", "#m$0").unwrap();
+        let lines = object.replace("(0.000000 0.000000 0.000000 0.000000)", "\n0.0\n0.0\n1.0\n0.0\n");
+        assert_ne!(object, lines);
+        assert_eq!(missing_fields(&lines), <[&str; 0]>::default());
+        assert_eq!(missing_fields(&lines.replace("isAdditive", "x")), ["isAdditive"]);
     }
 
     /// The parser takes any text for a pointer.

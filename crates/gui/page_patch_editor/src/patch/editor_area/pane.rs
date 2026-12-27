@@ -250,8 +250,7 @@ impl EditorPane {
         } else if behavior.is_ref(id) {
             Vec::new() // not this mod's to fix
         } else {
-            let is_new = behavior.added.contains_key(id);
-            let mut problems = editor::diagnostics::field_diagnostics(&self.text, behavior, is_new, code);
+            let mut problems = editor::diagnostics::field_diagnostics(&self.text, behavior, code);
             let index = editor::ids::IdIndex::new(behavior);
             problems.extend(editor::ids::id_diagnostics(&self.text, id, &index));
             problems.extend(editor::used_names::UsedNames::new(behavior, off_mods).diagnostics(&self.text));

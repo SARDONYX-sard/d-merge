@@ -33,7 +33,7 @@ use self::{error::Result, place::Step};
 pub use self::{
     error::{PatchError, Reason},
     literal::Literal,
-    nemesis::{NemesisPatch, parse_nemesis},
+    nemesis::{NemesisPatch, check_value, parse_nemesis},
     place::{End, Place},
     text::{element_text, field_text, object_text},
 };

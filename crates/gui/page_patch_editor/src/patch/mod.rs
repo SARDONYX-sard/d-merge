@@ -814,7 +814,7 @@ mod tests {
         let patch = time!("patch", behavior.patch("m", &id)).unwrap();
         let check = time!("validate", behavior.validate(&id, &patch));
         println!("  valid: {}", check.is_ok());
-        time!("field_diagnostics", editor::diagnostics::field_diagnostics(&edited, &behavior, false, "m"));
+        time!("field_diagnostics", editor::diagnostics::field_diagnostics(&edited, &behavior, "m"));
         time!("Preview::new", editor::preview::Preview::new(&patch));
         time!("inline_diff", egui_code_editor::InlineDiff::between(&text, &edited));
         time!("apply_changes", names.apply_changes(&behavior, std::slice::from_ref(&id)));
@@ -825,7 +825,7 @@ mod tests {
         let bad_patch = time!("broken: patch", behavior.patch("m", &id)).unwrap();
         let bad = time!("broken: validate", behavior.validate(&id, &bad_patch));
         println!("  valid: {}, error of {} bytes", bad.is_ok(), bad.as_ref().err().map_or(0, |err| err.message.len()));
-        time!("broken: diagnostics", editor::diagnostics::field_diagnostics(&broken, &behavior, false, "m"));
+        time!("broken: diagnostics", editor::diagnostics::field_diagnostics(&broken, &behavior, "m"));
         time!("broken: names", names.apply_changes(&behavior, std::slice::from_ref(&id)));
         behavior.set_text(&id, &edited);
         time!("fixed: names", names.apply_changes(&behavior, std::slice::from_ref(&id)));

@@ -99,7 +99,7 @@ fn object_problems(checker: Checker<'_>, object: &ObjectText<'_>) -> Option<Obje
     let mut found: Vec<Diagnostic> = if behavior.is_anim() {
         Vec::new()
     } else {
-        let mut found = diagnostics::field_diagnostics(text, behavior, object.is_new, code);
+        let mut found = diagnostics::field_diagnostics(text, behavior, code);
         found.extend(ids::id_diagnostics(text, id, id_index));
         found.extend(used_names.diagnostics(text));
         found
@@ -416,5 +416,53 @@ mod tests {
         assert!(work.revert_or_delete(0, "#m$0"));
         problems.refresh_in(&mut work, 0, "#m$0");
         assert!(is_dangling(&problems), "{:?}", problems.list);
+    }
+
+    /// Debug aid on a real mod (`PATCH_EDITOR_MOD`, its root): how many problems of each message it has. A
+    /// message that many mods have is likely a mistake of a check. Then a value is emptied and put back.
+    #[test]
+    #[ignore = "needs a real mod"]
+    fn problems_of_a_real_mod() {
+        let selected = std::env::var("PATCH_EDITOR_MOD").unwrap();
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../resource/assets/templates");
+        let mut work = Work::default();
+        let codes = std::fs::read_dir(Path::new(&selected).join("Nemesis_Engine/mod")).unwrap().flatten();
+        for code_dir in codes.map(|entry| entry.path()).filter(|path| path.is_dir()) {
+            let Ok((workspace, code, _)) = crate::patch::workspace::Workspace::import(&code_dir, &root) else {
+                continue;
+            };
+            work.workspace = workspace;
+            work.place.mod_code.clone_from(&code);
+            work.place.loaded_for = Some(code);
+            work.reset_names();
+            let mut problems = Problems::default();
+            problems.diagnose(&work);
+
+            for group in problems.list.iter().flatten() {
+                let path = &work.workspace.behaviors[group.behavior].meshes_path;
+                for problem in &group.problems {
+                    let message = problem.message.lines().next().unwrap_or_default();
+                    println!("PROBLEM {:?} {path} {} {}: {message}", problem.severity, group.id, problem.line);
+                }
+            }
+
+            let before = problems.counts();
+            for active in 0..work.workspace.behaviors.len() {
+                let behavior = &work.workspace.behaviors[active];
+                let is_graph_data =
+                    |object: &ObjectText<'_>| object.text.contains("\"flags\">0<") && !behavior.is_ref(object.id);
+                let Some(object) = behavior.texts().find(is_graph_data).filter(|_| !behavior.is_anim()) else {
+                    continue;
+                };
+                let (id, text) = (object.id.to_owned(), object.text.to_owned());
+                for (text, more) in [(text.replacen("\"flags\">0<", "\"flags\"><", 1), 1), (text, 0)] {
+                    work.workspace.behaviors[active].set_text(&id, &text);
+                    work.object_changed(active, &id);
+                    problems.refresh_in(&mut work, active, &id);
+                    let expected = before.map(|(errors, warnings)| (errors + more, warnings));
+                    assert_eq!(problems.counts(), expected, "{id}: only what was edited");
+                }
+            }
+        }
     }
 }

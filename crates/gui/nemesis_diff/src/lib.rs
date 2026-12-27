@@ -31,7 +31,9 @@ mod kept_array;
 mod layout;
 mod rewrite;
 pub mod schema;
+mod structure;
 mod tags;
+mod values;
 pub mod vars;
 
 use std::{borrow::Cow, fmt::Write as _, ops::Range};
@@ -44,7 +46,9 @@ pub use self::{
     hunks::{Hunk, line_changes},
     kept_array::{is_in_kept_array, open_kept_arrays},
     layout::laid_out_like,
+    structure::{Structure, check_structure},
     tags::Split,
+    values::check_values,
 };
 use self::{
     hunks::{Lines, Side},
