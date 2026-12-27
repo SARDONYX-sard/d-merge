@@ -86,7 +86,7 @@ fn replace(work: &mut Work, active: usize, search: &SearchView, only: Option<usi
     };
     for (id, text) in replaced {
         work.workspace.behaviors[active].set_text(&id, &text);
-        work.object_changed(&id);
+        work.object_changed(active, &id);
         work.note_pandora_edit(active, &id);
     }
 }

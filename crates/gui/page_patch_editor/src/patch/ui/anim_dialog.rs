@@ -518,7 +518,7 @@ impl DuplicateForm {
 pub(in crate::patch) fn duplicate_files(work: &mut Work, active: usize, (files, to): (&[String], &str)) {
     let made = data::duplicate_to(&mut work.workspace.behaviors[active], files, to);
     for id in &made {
-        work.object_changed(id);
+        work.object_changed(active, id);
     }
 }
 
@@ -532,7 +532,7 @@ impl NewClipsForm {
             sel.selected = Some(first.as_str().into());
         }
         for id in &added {
-            work.object_changed(id);
+            work.object_changed(sel.active, id);
         }
     }
 }

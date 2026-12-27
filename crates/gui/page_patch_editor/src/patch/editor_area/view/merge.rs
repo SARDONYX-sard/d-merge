@@ -68,7 +68,7 @@ impl EditorPane {
             self.text = merged.text;
             work.workspace.behaviors[active].set_text(id, &self.text);
             self.preview = None;
-            work.object_changed(id);
+            work.object_changed(active, id);
             self.focus = Some(FocusAt::Line(merged.line));
         }
 

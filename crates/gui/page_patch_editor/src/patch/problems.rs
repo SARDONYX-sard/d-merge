@@ -274,6 +274,26 @@ mod tests {
         assert_eq!(problems.counts(), Some((3, 0)), "a new mistake comes in");
     }
 
+    /// Two editor groups show two behaviors, each asked for in every frame: neither's names are built again
+    /// for the other's, and the work is not checked again. An edit is taken in by its own behavior only.
+    #[test]
+    fn two_behaviors_shown_at_once_are_read_once() {
+        let mut work = work();
+        work.workspace.behaviors.push(clip_data());
+        let (first, second) = (work.names(0), work.names(1));
+        let (reloads, edits) = (work.reloads(), work.edits());
+        assert!(std::rc::Rc::ptr_eq(&first, &work.names(0)) && std::rc::Rc::ptr_eq(&second, &work.names(1)));
+        assert_eq!((work.reloads(), work.edits()), (reloads, edits));
+
+        let new = "Male~1/New~m$0.txt";
+        work.workspace.behaviors[1].added.insert(new.to_owned(), "New\nm$0\n1\n0\n0\n0\n".to_owned());
+        work.object_changed(1, new);
+        assert!(std::rc::Rc::ptr_eq(&first, &work.names(0)), "not edited");
+        assert!(!std::rc::Rc::ptr_eq(&second, &work.names(1)));
+        assert!(work.names(1).graph.node_of(new).is_some());
+        assert_eq!(work.reloads(), reloads, "an edit is no reload");
+    }
+
     /// Always `Strict`: a wrong count (`7` triggers, none listed) is an error, though the patch page
     /// may be `Lenient`.
     #[test]
@@ -356,7 +376,7 @@ mod tests {
         assert!(is_warned(&problems), "{:?}", problems.list);
 
         work.workspace.behaviors[0].set_text("#0100", &root.replace(">0<", ">#m$0<"));
-        work.object_changed("#0100");
+        work.object_changed(0, "#0100");
         problems.refresh_in(&mut work, 0, "#0100");
         assert!(!is_warned(&problems), "{:?}", problems.list);
     }

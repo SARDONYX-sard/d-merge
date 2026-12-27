@@ -174,9 +174,10 @@ impl Work {
         removed
     }
 
-    /// The text of object `id` changed, or it was added or deleted: `names` takes that one in.
-    pub(in crate::patch) fn object_changed(&mut self, id: &str) {
-        self.names.changed(id);
+    /// The text of object `id` of behavior `active` changed, or it was added or deleted: `names` takes
+    /// that one in.
+    pub(in crate::patch) fn object_changed(&mut self, active: usize, id: &str) {
+        self.names.changed(active, id);
         self.mark_dirty();
     }
 
@@ -192,9 +193,6 @@ impl Work {
     ///
     /// Asked for every frame: an `Rc`, so the thousands of strings are not copied each time.
     pub(in crate::patch) fn names(&mut self, active: usize) -> Rc<Names> {
-        if !self.names.is_of(active) {
-            self.reset_names(); // another behavior: what was found of this one goes too
-        }
         self.names.get(active, &self.workspace.behaviors[active])
     }
 
@@ -220,7 +218,7 @@ impl Work {
             }
             let (changed, _) = behavior.apply_pandora_doc();
             for changed in changed {
-                self.object_changed(&changed);
+                self.object_changed(active, &changed);
             }
         }
     }
@@ -243,7 +241,7 @@ impl Work {
     pub(in crate::patch) fn new_object(&mut self, active: usize, from: Option<&str>) -> String {
         let code = self.place.mod_code.trim();
         let id = self.workspace.behaviors[active].add_object(code, from);
-        self.object_changed(&id);
+        self.object_changed(active, &id);
         id
     }
 
@@ -254,7 +252,7 @@ impl Work {
         behavior.edits.remove(id);
         let is_pandora_doc = id == PANDORA_DOC && behavior.pandora_doc.take().is_some();
         let gone = behavior.added.remove(id).is_some() || is_pandora_doc;
-        self.object_changed(id);
+        self.object_changed(active, id);
         gone
     }
 }

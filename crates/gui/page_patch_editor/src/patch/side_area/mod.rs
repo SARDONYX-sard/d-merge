@@ -330,7 +330,7 @@ impl SideArea {
             asks.push(SideAsk::OpenLocation(id, line));
         }
         for id in out.changed {
-            work.object_changed(&id);
+            work.object_changed(active, &id);
         }
         asks
     }

@@ -836,6 +836,129 @@ mod tests {
         });
     }
 
+    /// What a frame costs with a long object open (some 2,600 lines) and its preview following: idle, going
+    /// down, resizing, hovering, dragging the minimap; each without the preview too.
+    ///
+    /// `cargo test -p page_patch_editor --profile release-no-lto -- --ignored --nocapture time_frames`
+    ///
+    /// Of a real mod with `PATCH_EDITOR_MOD` (its root), which has to change that object.
+    #[test]
+    #[ignore = "needs the template files of the repository; prints timings"]
+    fn time_frames_of_a_long_object() {
+        use std::time::{Duration, Instant};
+
+        const FRAMES: u16 = 40;
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../resource/assets/templates/meshes/actors/character/behaviors/1hm_behavior.hkx");
+        let template = workspace::Behavior::open(&path).unwrap();
+        let object = template.template.iter().find(|object| object.id == "#0087").unwrap();
+        let (id, text) = (object.id.to_owned(), object.text.to_owned());
+        println!("{id} {} {} lines", object.class, text.lines().count());
+        let edited = text.replacen("VARIABLE_TYPE_REAL", "VARIABLE_TYPE_BOOL", 1);
+
+        for show_preview in [true, false] {
+            let mut tool = PatchTool::default();
+            if let Ok(selected) = std::env::var("PATCH_EDITOR_MOD") {
+                let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../resource/assets/templates");
+                (tool.work.workspace, tool.work.place.mod_code, _) =
+                    Workspace::import(Path::new(&selected), &root).unwrap();
+                let behaviors = &tool.work.workspace.behaviors;
+                tool.sel.active = behaviors.iter().position(|b| b.meshes_path.contains("1hm_behavior")).unwrap();
+            } else {
+                let mut behavior = workspace::Behavior::open(&path).unwrap();
+                behavior.set_text(&id, &edited);
+                tool.work.workspace.behaviors = vec![behavior];
+            }
+            let view = WorkspaceView { show_preview, follow_preview: true, tree_view: true, ..Default::default() };
+            tool.editor.read_view(&view);
+            tool.side.read_view(&view);
+            tool.work.place.loaded_for = Some("test".to_owned());
+            tool.sel.selected = Some(id.as_str().into());
+            let (ctx, i18n) = (egui::Context::default(), I18nMap::new());
+            let mut now = 0.0;
+            let mut frame = |width: f32, events: Vec<egui::Event>| {
+                now += 1.0 / 60.0;
+                let screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 830.0)));
+                let raw = egui::RawInput { events, time: Some(now), screen_rect, ..Default::default() };
+                let start = Instant::now();
+                tool.problems.diagnose(&tool.work);
+                let output =
+                    ctx.run_ui(raw, |ui| tool.draw(ui, &i18n, &mut Notification::default(), ModChoices::default()));
+                let drawn = start.elapsed();
+                let shapes = output.shapes.len();
+                let start = Instant::now();
+                let meshes = ctx.tessellate(output.shapes, output.pixels_per_point);
+                let tessellated = start.elapsed();
+                // The backend uploads and draws each mesh on its own: many small ones are slow.
+                let vertices: usize = meshes
+                    .iter()
+                    .map(|mesh| match &mesh.primitive {
+                        egui::epaint::Primitive::Mesh(mesh) => mesh.vertices.len(),
+                        _ => 0,
+                    })
+                    .sum();
+                (drawn, tessellated, (shapes, meshes.len(), vertices))
+            };
+            let mut time = |label: &str, events: &dyn Fn(u16) -> Vec<egui::Event>| {
+                // Another width each frame: every panel in it too, as when the border of one is dragged.
+                let width = |at: u16| if label == "resize" { f32::from(at).mul_add(-2.0, 1690.0) } else { 1690.0 };
+                let mut all: Vec<(Duration, Duration, (usize, usize, usize))> =
+                    (0..FRAMES).map(|at| frame(width(at), events(at))).collect();
+                all.sort_unstable();
+                let (median, worst) = (all[all.len() / 2], all[all.len() - 1]);
+                println!("preview {show_preview:<6}{label:<10}median {median:>10.2?}  worst {worst:>10.2?}");
+            };
+            let button = |pos, pressed| egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            let down = egui::Event::Key {
+                key: egui::Key::ArrowDown,
+                physical_key: None,
+                pressed: true,
+                repeat: true,
+                modifiers: egui::Modifiers::NONE,
+            };
+            let text_at = egui::pos2(700.0, 400.0);
+
+            time("opening", &|_| vec![]);
+            time("idle", &|_| vec![]);
+            time("click", &|at| match at {
+                0 => vec![egui::Event::PointerMoved(text_at), button(text_at, true)],
+                1 => vec![button(text_at, false)],
+                _ => vec![],
+            });
+            time("down", &|_| vec![down.clone()]);
+            let end = egui::Event::Key {
+                key: egui::Key::End,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::COMMAND,
+            };
+            let up = egui::Event::Key {
+                key: egui::Key::ArrowUp,
+                physical_key: None,
+                pressed: true,
+                repeat: true,
+                modifiers: egui::Modifiers::NONE,
+            };
+            time("end, up", &|at| if at == 0 { vec![end.clone()] } else { vec![up.clone()] });
+            time("resize", &|_| vec![]);
+            time("hover", &|at| vec![egui::Event::PointerMoved(text_at + egui::vec2(0.0, f32::from(at / 25) * 60.0))]);
+            let map_x = if show_preview { 990.0 } else { 1650.0 };
+            time("minimap", &|at| {
+                let pos = egui::pos2(map_x, f32::from(at).mul_add(10.0, 200.0));
+                let moved = egui::Event::PointerMoved(pos);
+                if at == 0 { vec![moved, button(pos, true)] } else { vec![moved] }
+            });
+            let (opened, _) = tool.editor.opened().unwrap_or_default();
+            assert_eq!(opened, id);
+        }
+    }
+
     /// Debug aid on a real mod (`PATCH_EDITOR_MOD`, its root): draws every changed object, and shows
     /// where each is in the tree. A panic names the object being drawn.
     #[test]

@@ -196,7 +196,7 @@ impl Panels {
 
         let code = work.place.mod_code.trim().to_owned();
         let Some(id) = work.workspace.behaviors[sel.active].add_class(&code, &class) else { return };
-        work.object_changed(&id);
+        work.object_changed(sel.active, &id);
         sel.selected = Some(id.into());
         self.class_picker.close();
     }

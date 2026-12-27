@@ -1,4 +1,4 @@
-//! What the panels and the completion know about the active behavior: its events, variables and
+//! What the panels and the completion know about a behavior: its events, variables and
 //! the pointers between its objects. Kept up to date object by object.
 //!
 //! e.g., typing in `#0106` re-reads that one object; `hkbBehaviorGraphStringData`, which holds the
@@ -8,6 +8,7 @@
 
 use std::rc::Rc;
 
+use fast_hash::HashMap;
 use nemesis_diff::vars;
 
 use crate::{
@@ -16,52 +17,54 @@ use crate::{
     workspace::{Behavior, STRING_DATA},
 };
 
-/// The [`Names`] of the active behavior, kept up to date object by object.
+/// The [`Names`] of the behaviors asked for, each kept up to date object by object.
 ///
 /// ```text
-/// cache.changed("#0106")       an object was edited, added or deleted: only it is read again
+/// cache.changed(0, "#0106")    an object of behavior 0 was edited, added or deleted: only it is read again
 /// cache.get(0, &behavior)      the names of behavior 0: built, or the changes taken in
 /// cache.reset()                the behaviors themselves changed (loaded, closed): built again
 /// ```
 /// Asked for every frame: an `Rc`, so the thousands of strings are not copied each time.
+///
+/// Of each behavior, not of the last one only: two editor groups ask for two behaviors in every frame,
+/// and to build the names of one reads all of its objects.
 #[derive(Debug, Default)]
 pub struct NamesCache {
-    /// `(behavior, its names)`.
-    of: Option<(usize, Rc<Names>)>,
-    /// Objects changed since `of` last looked.
+    /// By the behavior's index.
+    of: HashMap<usize, Cached>,
+}
+
+#[derive(Debug)]
+struct Cached {
+    names: Rc<Names>,
+    /// Objects changed since `names` last looked.
     changed: Vec<String>,
 }
 
 impl NamesCache {
     /// The names of behavior `index` (`behavior`), with the changes since the last call taken in.
     pub fn get(&mut self, index: usize, behavior: &Behavior) -> Rc<Names> {
-        if !self.is_of(index) {
-            self.reset();
-        }
-        let (_, names) = self.of.get_or_insert_with(|| (index, Rc::new(Names::new(behavior))));
-        if !self.changed.is_empty() {
-            Rc::make_mut(names).apply_changes(behavior, &self.changed);
-            self.changed.clear();
+        let build = || Cached { names: Rc::new(Names::new(behavior)), changed: Vec::new() };
+        let Cached { names, changed } = self.of.entry(index).or_insert_with(build);
+        if !changed.is_empty() {
+            Rc::make_mut(names).apply_changes(behavior, changed);
+            changed.clear();
         }
         Rc::clone(names)
     }
 
-    /// Are these the names of behavior `index` (or none built yet)?
-    pub fn is_of(&self, index: usize) -> bool {
-        self.of.as_ref().is_none_or(|(of, _)| *of == index)
-    }
-
-    /// Object `id` was edited, added or deleted.
-    pub fn changed(&mut self, id: &str) {
-        if !self.changed.iter().any(|changed| changed == id) {
-            self.changed.push(id.to_owned());
+    /// Object `id` of behavior `index` was edited, added or deleted.
+    pub fn changed(&mut self, index: usize, id: &str) {
+        // Not built yet: it will be, with the change.
+        let Some(Cached { changed, .. }) = self.of.get_mut(&index) else { return };
+        if !changed.iter().any(|changed| changed == id) {
+            changed.push(id.to_owned());
         }
     }
 
     /// Built again on the next [`Self::get`].
     pub fn reset(&mut self) {
-        self.of = None;
-        self.changed.clear();
+        self.of.clear();
     }
 }
 

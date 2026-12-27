@@ -370,7 +370,7 @@ impl EditorArea {
             work.workspace.behaviors[sel.active].set_text(id, &self.pane.text);
             self.pane.typed_at = Some(Instant::now());
             self.tabs.pin(sel.active, id); // edited: it stays open
-            work.object_changed(id);
+            work.object_changed(sel.active, id);
             work.note_pandora_edit(sel.active, id);
         }
         if let Some(line) = result.jump_to_line {
@@ -428,7 +428,7 @@ impl EditorArea {
     /// An object that is not open gets `text`: an edit in the node graph.
     fn write_other(work: &mut Work, active: usize, (id, text): (&str, &str)) {
         work.workspace.behaviors[active].set_text(id, text);
-        work.object_changed(id);
+        work.object_changed(active, id);
         work.note_pandora_edit(active, id);
     }
 
@@ -452,7 +452,7 @@ impl EditorArea {
         self.pane.text = text;
         work.workspace.behaviors[active].set_text(id, &self.pane.text);
         self.pane.preview = None;
-        work.object_changed(id);
+        work.object_changed(active, id);
         work.note_pandora_edit(active, id);
     }
 }
