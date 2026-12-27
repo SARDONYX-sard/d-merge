@@ -5,7 +5,7 @@
 //! top bar      project_open (details), rename_to (the rename form)
 //! start screen new_work, code_choice (a mod with several codes)
 //! windows      picker (templates), class_picker (New object), repeat,
-//!              anim_data_dialog, duplicate_form, new_clips (see [`ui::windows`])
+//!              anim_dialog, duplicate_form, new_clips (see [`ui::windows`])
 //! user patch   confirm_clear (the bulk delete)
 //! ```
 
@@ -29,11 +29,11 @@ pub(in crate::patch) struct Panels {
     /// The window making many objects from one. See [`ui::repeat`].
     pub(super) repeat: Option<ui::repeat::RepeatForm>,
     /// The "animation data" window.
-    pub(super) anim_data_dialog: Option<ui::anim_data::AnimDataDialog>,
+    pub(super) anim_dialog: Option<ui::anim_dialog::AnimDialog>,
     /// The "duplicate to" window.
-    pub(super) duplicate_form: Option<ui::anim_data::DuplicateForm>,
+    pub(super) duplicate_form: Option<ui::anim_dialog::DuplicateForm>,
     /// The "new clips" window.
-    pub(super) new_clips: Option<ui::anim_data::NewClipsForm>,
+    pub(super) new_clips: Option<ui::anim_dialog::NewClipsForm>,
     /// The user patch's bulk delete asks once more.
     pub(super) confirm_clear: bool,
     pub(in crate::patch) choose_export: bool,

@@ -5,10 +5,10 @@ use snafu::ResultExt;
 use winnow_ext::ReadableError;
 
 use crate::{
-    adsf::AdsfPatch,
     aggregate::{LocalAgg, add_one_list},
     alternate::aa_config::{BaseMap, build_aa_config_from_jobs},
-    asdsf::AsdsfPatch,
+    anim_data::AnimDataPatch,
+    anim_set::AnimSetPatch,
     collect::owned::OwnedFnisInjection,
     config::{Config, ReportType, StatusReportCounter},
     errors::{Error, FailedParseFnisModListSnafu},
@@ -28,7 +28,7 @@ use crate::{
 pub fn collect_borrowed_patches<'a>(
     mods_patches: &'a [OwnedFnisInjection],
     config: &'a Config,
-) -> (PatchCollection<'a>, Vec<AdsfPatch<'a>>, Vec<AsdsfPatch<'a>>, FNISIoJobRunner, Vec<Error>) {
+) -> (PatchCollection<'a>, Vec<AnimDataPatch<'a>>, Vec<AnimSetPatch<'a>>, FNISIoJobRunner, Vec<Error>) {
     let reporter =
         StatusReportCounter::new(&config.status_report, ReportType::GeneratingFnisPatches, mods_patches.len());
 
@@ -54,8 +54,8 @@ pub fn collect_borrowed_patches<'a>(
     let LocalAgg {
         mut borrowed_patches,
         behavior_index_map,
-        adsf_patches,
-        asdsf_patches,
+        anim_data_patches,
+        anim_set_patches,
         furniture_groups,
         conversion_jobs,
     } = patches
@@ -89,8 +89,8 @@ pub fn collect_borrowed_patches<'a>(
 
     (
         PatchCollection { borrowed_patches, behavior_index_map },
-        adsf_patches,
-        asdsf_patches,
+        anim_data_patches,
+        anim_set_patches,
         FNISIoJobRunner::new(conversion_jobs, config.output_target, aa_base_map),
         errors,
     )

@@ -79,7 +79,7 @@ mod tests {
         let mut work = Work::default();
         work.place.cache_root.clone_from(&dir);
         let mut behavior =
-            workspace::Behavior::open(&std::path::Path::new("meshes").join(format!("{}.bin", workspace::ADSF)))
+            workspace::Behavior::open(&std::path::Path::new("meshes").join(format!("{}.bin", workspace::ANIM_DATA)))
                 .unwrap();
         behavior.added.insert("M~1/Idle~oldc$0.txt".to_owned(), "Idle\noldc$0\n1\n0\n0\n0\n".to_owned());
         work.workspace.behaviors.push(behavior);

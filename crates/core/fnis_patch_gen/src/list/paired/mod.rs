@@ -27,7 +27,7 @@ use crate::{
     },
     list::{
         OneListPatch,
-        asdsf::{new_asdsf_patch, new_kill_move_asdsf_patch},
+        anim_set::{new_anim_set_patch, new_kill_move_anim_set_patch},
     },
 };
 
@@ -46,9 +46,9 @@ pub(super) fn add<'a>(
     out.register_file(flag_set.flags, anim_file);
     out.add_trigger_events(flag_set.triggers.iter().chain(&flag_set.triggers2));
 
-    out.asdsf_patches.extend(new_asdsf_patch(owned_data, anim_event, anim_file));
+    out.anim_set_patches.extend(new_anim_set_patch(owned_data, anim_event, anim_file));
     if *kind == FNISPairedType::KilMove {
-        out.asdsf_patches.extend(new_kill_move_asdsf_patch(owned_data, anim_file));
+        out.anim_set_patches.extend(new_kill_move_anim_set_patch(owned_data, anim_file));
     }
 
     out.add_to_master(match kind {

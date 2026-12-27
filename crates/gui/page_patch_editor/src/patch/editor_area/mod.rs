@@ -473,15 +473,15 @@ mod tests {
     use std::path::Path;
 
     use super::*;
-    use crate::patch::workspace::{ADSF, Behavior, ExportFormat, Workspace};
+    use crate::patch::workspace::{ANIM_DATA, Behavior, ExportFormat, Workspace};
 
     /// A clip data "behavior" with the files `ids` (it needs no template file).
     fn clip_data(ids: &[&str]) -> Behavior {
-        let mut adsf = Behavior::open(&Path::new("meshes").join(format!("{ADSF}.bin"))).unwrap();
+        let mut anim_data = Behavior::open(&Path::new("meshes").join(format!("{ANIM_DATA}.bin"))).unwrap();
         for id in ids {
-            adsf.added.insert((*id).to_owned(), String::new());
+            anim_data.added.insert((*id).to_owned(), String::new());
         }
-        adsf
+        anim_data
     }
 
     /// The preview says what `Export` would write, and its `↶` takes back what it shows.

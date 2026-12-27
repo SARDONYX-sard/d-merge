@@ -26,11 +26,11 @@
 
 use std::{collections::BTreeSet, path::Path};
 
-use skyrim_anim_data::{adsf::Adsf, packed::Packed};
+use skyrim_anim_data::{anim_data::AnimDataFile, packed::Packed};
 
 use crate::{
-    anim::patch_file::AdsfFile,
-    workspace::{ADSF, ASDSF, Behavior, Workspace, anim_template_path, joined},
+    anim::patch_file::AnimDataPatchFile,
+    workspace::{ANIM_DATA, ANIM_SET, Behavior, Workspace, anim_template_path, joined},
 };
 
 /// The `~1` of `DefaultMale~1`: which of the projects with that name. Only projects with one of
@@ -104,7 +104,7 @@ fn base_of(meshes_path: &str) -> &str {
 /// The clips the mod adds or changes, one per clip name.
 pub fn clip_sources(behaviors: &[Behavior]) -> Vec<ClipSource> {
     let mut clips: Vec<ClipSource> = Vec::new();
-    for behavior in behaviors.iter().filter(|behavior| !behavior.is_anim_data()) {
+    for behavior in behaviors.iter().filter(|behavior| !behavior.is_anim()) {
         let generators = behavior.texts().filter(|o| (o.is_new || o.is_edited) && o.class == "hkbClipGenerator");
         for object in generators {
             let (Some(name), Some(animation)) = (field(object.text, "name"), field(object.text, "animationName"))
@@ -271,24 +271,24 @@ fn motion_keys(duration: f32, motion: &[[f32; 4]]) -> (Vec<[f32; 4]>, Vec<[f32; 
 pub fn template_trigger_names(template_root: &Path) -> BTreeSet<String> {
     let Some(bytes) = read_anim_template(template_root) else { return BTreeSet::new() };
     let Ok(packed) = Packed::read(&bytes) else { return BTreeSet::new() };
-    let mut adsf = Adsf::from_packed(&packed);
-    if adsf.projects.open_all().is_err() {
+    let mut anim_data = AnimDataFile::from_packed(&packed);
+    if anim_data.projects.open_all().is_err() {
         return BTreeSet::new();
     }
-    let clips = adsf.projects.opened.values().flat_map(|project| &project.clips);
+    let clips = anim_data.projects.opened.values().flat_map(|project| &project.clips);
     clips.flat_map(|clip| &clip.trigger_names).map(|trigger| trigger_name(trigger).to_owned()).collect()
 }
 
 /// `<template_root>/meshes/animationdatasinglefile.bin`, for [`Packed::read`]
 fn read_anim_template(template_root: &Path) -> Option<Vec<u8>> {
-    std::fs::read(anim_template_path(template_root, ADSF)).ok()
+    std::fs::read(anim_template_path(template_root, ANIM_DATA)).ok()
 }
 
 /// The projects of the clip data template. e.g. `DefaultMale~1`. None without it.
 pub fn template_projects(template_root: &Path) -> Vec<String> {
     let Some(bytes) = read_anim_template(template_root) else { return Vec::new() };
     let Ok(packed) = Packed::read(&bytes) else { return Vec::new() };
-    Adsf::from_packed(&packed).projects.keys().map(ToString::to_string).collect()
+    AnimDataFile::from_packed(&packed).projects.keys().map(ToString::to_string).collect()
 }
 
 /// Where a file of animation data can go, sorted: `template`, and the folders of the files there are.
@@ -323,7 +323,7 @@ pub fn partner_of(project: &str) -> String {
 /// e.g. `D~1/Idle~m$0.txt` -> that, `D~1/m$0.txt`
 pub fn with_motion(behavior: &Behavior, id: &str) -> Vec<String> {
     let mut files = vec![id.to_owned()];
-    if matches!(AdsfFile::of(id), AdsfFile::AddAnim | AdsfFile::IndexedAnim)
+    if matches!(AnimDataPatchFile::of(id), AnimDataPatchFile::AddAnim | AnimDataPatchFile::IndexedAnim)
         && let Some((folder, file)) = id.split_once('/')
         && let Some((_, clip)) = file.split_once('~')
     {
@@ -365,10 +365,10 @@ pub fn duplicate_to(behavior: &mut Behavior, files: &[String], to: &str) -> Vec<
 }
 
 /// The names of [`template_trigger_names`] and of the clip files of the work, sorted.
-pub fn trigger_names(template: &BTreeSet<String>, adsf: &Behavior) -> Vec<String> {
+pub fn trigger_names(template: &BTreeSet<String>, anim_data: &Behavior) -> Vec<String> {
     // After name, id, speed, crop start, crop end and the count.
     const TRIGGERS_START: usize = 6;
-    let clips = adsf.added.iter().filter(|(id, text)| AdsfFile::of(id).is_whole_clip(text));
+    let clips = anim_data.added.iter().filter(|(id, text)| AnimDataPatchFile::of(id).is_whole_clip(text));
     let lines = clips.flat_map(|(_, text)| text.lines().skip(TRIGGERS_START));
     let work: BTreeSet<&str> = lines.map(trigger_name).filter(|name| !name.is_empty()).collect();
     let all: BTreeSet<&str> = template.iter().map(String::as_str).chain(work).collect();
@@ -413,20 +413,20 @@ fn anim_info(hkx: &str) -> Option<[String; 3]> {
 }
 
 /// Adds the clip's two files per project to the `animationdatasinglefile` behavior.
-fn add_clip(adsf: &mut Behavior, code: &str, clip: &ClipSource, info: &HkxInfo) {
+fn add_clip(anim_data: &mut Behavior, code: &str, clip: &ClipSource, info: &HkxInfo) {
     for project in &clip.projects {
-        add_clip_files(adsf, code, &format!("{project}~{PROJECT_INDEX}"), &clip.name, info);
+        add_clip_files(anim_data, code, &format!("{project}~{PROJECT_INDEX}"), &clip.name, info);
     }
 }
 
 /// Adds the clip's two files to `folder`, with the next free `<code>$<number>` (or the one it has).
 /// Returns the id of the clip's file.
-fn add_clip_files(adsf: &mut Behavior, code: &str, folder: &str, name: &str, info: &HkxInfo) -> String {
-    let ids: Vec<&str> = adsf.added.keys().map(String::as_str).collect();
+fn add_clip_files(anim_data: &mut Behavior, code: &str, folder: &str, name: &str, info: &HkxInfo) -> String {
+    let ids: Vec<&str> = anim_data.added.keys().map(String::as_str).collect();
     let clip_id = format!("{code}${}", clip_number(&ids, folder, name, code));
     let file = format!("{folder}/{name}~{clip_id}.txt");
-    adsf.added.insert(file.clone(), clip_anim_text(name, &clip_id, info));
-    adsf.added.insert(format!("{folder}/{clip_id}.txt"), clip_motion_text(&clip_id, info.duration, &info.motion));
+    anim_data.added.insert(file.clone(), clip_anim_text(name, &clip_id, info));
+    anim_data.added.insert(format!("{folder}/{clip_id}.txt"), clip_motion_text(&clip_id, info.duration, &info.motion));
     file
 }
 
@@ -434,15 +434,15 @@ fn add_clip_files(adsf: &mut Behavior, code: &str, folder: &str, name: &str, inf
 /// `count` of them named `<name>_0`, `<name>_1`, ..., or just `<name>` for one.
 ///
 /// Returns the ids of the files added, of the clips and their motions.
-pub fn add_numbered_clips(adsf: &mut Behavior, code: &str, folder: &str, name: &str, count: usize) -> Vec<String> {
+pub fn add_numbered_clips(anim_data: &mut Behavior, code: &str, folder: &str, name: &str, count: usize) -> Vec<String> {
     // A second: the data needs a length, and the hkx decides the real one.
     let info = HkxInfo { duration: 1.0, triggers: Vec::new(), motion: Vec::new(), stand_in: None };
-    let before: std::collections::BTreeSet<String> = adsf.added.keys().cloned().collect();
+    let before: std::collections::BTreeSet<String> = anim_data.added.keys().cloned().collect();
     for i in 0..count {
         let name = if count == 1 { name.to_owned() } else { format!("{name}_{i}") };
-        add_clip_files(adsf, code, folder, &name, &info);
+        add_clip_files(anim_data, code, folder, &name, &info);
     }
-    adsf.added.keys().filter(|id| !before.contains(*id)).cloned().collect()
+    anim_data.added.keys().filter(|id| !before.contains(*id)).cloned().collect()
 }
 
 /// Which animations go into which anim set files. All of `hkx` go into all of `sets`.
@@ -455,12 +455,12 @@ pub struct AnimSetPush<'a> {
 }
 
 /// Adds the animations to the anim sets. Those already in a set stay once.
-fn push_to_anim_sets(asdsf: &mut Behavior, push: &AnimSetPush<'_>) -> Result<(), String> {
+fn push_to_anim_sets(anim_set: &mut Behavior, push: &AnimSetPush<'_>) -> Result<(), String> {
     let infos: Vec<[String; 3]> = push.hkx.iter().filter_map(|hkx| anim_info(hkx)).collect();
     for id in &push.sets {
-        let text = asdsf.text(id).ok_or_else(|| format!("{id}: not in the template"))?;
-        let edited = nemesis_diff::asdsf::add_anim_infos(text, &infos).map_err(|e| format!("{id}: {e}"))?;
-        asdsf.set_text(id, &edited);
+        let text = anim_set.text(id).ok_or_else(|| format!("{id}: not in the template"))?;
+        let edited = nemesis_diff::anim_set::add_anim_infos(text, &infos).map_err(|e| format!("{id}: {e}"))?;
+        anim_set.set_text(id, &edited);
     }
     Ok(())
 }
@@ -479,13 +479,13 @@ pub struct Generate<'a> {
 /// The animation data template could not be read.
 pub fn generate(workspace: &mut Workspace, template_root: &Path, request: &Generate<'_>) -> Result<(), String> {
     if !request.clips.is_empty() {
-        let adsf = workspace.anim_behavior(ADSF, template_root)?;
+        let anim_data = workspace.anim_behavior(ANIM_DATA, template_root)?;
         for (clip, info) in &request.clips {
-            add_clip(adsf, request.code, clip, info);
+            add_clip(anim_data, request.code, clip, info);
         }
     }
     if !request.push.hkx.is_empty() && !request.push.sets.is_empty() {
-        push_to_anim_sets(workspace.anim_behavior(ASDSF, template_root)?, &request.push)?;
+        push_to_anim_sets(workspace.anim_behavior(ANIM_SET, template_root)?, &request.push)?;
     }
     Ok(())
 }
@@ -496,34 +496,34 @@ mod tests {
 
     #[test]
     fn a_patch_goes_to_another_project_with_its_motion() {
-        let mut adsf = Behavior::open(&Path::new("meshes").join(format!("{ADSF}.bin"))).unwrap();
-        adsf.added.insert("DefaultMale~1/Idle~m$0.txt".to_owned(), "Idle\nm$0\n".to_owned());
-        adsf.added.insert("DefaultMale~1/m$0.txt".to_owned(), "m$0\n".to_owned());
-        adsf.added.insert("DefaultMale~1/Run~m$1.txt".to_owned(), "Run\nm$1\n".to_owned());
+        let mut anim_data = Behavior::open(&Path::new("meshes").join(format!("{ANIM_DATA}.bin"))).unwrap();
+        anim_data.added.insert("DefaultMale~1/Idle~m$0.txt".to_owned(), "Idle\nm$0\n".to_owned());
+        anim_data.added.insert("DefaultMale~1/m$0.txt".to_owned(), "m$0\n".to_owned());
+        anim_data.added.insert("DefaultMale~1/Run~m$1.txt".to_owned(), "Run\nm$1\n".to_owned());
 
-        let files = with_motion(&adsf, "DefaultMale~1/Idle~m$0.txt");
+        let files = with_motion(&anim_data, "DefaultMale~1/Idle~m$0.txt");
         assert_eq!(files, ["DefaultMale~1/Idle~m$0.txt", "DefaultMale~1/m$0.txt"]);
-        assert_eq!(with_motion(&adsf, "DefaultMale~1/Run~m$1.txt").len(), 1, "it has no motion");
-        assert_eq!(with_motion(&adsf, "DefaultMale~1/m$0.txt").len(), 1, "a motion");
+        assert_eq!(with_motion(&anim_data, "DefaultMale~1/Run~m$1.txt").len(), 1, "it has no motion");
+        assert_eq!(with_motion(&anim_data, "DefaultMale~1/m$0.txt").len(), 1, "a motion");
 
-        let made = duplicate_to(&mut adsf, &files, "DefaultFemale~1");
+        let made = duplicate_to(&mut anim_data, &files, "DefaultFemale~1");
         assert_eq!(made, ["DefaultFemale~1/Idle~m$0.txt", "DefaultFemale~1/m$0.txt"]);
-        assert_eq!(adsf.added["DefaultFemale~1/m$0.txt"], "m$0\n");
+        assert_eq!(anim_data.added["DefaultFemale~1/m$0.txt"], "m$0\n");
 
         // To where it is: nothing.
-        assert!(duplicate_to(&mut adsf, &files, "DefaultMale~1").is_empty());
+        assert!(duplicate_to(&mut anim_data, &files, "DefaultMale~1").is_empty());
 
-        assert_eq!(changed_files(&adsf, "DefaultMale~1").len(), 3);
-        assert_eq!(changed_files(&adsf, "DefaultFemale~1").len(), 2);
+        assert_eq!(changed_files(&anim_data, "DefaultMale~1").len(), 3);
+        assert_eq!(changed_files(&anim_data, "DefaultFemale~1").len(), 2);
     }
 
     #[test]
     fn the_projects_are_listed_with_the_usual_partner_first() {
-        let mut adsf = Behavior::open(&Path::new("meshes").join(format!("{ADSF}.bin"))).unwrap();
-        adsf.added.insert("Mine~1/Idle~m$0.txt".to_owned(), String::new());
-        adsf.added.insert("$header$/$header$.txt".to_owned(), String::new());
+        let mut anim_data = Behavior::open(&Path::new("meshes").join(format!("{ANIM_DATA}.bin"))).unwrap();
+        anim_data.added.insert("Mine~1/Idle~m$0.txt".to_owned(), String::new());
+        anim_data.added.insert("$header$/$header$.txt".to_owned(), String::new());
         let template = ["DefaultFemale~1".to_owned(), "BearProject~1".to_owned(), "DefaultMale~1".to_owned()];
-        let mut projects = project_folders(&adsf, &template);
+        let mut projects = project_folders(&anim_data, &template);
         assert_eq!(projects, ["BearProject~1", "DefaultFemale~1", "DefaultMale~1", "Mine~1"]);
 
         partner_first(&mut projects, "DefaultMale~1");
@@ -533,10 +533,10 @@ mod tests {
     }
 
     use super::*;
-    use crate::anim::patch_file::validate_asdsf;
+    use crate::anim::patch_file::validate_anim_set;
 
-    fn validate_adsf(id: &str, patch: &str) -> Result<(), crate::editor::parser_error::ParserError> {
-        crate::anim::patch_file::validate_adsf(id, patch, ParserMode::Strict)
+    fn validate_anim_data(id: &str, patch: &str) -> Result<(), crate::editor::parser_error::ParserError> {
+        crate::anim::patch_file::validate_anim_data(id, patch, ParserMode::Strict)
     }
 
     fn info() -> HkxInfo {
@@ -557,8 +557,9 @@ mod tests {
             let info = read_hkx(Path::new(&selected), &clip).unwrap();
             println!("{} {} {:.2}s {:?}", clip.name, clip.animation, info.duration, info.triggers);
             let id = format!("{code}$0");
-            validate_adsf(&format!("x~1/{}~{id}.txt", clip.name), &clip_anim_text(&clip.name, &id, &info)).unwrap();
-            validate_adsf(&format!("x~1/{id}.txt"), &clip_motion_text(&id, info.duration, &info.motion)).unwrap();
+            validate_anim_data(&format!("x~1/{}~{id}.txt", clip.name), &clip_anim_text(&clip.name, &id, &info))
+                .unwrap();
+            validate_anim_data(&format!("x~1/{id}.txt"), &clip_motion_text(&id, info.duration, &info.motion)).unwrap();
         }
     }
 
@@ -579,9 +580,9 @@ mod tests {
         let request = Generate { code: "test", clips: Vec::new(), push };
         generate(&mut workspace, &templates, &request).unwrap();
 
-        let asdsf = workspace.anim_behavior(ASDSF, &templates).unwrap();
-        let patch = asdsf.patch("test", id).unwrap();
-        asdsf.validate(id, &patch).unwrap();
+        let anim_set = workspace.anim_behavior(ANIM_SET, &templates).unwrap();
+        let patch = anim_set.patch("test", id).unwrap();
+        anim_set.validate(id, &patch).unwrap();
         assert_eq!(patch.matches("<!-- MOD_CODE").count(), 1);
         println!("{}", &patch[patch.find("<!-- MOD_CODE").unwrap()..]);
     }
@@ -591,13 +592,13 @@ mod tests {
     fn pushing_to_an_anim_set_is_one_block_at_the_end() {
         let set = "V3\n0\n0\n0\n1\n1\n2\n7891816\n";
         let info = anim_info(r"meshes\actors\dragon\animations\ground_bite.hkx").unwrap();
-        let edited = nemesis_diff::asdsf::add_anim_infos(set, &[info]).unwrap();
+        let edited = nemesis_diff::anim_set::add_anim_infos(set, &[info]).unwrap();
         let patch = nemesis_diff::object_patch("test", set, &edited).unwrap();
         assert_eq!(
             patch,
             "V3\n0\n0\n0\n1\n1\n2\n7891816\n<!-- MOD_CODE ~test~ OPEN -->\n3692944883\n3191128947\n7891816\n<!-- CLOSE -->\n"
         );
-        validate_asdsf("DragonProjectData~DragonProject/FullBody.txt", &patch).unwrap();
+        validate_anim_set("DragonProjectData~DragonProject/FullBody.txt", &patch).unwrap();
     }
 
     #[test]
@@ -645,16 +646,16 @@ mod tests {
     fn generated_files_pass_the_parsers() {
         let anim = clip_anim_text("Idle", "para$2", &info());
         assert_eq!(anim, "Idle\npara$2\n1\n0\n0\n1\nAnimObjDraw:0.03\n");
-        validate_adsf("DefaultMale~1/Idle~para$2.txt", &anim).unwrap();
+        validate_anim_data("DefaultMale~1/Idle~para$2.txt", &anim).unwrap();
 
         let motion = clip_motion_text("para$2", 3.5, &[]);
         assert_eq!(motion, "para$2\n3.5\n1\n3.5 0 0 0\n1\n3.5 0 0 0 1\n");
-        validate_adsf("DefaultMale~1/para$2.txt", &motion).unwrap();
+        validate_anim_data("DefaultMale~1/para$2.txt", &motion).unwrap();
 
         let no_triggers = HkxInfo { duration: 1.0, triggers: Vec::new(), motion: Vec::new(), stand_in: None };
-        validate_adsf("DefaultMale~1/Idle~para$2.txt", &clip_anim_text("Idle", "para$2", &no_triggers)).unwrap();
+        validate_anim_data("DefaultMale~1/Idle~para$2.txt", &clip_anim_text("Idle", "para$2", &no_triggers)).unwrap();
 
-        assert!(validate_adsf("DefaultMale~1/para$2.txt", "not a motion").is_err());
+        assert!(validate_anim_data("DefaultMale~1/para$2.txt", "not a motion").is_err());
     }
 
     #[test]
@@ -674,7 +675,7 @@ mod tests {
         assert_eq!(rotations.len(), 1);
         assert!((rotations[0][3] - 1.0).abs() < 1e-5 && rotations[0][4].abs() < 1e-5);
 
-        validate_adsf("D~1/para$0.txt", &clip_motion_text("para$0", 2.0, &walk)).unwrap();
+        validate_anim_data("D~1/para$0.txt", &clip_motion_text("para$0", 2.0, &walk)).unwrap();
     }
 
     #[test]
@@ -682,29 +683,29 @@ mod tests {
         assert_eq!(trigger_name("SoundPlay.Foo:0.5"), "SoundPlay.Foo");
         assert_eq!(trigger_name("NoTime"), "NoTime");
 
-        let path = Path::new("meshes").join(format!("{ADSF}.bin"));
-        let mut adsf = Behavior::open(&path).unwrap();
-        adsf.added.insert("D~1/Idle~m$0.txt".to_owned(), "Idle\nm$0\n1\n0\n0\n1\nMine:0.5\n".to_owned());
+        let path = Path::new("meshes").join(format!("{ANIM_DATA}.bin"));
+        let mut anim_data = Behavior::open(&path).unwrap();
+        anim_data.added.insert("D~1/Idle~m$0.txt".to_owned(), "Idle\nm$0\n1\n0\n0\n1\nMine:0.5\n".to_owned());
         // A motion is no clip, though its folder has a `~`: its keys are not trigger names.
         let motion = "m$0\n1\n2\n0.5 0 0 0\n1 0 0 0\n2\n0.5 0 0 0 1\n1 0 0 0 1\n";
-        adsf.added.insert("D~1/m$0.txt".to_owned(), motion.to_owned());
+        anim_data.added.insert("D~1/m$0.txt".to_owned(), motion.to_owned());
         let template = BTreeSet::from(["Theirs".to_owned()]);
-        assert_eq!(trigger_names(&template, &adsf), ["Mine", "Theirs"]);
+        assert_eq!(trigger_names(&template, &anim_data), ["Mine", "Theirs"]);
     }
 
     #[test]
     fn numbered_clips_pair_up_and_pass_the_parsers() {
-        let path = Path::new("meshes").join(format!("{ADSF}.bin"));
-        let mut adsf = Behavior::open(&path).unwrap();
-        let added = add_numbered_clips(&mut adsf, "m", "D~1", "Idle", 2);
+        let path = Path::new("meshes").join(format!("{ANIM_DATA}.bin"));
+        let mut anim_data = Behavior::open(&path).unwrap();
+        let added = add_numbered_clips(&mut anim_data, "m", "D~1", "Idle", 2);
         assert_eq!(added, ["D~1/Idle_0~m$0.txt", "D~1/Idle_1~m$1.txt", "D~1/m$0.txt", "D~1/m$1.txt"]);
         for id in &added {
-            validate_adsf(id, &adsf.added[id]).unwrap();
+            validate_anim_data(id, &anim_data.added[id]).unwrap();
         }
         // The numbers go on, and one clip has no suffix.
-        assert_eq!(add_numbered_clips(&mut adsf, "m", "D~1", "Run", 1), ["D~1/Run~m$2.txt", "D~1/m$2.txt"]);
+        assert_eq!(add_numbered_clips(&mut anim_data, "m", "D~1", "Run", 1), ["D~1/Run~m$2.txt", "D~1/m$2.txt"]);
         // A clip that exists is not added twice.
-        assert!(add_numbered_clips(&mut adsf, "m", "D~1", "Run", 1).is_empty());
+        assert!(add_numbered_clips(&mut anim_data, "m", "D~1", "Run", 1).is_empty());
     }
 
     #[test]

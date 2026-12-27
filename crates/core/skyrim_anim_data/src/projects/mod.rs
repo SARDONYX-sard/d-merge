@@ -21,7 +21,7 @@ pub struct Project {
     /// Its folder in the Nemesis patches of `animationsetdatasinglefile`.
     ///
     /// e.g. `HorseProjectData~HorseProject`
-    pub asdsf_dir: &'static str,
+    pub anim_set_dir: &'static str,
     /// e.g. `HorseProject`. With `~1`, its folder in the Nemesis patches of `animationdatasinglefile`.
     pub name: &'static str,
     /// Its file under `meshes`. e.g. `actors\horse\horseproject.hkx`
@@ -37,8 +37,8 @@ pub fn vanilla_projects() -> &'static [Project] {
 
 /// The vanilla project of a folder in the patches of `animationsetdatasinglefile`, ignoring ASCII case.
 #[must_use]
-pub fn project_of_asdsf_dir(dir: &str) -> Option<&'static Project> {
-    PROJECTS.iter().find(|project| project.asdsf_dir.eq_ignore_ascii_case(dir))
+pub fn project_of_anim_set_dir(dir: &str) -> Option<&'static Project> {
+    PROJECTS.iter().find(|project| project.anim_set_dir.eq_ignore_ascii_case(dir))
 }
 
 /// Is this file, in a folder of `animationsetdatasinglefile`, the list of a project's anim sets?
@@ -53,7 +53,7 @@ pub fn project_of_asdsf_dir(dir: &str) -> Option<&'static Project> {
 /// `_MTSolo.txt`: no.
 #[must_use]
 pub fn is_project_set_list(dir: &str, file_name: &str) -> bool {
-    let Some(project) = project_of_asdsf_dir(dir) else { return false };
+    let Some(project) = project_of_anim_set_dir(dir) else { return false };
     file_name.len().checked_sub(".txt".len()).and_then(|stem_len| file_name.split_at_checked(stem_len)).is_some_and(
         |(stem, extension)| extension.eq_ignore_ascii_case(".txt") && stem.eq_ignore_ascii_case(project.name),
     )
@@ -142,10 +142,10 @@ mod tests {
 
     #[test]
     fn a_project_is_found_by_its_folder_in_any_case() {
-        let horse = project_of_asdsf_dir("horseprojectdata~HORSEPROJECT").unwrap();
+        let horse = project_of_anim_set_dir("horseprojectdata~HORSEPROJECT").unwrap();
         assert_eq!(horse.name, "HorseProject");
         assert_eq!(horse.behavior_path, "actors\\horse\\horseproject.hkx");
-        assert_eq!(project_of_asdsf_dir("NemesisData~NemesisProject"), None);
+        assert_eq!(project_of_anim_set_dir("NemesisData~NemesisProject"), None);
     }
 
     #[test]
@@ -166,18 +166,18 @@ mod tests {
     #[test]
     fn the_table_is_what_the_templates_say() {
         let templates = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../resource/xml/templates/meshes/");
-        let Ok(asdsf) = std::fs::read(format!("{templates}animationsetdatasinglefile.txt")) else { return };
-        let asdsf = String::from_utf8_lossy(&asdsf);
-        let mut lines = asdsf.lines();
+        let Ok(anim_set_file) = std::fs::read(format!("{templates}animationsetdatasinglefile.txt")) else { return };
+        let anim_set_file = String::from_utf8_lossy(&anim_set_file);
+        let mut lines = anim_set_file.lines();
         let count: usize = lines.next().unwrap().trim().parse().unwrap();
         let expected: Vec<String> = lines.take(count).map(|line| line.replace('\\', "~").replace(".txt", "")).collect();
-        let actual: Vec<&str> = PROJECTS.iter().map(|project| project.asdsf_dir).collect();
+        let actual: Vec<&str> = PROJECTS.iter().map(|project| project.anim_set_dir).collect();
         assert_eq!(actual, expected);
 
         // Each is in the list of the clip data too, which `<name>~1` relies on.
-        let adsf = std::fs::read(format!("{templates}animationdatasinglefile.txt")).unwrap();
-        let adsf = String::from_utf8_lossy(&adsf);
-        let mut lines = adsf.lines();
+        let anim_data_file = std::fs::read(format!("{templates}animationdatasinglefile.txt")).unwrap();
+        let anim_data_file = String::from_utf8_lossy(&anim_data_file);
+        let mut lines = anim_data_file.lines();
         let count: usize = lines.next().unwrap().trim().parse().unwrap();
         let clip_projects: Vec<&str> = lines.take(count).collect();
         for project in vanilla_projects() {
@@ -188,7 +188,7 @@ mod tests {
         // No anim set has the name of its project, which `is_project_set_list` relies on.
         for project in vanilla_projects() {
             let file = format!("{}.txt", project.name);
-            assert!(!asdsf.lines().any(|line| line.eq_ignore_ascii_case(&file)), "{}", project.name);
+            assert!(!anim_set_file.lines().any(|line| line.eq_ignore_ascii_case(&file)), "{}", project.name);
         }
     }
 }

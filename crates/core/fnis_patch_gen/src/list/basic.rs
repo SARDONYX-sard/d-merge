@@ -7,7 +7,7 @@ use fnis_list::line::fnis_animation::FNISAnimation;
 
 use crate::{
     collect::owned::OwnedFnisInjection,
-    list::{OneListPatch, adsf::new_adsf_patch},
+    list::{OneListPatch, anim_data::new_anim_data_patch},
 };
 
 pub(super) fn add<'a>(out: &mut OneListPatch<'a>, owned_data: &'a OwnedFnisInjection, animation: FNISAnimation<'a>) {
@@ -18,5 +18,5 @@ pub(super) fn add<'a>(out: &mut OneListPatch<'a>, owned_data: &'a OwnedFnisInjec
     out.events.insert(Cow::Borrowed(animation.anim_event));
     out.add_trigger_events(&animation.flag_set.triggers);
 
-    out.adsf_patches.extend(new_adsf_patch(owned_data, animation));
+    out.anim_data_patches.extend(new_anim_data_patch(owned_data, animation));
 }

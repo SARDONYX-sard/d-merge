@@ -76,10 +76,10 @@ fn array_range(path: &str) -> Option<(&str, Range<usize>)> {
 
 /// The place an operation goes by: animation data goes by the file. See the module docs.
 fn place_of<'a>(target: &str, path: &'a str) -> &'a str {
-    let is_anim_data = ["animationdatasinglefile", "animationsetdatasinglefile"]
+    let is_anim = ["animationdatasinglefile", "animationsetdatasinglefile"]
         .iter()
         .any(|stem| target.rsplit('/').next().is_some_and(|file| file.to_ascii_lowercase().starts_with(stem)));
-    if !is_anim_data {
+    if !is_anim {
         // `#mod$1/hkbClipGenerator`: a whole object, as older versions saved it.
         return match path.split_once('/') {
             Some((object, class)) if !class.contains('/') => object,
@@ -176,7 +176,7 @@ mod tests {
     use super::*;
 
     const MASTER: &str = "meshes/actors/character/behaviors/0_master.bin";
-    const ADSF: &str = "meshes/animationdatasinglefile.bin";
+    const ANIM_DATA_PATH: &str = "meshes/animationdatasinglefile.bin";
 
     fn field(name: &str) -> Place<'static> {
         Place::field("#1", "hkbStateMachine", name).unwrap()
@@ -238,14 +238,14 @@ mod tests {
     #[test]
     fn animation_data_goes_by_the_file() {
         let mut hidden = HiddenPatches::default();
-        hidden.toggle("para", ADSF, "DefaultMale~1/Idle~348/play_back_speed");
-        assert!(hidden.contains("para", ADSF, "DefaultMale~1/Idle~348/play_back_speed"));
-        assert!(hidden.contains("para", ADSF, "DefaultMale~1/Idle~348/name"), "another field of the file");
-        assert!(!hidden.contains("para", ADSF, "DefaultMale~1/Other~1/name"));
-        assert!(hidden.rules_of("para", ADSF).unwrap().hides_file("DefaultMale~1", "Idle~348"));
+        hidden.toggle("para", ANIM_DATA_PATH, "DefaultMale~1/Idle~348/play_back_speed");
+        assert!(hidden.contains("para", ANIM_DATA_PATH, "DefaultMale~1/Idle~348/play_back_speed"));
+        assert!(hidden.contains("para", ANIM_DATA_PATH, "DefaultMale~1/Idle~348/name"), "another field of the file");
+        assert!(!hidden.contains("para", ANIM_DATA_PATH, "DefaultMale~1/Other~1/name"));
+        assert!(hidden.rules_of("para", ANIM_DATA_PATH).unwrap().hides_file("DefaultMale~1", "Idle~348"));
 
         // From another field of the file: back again.
-        hidden.toggle("para", ADSF, "DefaultMale~1/Idle~348/name");
+        hidden.toggle("para", ANIM_DATA_PATH, "DefaultMale~1/Idle~348/name");
         assert!(hidden.is_empty());
     }
 
@@ -253,7 +253,7 @@ mod tests {
     fn the_list_comes_back_from_what_it_gave() {
         let mut hidden = HiddenPatches::default();
         hidden.toggle("para", MASTER, "#1/C/a");
-        hidden.toggle("amco", ADSF, "D~1/Idle~348/name");
+        hidden.toggle("amco", ANIM_DATA_PATH, "D~1/Idle~348/name");
         let again = HiddenPatches::new(hidden.iter().cloned());
         assert_eq!(again, hidden);
     }

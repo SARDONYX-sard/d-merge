@@ -10,7 +10,7 @@ use rayon::prelude::*;
 
 use super::{
     ExportFormat, TemplateScope, Workspace,
-    behavior::{ADSF, ASDSF, Behavior},
+    behavior::{ANIM_DATA, ANIM_SET, Behavior},
     dirs_in,
     export::owned_key,
     files_in,
@@ -39,13 +39,13 @@ fn read_anim_files(dir: &Path) -> Result<impl Iterator<Item = (String, Result<St
 }
 
 /// `<mod>/animationdatasinglefile/<project>/<file>.txt` -> the clip data "behavior" (or `None`).
-/// Files are kept as they are; see [`Behavior::adsf`].
-pub(crate) fn import_adsf(mod_dir: &Path, template_root: &Path) -> Result<Option<Behavior>, String> {
-    let dir = mod_dir.join(ADSF);
+/// Files are kept as they are; see [`Behavior::anim_data`].
+pub(crate) fn import_anim_data(mod_dir: &Path, template_root: &Path) -> Result<Option<Behavior>, String> {
+    let dir = mod_dir.join(ANIM_DATA);
     if !dir.is_dir() {
         return Ok(None);
     }
-    let mut behavior = Behavior::open(&anim_template_path(template_root, ADSF))?;
+    let mut behavior = Behavior::open(&anim_template_path(template_root, ANIM_DATA))?;
     for (id, text) in read_anim_files(&dir)? {
         behavior.add_anim_file(id, text?);
     }
@@ -57,18 +57,18 @@ pub(crate) fn import_adsf(mod_dir: &Path, template_root: &Path) -> Result<Option
 /// An edit of a set of the template is read as the edited set. Every other file (`tkuc$New.txt`,
 /// `$header$.txt`, a project the template does not have) is kept as it is: the export replaces the
 /// files read, so what is not kept would be lost.
-pub(super) fn import_asdsf(
+pub(super) fn import_anim_set(
     mod_dir: &Path,
     template_root: &Path,
     skipped: &mut Vec<String>,
 ) -> Result<Option<Behavior>, String> {
-    let dir = mod_dir.join(ASDSF);
+    let dir = mod_dir.join(ANIM_SET);
     if !dir.is_dir() {
         return Ok(None);
     }
-    let template = anim_template_path(template_root, ASDSF);
+    let template = anim_template_path(template_root, ANIM_SET);
     if !template.is_file() {
-        skipped.push(ASDSF.to_string());
+        skipped.push(ANIM_SET.to_string());
         return Ok(None);
     }
     let mut behavior = Behavior::open(&template)?;
@@ -227,17 +227,17 @@ impl Workspace {
                 self.owned.extend(root.and_then(|root| file.strip_prefix(root).ok()).map(owned_key));
             }
         }
-        if !self.behaviors.iter().any(|behavior| behavior.asdsf)
-            && let Some(asdsf) = import_asdsf(mod_dir, template_root, skipped)?
+        if !self.behaviors.iter().any(|behavior| behavior.anim_set)
+            && let Some(anim_set) = import_anim_set(mod_dir, template_root, skipped)?
         {
-            self.behaviors.push(asdsf);
-            self.own_anim_files(&mod_dir.join(ASDSF), root);
+            self.behaviors.push(anim_set);
+            self.own_anim_files(&mod_dir.join(ANIM_SET), root);
         }
-        if !self.behaviors.iter().any(|behavior| behavior.adsf)
-            && let Some(adsf) = import_adsf(mod_dir, template_root)?
+        if !self.behaviors.iter().any(|behavior| behavior.anim_data)
+            && let Some(anim_data) = import_anim_data(mod_dir, template_root)?
         {
-            self.behaviors.push(adsf);
-            self.own_anim_files(&mod_dir.join(ADSF), root);
+            self.behaviors.push(anim_data);
+            self.own_anim_files(&mod_dir.join(ANIM_DATA), root);
         }
         Ok(())
     }
@@ -301,7 +301,7 @@ mod tests {
             let Ok(codes) = std::fs::read_dir(mod_dir.join("Nemesis_Engine").join("mod")) else { continue };
             for code_dir in codes.flatten().map(|entry| entry.path()).filter(|dir| dir.is_dir()) {
                 let Ok((workspace, code, _)) = Workspace::import(&code_dir, &template_root()) else { continue };
-                for behavior in workspace.behaviors.iter().filter(|behavior| !behavior.is_anim_data()) {
+                for behavior in workspace.behaviors.iter().filter(|behavior| !behavior.is_anim()) {
                     for id in behavior.edits.keys() {
                         // By the object it patches: e.g. BFCO's `#3018.txt` is `#3108`'s.
                         let files =

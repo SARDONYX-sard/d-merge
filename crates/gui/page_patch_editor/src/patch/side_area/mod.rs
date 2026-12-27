@@ -314,7 +314,7 @@ impl SideArea {
             asks.push(SideAsk::ShowBehavior(at));
         }
 
-        let has_vars = work.workspace.behaviors.get(active).is_some_and(|behavior| !behavior.is_anim_data());
+        let has_vars = work.workspace.behaviors.get(active).is_some_and(|behavior| !behavior.is_anim());
         if !has_vars {
             ui.weak(i18n.t(I18nKey::VarsNoneInAnimData));
             return asks;
@@ -432,7 +432,7 @@ fn behavior_select(
 
         let combo = egui_widgets::glass::ComboBox::from_id_salt("side_vars_behavior").selected_text(current);
         combo.show_ui(ui, |ui| {
-            let shown = behaviors.iter().enumerate().filter(|(_, behavior)| !behavior.is_anim_data());
+            let shown = behaviors.iter().enumerate().filter(|(_, behavior)| !behavior.is_anim());
             for (at, behavior) in shown {
                 if ui.add(egui_widgets::glass::Button::selectable(at == active, &behavior.name)).clicked() {
                     picked = Some(at);

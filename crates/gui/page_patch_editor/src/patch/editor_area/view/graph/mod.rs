@@ -205,7 +205,7 @@ fn line_of(text: &str, at: usize) -> usize {
 
 /// Can `id` be shown as a graph? Not the animation data's lines, nor the Pandora document.
 pub(super) fn can_show(behavior: &Behavior, graph: &Graph, id: &str) -> bool {
-    !behavior.is_anim_data() && id != PANDORA_DOC && graph.node_of(id).is_some()
+    !behavior.is_anim() && id != PANDORA_DOC && graph.node_of(id).is_some()
 }
 
 impl EditorPane {

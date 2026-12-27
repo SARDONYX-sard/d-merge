@@ -1,4 +1,4 @@
-//! What the patches of [`super::Adsf`] change.
+//! What the patches of [`super::AnimDataFile`] change.
 
 use array_patch::{OutOfRange, Ranked};
 use serde::ser::{Serialize, SerializeStruct as _, Serializer};

@@ -2,13 +2,13 @@
 
 use skyrim_anim_data::{
     Str,
-    adsf::{Clip, ClipPatch, FileOrder, Header, HeaderPatch, Motion, MotionPatch},
+    anim_data::{Clip, ClipPatch, FileOrder, Header, HeaderPatch, Motion, MotionPatch},
     patch::ListPatch,
 };
 
 /// One file of a mod.
 #[derive(serde::Serialize, Debug, Clone, PartialEq)]
-pub struct AdsfPatch<'a> {
+pub struct AnimDataPatch<'a> {
     /// The folder of the project. e.g. `FirstPerson~1`. In Pandora syntax also `FirstPerson`, which is the same.
     pub target: &'a str,
     /// The Nemesis mod ID.

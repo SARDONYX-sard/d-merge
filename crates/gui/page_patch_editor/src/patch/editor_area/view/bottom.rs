@@ -77,12 +77,12 @@ impl Problems {
 
 /// The language features the settings turn on. The lines of the animation data have no form to
 /// format them to.
-pub(super) const fn editor_features(lsp: &LspOptions, anim_data: bool) -> EditorFeatures {
+pub(super) const fn editor_features(lsp: &LspOptions, is_anim: bool) -> EditorFeatures {
     EditorFeatures {
         completion: lsp.completion,
         hover: lsp.hover,
         diagnostics: lsp.diagnostics,
-        format: lsp.formatter && !anim_data,
+        format: lsp.formatter && !is_anim,
         inlay_hints: lsp.inlay_hints,
         signature_help: lsp.signature_help,
     }

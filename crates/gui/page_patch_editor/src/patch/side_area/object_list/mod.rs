@@ -28,7 +28,7 @@ use crate::patch::{
     anim::data,
     tool::{file::FileAction, keys::Keys, selection::Selection, work_state::Work},
     tree::Graph,
-    ui::{anim_data::duplicate_files, windows::WindowAsk},
+    ui::{anim_dialog::duplicate_files, windows::WindowAsk},
     workspace::PANDORA_DOC,
 };
 
@@ -41,7 +41,7 @@ impl SideArea {
         (work, sel, keys): (&mut Work, &mut Selection, &mut Keys),
     ) -> Vec<SideAsk> {
         let mut asks = Vec::new();
-        let anim = work.workspace.behaviors[sel.active].is_anim_data();
+        let anim = work.workspace.behaviors[sel.active].is_anim();
         let mut open = !self.bar.objects_closed;
         let asked = {
             let title = self.title(work, sel, anim);
@@ -81,8 +81,8 @@ impl SideArea {
 
         // A tree from the root container, unless filtering: a filter wants the flat list.
         let output = if anim {
-            let is_adsf = behavior.adsf;
-            self.explorer.anim(ui, i18n, (graph, is_adsf, &projects), (&tree_keys, uncommitted), &mut sel.selected)
+            let is_anim_data = behavior.anim_data;
+            self.explorer.anim(ui, i18n, (graph, is_anim_data, &projects), (&tree_keys, uncommitted), &mut sel.selected)
         } else if self.explorer.tree_view && self.explorer.filter.is_empty() && !self.explorer.unlinked_only {
             let path = &behavior.meshes_path;
             self.explorer.tree(ui, i18n, (graph, path), (&tree_keys, uncommitted), &mut sel.selected)
@@ -99,7 +99,7 @@ impl SideArea {
         let selected = sel.selected.as_ref();
         title::Title {
             anim,
-            adsf: behavior.adsf,
+            anim_data: behavior.anim_data,
             tree_view: self.explorer.tree_view,
             code_ok: is_existing_mod_code(work.place.mod_code.trim()),
             selected,
@@ -169,7 +169,7 @@ impl SideArea {
             TitleAsk::Duplicate(id) => sel.selected = Some(work.new_object(sel.active, Some(&id)).into()),
             TitleAsk::RevertOrDelete(id) => return Some(SideAsk::RevertOrDelete(id.to_string())),
 
-            TitleAsk::New if work.workspace.behaviors[sel.active].adsf => {
+            TitleAsk::New if work.workspace.behaviors[sel.active].anim_data => {
                 let projects = work.anim_projects(sel.active);
                 let selected = sel.selected.as_deref().map(str::to_owned);
                 return Some(SideAsk::Window(WindowAsk::NewClips(selected, projects)));

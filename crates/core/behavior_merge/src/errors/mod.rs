@@ -55,15 +55,15 @@ pub enum Error {
 
     /// A patch or the template of `animationdatasinglefile.txt` or `animationsetdatasinglefile.txt` is not valid.
     #[snafu(display("[Animation data Parse Error] {}:\n{source}", path.display()))]
-    AnimDataParse { source: ReadableError, path: PathBuf },
+    AnimParse { source: ReadableError, path: PathBuf },
 
     /// The template of the animation data is not one of this version.
     #[snafu(display("[Animation data template Error] {}: {source}", path.display()))]
-    AnimDataPacked { source: skyrim_anim_data::packed::PackedError, path: PathBuf },
+    AnimPacked { source: skyrim_anim_data::packed::PackedError, path: PathBuf },
 
     /// A patch changes something that the template does not have.
     #[snafu(display("[Animation data Error] {mod_id}:\nthere is no `{name}` in `{target}` to change"))]
-    MissingAnimData { mod_id: String, target: String, name: String },
+    MissingAnim { mod_id: String, target: String, name: String },
 
     /// The files of a new project and its `$order$.txt` (Pandora syntax, not in Nemesis) differ.
     #[snafu(display("[Animation data Error] {mod_id}:\n`$order$.txt` (Pandora syntax) of `{target}`: {difference}"))]
@@ -74,10 +74,10 @@ pub enum Error {
     AnimPatchOutOfRange { mod_id: String, target: String, name: String, source: array_patch::OutOfRange },
 
     #[snafu(transparent)]
-    AdsfWrite { source: skyrim_anim_data::adsf::WriteError },
+    AnimDataWrite { source: skyrim_anim_data::anim_data::WriteError },
 
     #[snafu(transparent)]
-    AsdsfWrite { source: skyrim_anim_data::asdsf::WriteError },
+    AnimSetWrite { source: skyrim_anim_data::anim_set::WriteError },
 
     /// Event or variable names do not fit to their infos.
     #[snafu(display("[Event / variable names Error] {}:\n{source}", path.display()))]
@@ -120,10 +120,10 @@ pub enum Error {
     FailedToCastNemesisPathToTemplateKey { path: PathBuf },
 
     #[snafu(transparent)]
-    ParsedAdsfPathError { source: crate::behaviors::AsdfPathParseError },
+    ParsedAnimDataPathError { source: crate::behaviors::AnimDataPathParseError },
 
     #[snafu(transparent)]
-    ParsedAsdsfPathError { source: crate::behaviors::AsdsfPathParseError },
+    ParsedAnimSetPathError { source: crate::behaviors::AnimSetPathParseError },
 
     /// dir strip error
     #[snafu(transparent)]
@@ -151,8 +151,8 @@ pub enum NamesError {
 pub struct BehaviorGenerationError {
     pub fnis_errors_errors_len: usize,
     pub owned_file_errors_len: usize,
-    pub adsf_errors_len: usize,
-    pub asdsf_errors_len: usize,
+    pub anim_data_errors_len: usize,
+    pub anim_set_errors_len: usize,
     pub patch_errors_len: usize,
     pub apply_errors_len: usize,
     pub hkx_errors_len: usize,
@@ -163,16 +163,16 @@ impl core::fmt::Display for BehaviorGenerationError {
         let Self {
             fnis_errors_errors_len: fnis_errors_len,
             owned_file_errors_len,
-            adsf_errors_len,
-            asdsf_errors_len,
+            anim_data_errors_len,
+            anim_set_errors_len,
             patch_errors_len,
             apply_errors_len,
             hkx_errors_len,
         } = *self;
 
-        if adsf_errors_len == 0
+        if anim_data_errors_len == 0
             && fnis_errors_len == 0
-            && asdsf_errors_len == 0
+            && anim_set_errors_len == 0
             && owned_file_errors_len == 0
             && patch_errors_len == 0
             && apply_errors_len == 0
@@ -188,11 +188,11 @@ impl core::fmt::Display for BehaviorGenerationError {
         if owned_file_errors_len > 0 {
             writeln!(f, "-    Reading file Error count: {owned_file_errors_len}",)?;
         }
-        if adsf_errors_len > 0 {
-            writeln!(f, "- `animationdatasinglefile.txt` Error Count: {adsf_errors_len}",)?;
+        if anim_data_errors_len > 0 {
+            writeln!(f, "- `animationdatasinglefile.txt` Error Count: {anim_data_errors_len}",)?;
         }
-        if asdsf_errors_len > 0 {
-            writeln!(f, "- `animationsetdatasinglefile.txt` Error Count: {asdsf_errors_len}",)?;
+        if anim_set_errors_len > 0 {
+            writeln!(f, "- `animationsetdatasinglefile.txt` Error Count: {anim_set_errors_len}",)?;
         }
         if patch_errors_len > 0 {
             writeln!(f, "-       Json Patch Error Count: {patch_errors_len}")?;

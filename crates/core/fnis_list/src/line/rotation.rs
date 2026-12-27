@@ -6,7 +6,7 @@
 //! - `RD <time: f32> <quat_1: f32> <quat_2: f32> <quat_3: f32> <quat_4: f32>`
 //! - `RD <time: f32> <delta_z_angle: f32>`
 
-use skyrim_anim_data::adsf::Key;
+use skyrim_anim_data::anim_data::Key;
 
 use crate::{
     error::{Problem, Wrong},

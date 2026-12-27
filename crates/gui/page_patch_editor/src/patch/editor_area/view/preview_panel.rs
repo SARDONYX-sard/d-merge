@@ -21,7 +21,7 @@ impl EditorPane {
         egui_widgets::contained(ui, |ui| {
             self.preview_header(ui, i18n)?;
             // The animation data colored as in its editor; the rest as XML.
-            let anim = crate::patch::anim::lines::AnimDataLanguage {
+            let anim = crate::patch::anim::lines::AnimLanguage {
                 roles: &self.preview_roles,
                 cursor_line: 0,
                 trigger_names: &[],

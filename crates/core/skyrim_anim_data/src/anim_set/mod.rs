@@ -31,7 +31,7 @@ use crate::{
 /// See the module docs.
 #[derive(Debug, Default, Clone, PartialEq, Serialize)]
 #[serde(transparent)]
-pub struct Asdsf<'a> {
+pub struct AnimSetFile<'a> {
     /// By the folder of a project in a Nemesis patch: `DefaultMaleData~DefaultMale` for
     /// `DefaultMaleData\DefaultMale.txt`.
     pub projects: Projects<'a, AnimSets<'a>>,
@@ -99,7 +99,7 @@ impl AnimInfo {
     /// `hkx\0`, not a CRC32.
     ///
     /// ```
-    /// assert_eq!(skyrim_anim_data::asdsf::AnimInfo::HKX.to_le_bytes(), *b"hkx\0");
+    /// assert_eq!(skyrim_anim_data::anim_set::AnimInfo::HKX.to_le_bytes(), *b"hkx\0");
     /// ```
     pub const HKX: u32 = 7891816;
 }
@@ -301,7 +301,7 @@ fn read_sets<'a>(lines: &mut Lines<'_, 'a>) -> Result<AnimSets<'a>> {
     names.into_iter().map(|name| Ok((name, AnimSet::read(lines)?))).collect()
 }
 
-impl<'a> Asdsf<'a> {
+impl<'a> AnimSetFile<'a> {
     /// Reads the file.
     ///
     /// # Errors
@@ -403,30 +403,30 @@ mod tests {
 
     #[test]
     fn the_file_of_the_game_stays_the_same() {
-        let asdsf = Asdsf::parse(VANILLA).unwrap_or_else(|e| panic!("{e}"));
-        let written = asdsf.write(&asdsf.project_names(), |_| None).unwrap();
+        let anim_set_file = AnimSetFile::parse(VANILLA).unwrap_or_else(|e| panic!("{e}"));
+        let written = anim_set_file.write(&anim_set_file.project_names(), |_| None).unwrap();
         // `==`: a difference would print all of both.
         assert!(written.lines().eq(VANILLA.lines()));
     }
 
     #[test]
     fn the_template_is_written_as_it_was_and_so_is_an_opened_project() {
-        let texts = Asdsf::parse(VANILLA).unwrap_or_else(|e| panic!("{e}")).to_texts();
+        let texts = AnimSetFile::parse(VANILLA).unwrap_or_else(|e| panic!("{e}")).to_texts();
         let bytes = Packed { projects: texts.iter().map(|(name, text)| (&**name, &**text)).collect() }.to_bytes();
         let bytes = bytes.unwrap();
-        let mut asdsf = Asdsf::from_packed(&Packed::read(&bytes).unwrap()).unwrap();
-        asdsf.projects.open("DefaultMaleData~DefaultMale").unwrap_or_else(|e| panic!("{e}"));
+        let mut anim_set_file = AnimSetFile::from_packed(&Packed::read(&bytes).unwrap()).unwrap();
+        anim_set_file.projects.open("DefaultMaleData~DefaultMale").unwrap_or_else(|e| panic!("{e}"));
 
-        let written = asdsf.write(&asdsf.project_names(), |_| None).unwrap();
+        let written = anim_set_file.write(&anim_set_file.project_names(), |_| None).unwrap();
         assert!(written.lines().eq(VANILLA.lines()));
-        assert_eq!(asdsf.projects.opened.len(), 1);
+        assert_eq!(anim_set_file.projects.opened.len(), 1);
     }
 
     /// All that tells an entry from the next list is seen from its lines, so the numbers are not needed.
     #[test]
     fn the_sets_of_the_game_are_read_without_the_numbers() {
-        let asdsf = Asdsf::parse(VANILLA).unwrap_or_else(|e| panic!("{e}"));
-        for (name, set) in asdsf.projects.opened.values().flatten() {
+        let anim_set_file = AnimSetFile::parse(VANILLA).unwrap_or_else(|e| panic!("{e}"));
+        for (name, set) in anim_set_file.projects.opened.values().flatten() {
             let mut text = String::new();
             set.write(&mut text);
             let lines: Vec<&str> = text.lines().skip(1).collect();
@@ -452,18 +452,19 @@ mod tests {
     #[test]
     fn sets_are_written_once_and_by_the_list() {
         let sets: AnimSets<'_> = ["a", "b", "new"].map(|name| (name.into(), AnimSet::default())).into_iter().collect();
-        let asdsf = Asdsf { projects: std::iter::once(("D~P".into(), sets)).collect() };
+        let anim_set_file = AnimSetFile { projects: std::iter::once(("D~P".into(), sets)).collect() };
         let names: [Str<'_>; 4] = ["a".into(), "new".into(), "of no set".into(), "a".into()];
-        let written = asdsf.write(&asdsf.project_names(), |key| (key == "D~P").then_some(&names[..])).unwrap();
-        let written = Asdsf::parse(&written).unwrap_or_else(|e| panic!("{e}"));
+        let written =
+            anim_set_file.write(&anim_set_file.project_names(), |key| (key == "D~P").then_some(&names[..])).unwrap();
+        let written = AnimSetFile::parse(&written).unwrap_or_else(|e| panic!("{e}"));
         assert!(written.projects.opened["D~P"].keys().eq(["a", "new", "b"]));
     }
 
     #[test]
     fn a_project_without_sets_has_no_number() {
-        let asdsf = Asdsf::default();
-        assert_eq!(asdsf.write(&["D\\P.txt".into()], |_| None).unwrap(), "1\r\nD\\P.txt\r\n");
-        assert!(asdsf.write(&["P".into()], |_| None).is_err());
+        let anim_set_file = AnimSetFile::default();
+        assert_eq!(anim_set_file.write(&["D\\P.txt".into()], |_| None).unwrap(), "1\r\nD\\P.txt\r\n");
+        assert!(anim_set_file.write(&["P".into()], |_| None).is_err());
     }
 
     #[test]

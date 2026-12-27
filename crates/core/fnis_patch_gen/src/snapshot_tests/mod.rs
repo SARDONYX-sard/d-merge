@@ -21,8 +21,8 @@ use behavior_merge_types::patches::{array_edit_text, edit_text};
 use hkx_patch::{Edit, Place, Value, field_text};
 
 use crate::{
-    adsf::AdsfPatch,
-    asdsf::AsdsfPatch,
+    anim_data::AnimDataPatch,
+    anim_set::AnimSetPatch,
     collect::owned::OwnedFnisInjection,
     config::Config,
     generate::collect_borrowed_patches,
@@ -59,8 +59,8 @@ fn write_array_patch(out: &mut String, place: &Place<'_>, edit: &Ranked<ArrayEdi
 /// Writes all that `collect_borrowed_patches` returned, in an order that does not depend on the maps.
 pub(super) fn dump(
     patches: &PatchCollection<'_>,
-    adsf_patches: &[AdsfPatch<'_>],
-    asdsf_patches: &[AsdsfPatch<'_>],
+    anim_data_patches: &[AnimDataPatch<'_>],
+    anim_set_patches: &[AnimSetPatch<'_>],
     errors: &[crate::Error],
 ) -> String {
     let mut out = String::new();
@@ -94,11 +94,11 @@ pub(super) fn dump(
         writeln!(out, "# index {key} {index:?}").unwrap();
     }
 
-    for patch in adsf_patches {
-        writeln!(out, "# adsf {patch:?}").unwrap();
+    for patch in anim_data_patches {
+        writeln!(out, "# anim_data {patch:?}").unwrap();
     }
-    for patch in asdsf_patches {
-        writeln!(out, "# asdsf {patch:?}").unwrap();
+    for patch in anim_set_patches {
+        writeln!(out, "# anim_set {patch:?}").unwrap();
     }
     for error in errors {
         writeln!(out, "# error {error}").unwrap();
@@ -125,8 +125,8 @@ fn injection(list_content: &str, behavior_object: &str, namespace: &str) -> Owne
 fn generated(list_content: &str, behavior_object: &str) -> String {
     let injections = [injection(list_content, behavior_object, "Sample")];
     let config = Config::default();
-    let (patches, adsf_patches, asdsf_patches, _jobs, errors) = collect_borrowed_patches(&injections, &config);
-    let mut out = dump(&patches, &adsf_patches, &asdsf_patches, &errors);
+    let (patches, anim_data_patches, anim_set_patches, _jobs, errors) = collect_borrowed_patches(&injections, &config);
+    let mut out = dump(&patches, &anim_data_patches, &anim_set_patches, &errors);
     // How many classes were generated: the next index has to stay the same as well.
     writeln!(out, "# next class {}", injections[0].next_class_name_attribute()).unwrap();
     out
@@ -204,8 +204,8 @@ fn the_way_back_is_added_once_for_all_mods() {
     for creature in ["troll", "dwarvenspider"] {
         let injections = [injection(list, creature, "One"), injection(list, creature, "Two")];
         let config = Config::default();
-        let (patches, adsf, asdsf, _jobs, errors) = collect_borrowed_patches(&injections, &config);
-        let dump = dump(&patches, &adsf, &asdsf, &errors);
+        let (patches, anim_data, anim_set, _jobs, errors) = collect_borrowed_patches(&injections, &config);
+        let dump = dump(&patches, &anim_data, &anim_set, &errors);
         assert_eq!(dump.matches("/flags").count(), 1, "{dump}");
         let of_fnis = usize::from(creature == "dwarvenspider");
         assert_eq!(dump.lines().filter(|line| line.trim() == "FNISDefault").count(), of_fnis, "{dump}");
@@ -382,8 +382,8 @@ mod as_fnis {
         let list = "b FNISfl_ToggleACon_Fwd FNISfl_Fwd1_acon.hkx\nMD 1.5 0 30 0\n";
         let injections = [injection(list, "character", "FNISFlyer")];
         let config = Config::default();
-        let (patches, adsf, asdsf, _jobs, errors) = collect_borrowed_patches(&injections, &config);
-        let dump = dump(&patches, &adsf, &asdsf, &errors);
+        let (patches, anim_data, anim_set, _jobs, errors) = collect_borrowed_patches(&injections, &config);
+        let dump = dump(&patches, &anim_data, &anim_set, &errors);
 
         assert!(dump.lines().any(|line| line.trim() == "FNISfl_ToggleACon_Fwd"), "{dump}");
         assert!(!dump.contains("FNISFlyer_FNISfl_ToggleACon_Fwd"), "{dump}");

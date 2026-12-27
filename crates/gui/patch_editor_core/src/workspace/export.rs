@@ -117,7 +117,8 @@ impl Workspace {
                 if let Err(err) = behavior.validate(id, &patch) {
                     invalid.push(format!("{}/{id}: {err}", behavior.name));
                 }
-                let nemesis = if behavior.adsf && !ext { as_nemesis(id, &patch) } else { Some((id.into(), &*patch)) };
+                let nemesis =
+                    if behavior.anim_data && !ext { as_nemesis(id, &patch) } else { Some((id.into(), &*patch)) };
                 let Some((id, patch)) = nemesis else { continue };
                 let file = Path::new(&relative).join(behavior.patch_file(&id));
                 write(&output.join(&file), patch)?;

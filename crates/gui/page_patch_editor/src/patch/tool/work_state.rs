@@ -123,12 +123,12 @@ impl Work {
 
     /// Where a file of the animation data `active` can go. The template's are read once.
     pub(in crate::patch) fn anim_projects(&mut self, active: usize) -> Vec<String> {
-        let is_adsf = self.workspace.behaviors[active].adsf;
-        if is_adsf && self.template_projects.is_none() {
+        let is_anim_data = self.workspace.behaviors[active].anim_data;
+        if is_anim_data && self.template_projects.is_none() {
             let dir = std::path::Path::new(&self.place.template_dir);
             self.template_projects = Some(crate::patch::anim::data::template_projects(dir));
         }
-        let template = if is_adsf { self.template_projects.as_deref().unwrap_or_default() } else { &[] };
+        let template = if is_anim_data { self.template_projects.as_deref().unwrap_or_default() } else { &[] };
         crate::patch::anim::data::project_folders(&self.workspace.behaviors[active], template)
     }
 

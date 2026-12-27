@@ -12,7 +12,7 @@ use stdx::path::joined;
 use crate::{
     Config, ParserMode,
     behaviors::tasks::hkx::generate::write_patched_json,
-    errors::{AnimDataPackedSnafu, Error, FailedIoSnafu},
+    errors::{AnimPackedSnafu, Error, FailedIoSnafu},
 };
 
 /// A file of a mod.
@@ -76,7 +76,7 @@ impl AnimFile<'_> {
 
     /// `template`: what [`Self::read_template`] read.
     pub(super) fn unpack(self, template: &[u8]) -> Result<Packed<'_>, Error> {
-        Packed::read(template).with_context(|_| AnimDataPackedSnafu { path: self.template_path() })
+        Packed::read(template).with_context(|_| AnimPackedSnafu { path: self.template_path() })
     }
 
     /// Writes the file for the game.

@@ -17,7 +17,7 @@
 use fast_hash::HashSet;
 
 use crate::patch::{
-    anim::patch_file::{AdsfFile, AsdsfFile},
+    anim::patch_file::{AnimDataPatchFile, AnimSetPatchFile},
     tree::Node,
 };
 
@@ -39,7 +39,7 @@ impl AnimTreeState {
     }
 }
 
-/// A kind of file, in the order they are shown. See [`AdsfFile`], [`AsdsfFile`].
+/// A kind of file, in the order they are shown. See [`AnimDataPatchFile`], [`AnimSetPatchFile`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum FileKind {
     Header,
@@ -54,19 +54,21 @@ pub(super) enum FileKind {
 impl FileKind {
     const ALL: [Self; 5] = [Self::Header, Self::Clip, Self::Motion, Self::Set, Self::NewSet];
 
-    /// `is_adsf`: which of the two templates the file `id` is of.
-    pub(super) fn of(is_adsf: bool, id: &str) -> Self {
-        if is_adsf {
-            match AdsfFile::of(id) {
-                AdsfFile::ProjectNamesHeader | AdsfFile::AnimHeader | AdsfFile::Order => Self::Header,
-                AdsfFile::AddAnim | AdsfFile::IndexedAnim => Self::Clip,
-                AdsfFile::AddMotion | AdsfFile::IndexedMotion => Self::Motion,
+    /// `is_anim_data`: which of the two templates the file `id` is of.
+    pub(super) fn of(is_anim_data: bool, id: &str) -> Self {
+        if is_anim_data {
+            match AnimDataPatchFile::of(id) {
+                AnimDataPatchFile::ProjectNamesHeader | AnimDataPatchFile::AnimHeader | AnimDataPatchFile::Order => {
+                    Self::Header
+                }
+                AnimDataPatchFile::AddAnim | AnimDataPatchFile::IndexedAnim => Self::Clip,
+                AnimDataPatchFile::AddMotion | AnimDataPatchFile::IndexedMotion => Self::Motion,
             }
         } else {
-            match AsdsfFile::of(id) {
-                AsdsfFile::ProjectsHeader | AsdsfFile::SetsHeader => Self::Header,
-                AsdsfFile::EditSet => Self::Set,
-                AsdsfFile::AddSet => Self::NewSet,
+            match AnimSetPatchFile::of(id) {
+                AnimSetPatchFile::ProjectsHeader | AnimSetPatchFile::SetsHeader => Self::Header,
+                AnimSetPatchFile::EditSet => Self::Set,
+                AnimSetPatchFile::AddSet => Self::NewSet,
             }
         }
     }
@@ -143,7 +145,7 @@ fn split_id(id: &str) -> (&str, &str) {
 pub(super) fn rows<'a>(
     files: &[AnimFile<'a>],
     open: &HashSet<String>,
-    is_adsf: bool,
+    is_anim_data: bool,
     filtering: bool,
 ) -> Vec<AnimRow<'a>> {
     let mut rows = Vec::new();
@@ -153,7 +155,7 @@ pub(super) fn rows<'a>(
         let changed = group.iter().any(|file| file.changed);
         rows.push(AnimRow::Folder { name, files: group.len(), changed, open: is_open });
         if is_open {
-            push_groups(&mut rows, name, group, open, (is_adsf, filtering));
+            push_groups(&mut rows, name, group, open, (is_anim_data, filtering));
         }
     }
     rows
@@ -165,10 +167,10 @@ fn push_groups<'a>(
     folder: &str,
     files: &[AnimFile<'a>],
     open: &HashSet<String>,
-    (is_adsf, filtering): (bool, bool),
+    (is_anim_data, filtering): (bool, bool),
 ) {
     for kind in FileKind::ALL {
-        let of_kind = || files.iter().filter(|file| FileKind::of(is_adsf, file.id) == kind);
+        let of_kind = || files.iter().filter(|file| FileKind::of(is_anim_data, file.id) == kind);
         let count = of_kind().count();
         if count == 0 {
             continue;
@@ -189,9 +191,9 @@ fn push_groups<'a>(
 }
 
 /// Opens the way to the file `id`, which was just selected.
-pub(super) fn reveal(open: &mut HashSet<String>, is_adsf: bool, id: &str) {
+pub(super) fn reveal(open: &mut HashSet<String>, is_anim_data: bool, id: &str) {
     let folder = split_id(id).0;
-    open.insert(FileKind::of(is_adsf, id).key(folder));
+    open.insert(FileKind::of(is_anim_data, id).key(folder));
     open.insert(folder.to_owned());
 }
 

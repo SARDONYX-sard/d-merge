@@ -50,7 +50,7 @@ use crate::{
         new_class_patch, new_seq_push,
         transition::{WILDCARD_FLAGS, new_push_transitions_seq_patch, new_transition},
     },
-    list::{OneListPatch, asdsf::new_creature_asdsf_patch},
+    list::{OneListPatch, anim_set::new_creature_anim_set_patch},
 };
 
 pub(super) fn add<'a>(
@@ -65,7 +65,7 @@ pub(super) fn add<'a>(
     };
 
     out.register_file(animation.flag_set.flags, animation.anim_file);
-    out.asdsf_patches.extend(new_creature_asdsf_patch(owned_data, kill_moves.anim_set, animation.anim_file));
+    out.anim_set_patches.extend(new_creature_anim_set_patch(owned_data, kill_moves.anim_set, animation.anim_file));
 
     let patches = new_creature_paired_patches(animation, kill_moves.place, owned_data);
     if let KillMovePlace::Host(KillMoveHost { behavior: Some(nested), .. }) = kill_moves.place {

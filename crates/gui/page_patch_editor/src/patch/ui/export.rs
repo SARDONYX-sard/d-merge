@@ -13,9 +13,9 @@ fn changed(workspace: &Workspace) -> impl Iterator<Item = &Behavior> {
 
 fn unsupported(b: &Behavior, format: ExportFormat) -> bool {
     match format {
-        ExportFormat::Nemesis => !b.is_anim_data() && b.nemesis.is_none(),
+        ExportFormat::Nemesis => !b.is_anim() && b.nemesis.is_none(),
         ExportFormat::NemesisExt => false,
-        ExportFormat::PandoraV5 => b.is_anim_data() || b.pandora_pack_name().is_none(),
+        ExportFormat::PandoraV5 => b.is_anim() || b.pandora_pack_name().is_none(),
     }
 }
 

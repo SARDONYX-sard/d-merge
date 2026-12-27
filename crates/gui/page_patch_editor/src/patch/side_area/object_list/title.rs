@@ -17,9 +17,9 @@ use gui_shared::i18n::{I18nKey, I18nMap};
 
 /// What the buttons show.
 pub(super) struct Title<'a> {
-    /// The active behavior is animation data; `adsf`: its clip data.
+    /// The active behavior is animation data; `anim_data`: its clip data.
     pub(super) anim: bool,
-    pub(super) adsf: bool,
+    pub(super) anim_data: bool,
     pub(super) tree_view: bool,
     /// The mod code is one new objects can be named by.
     pub(super) code_ok: bool,
@@ -51,7 +51,7 @@ pub(super) fn buttons(ui: &mut egui::Ui, i18n: &I18nMap, title: Title<'_>) -> Op
     let selected = selected_items(&title);
     let more = more_menu(ui, i18n, title.anim, (title.changed_only, title.unlinked_only), selected);
     let view = view_buttons(ui, i18n, title.anim, title.tree_view);
-    let new = new_button(ui, i18n, (title.anim, title.adsf), title.code_ok);
+    let new = new_button(ui, i18n, (title.anim, title.anim_data), title.code_ok);
     if !title.anim && title.selected.is_some() {
         let locate = Button::new("").glyph(Icon::Crosshair).ghost().small();
         if ui.add(locate).on_hover_text(i18n.t(I18nKey::ExplorerLocateSelected)).clicked() {
@@ -141,12 +141,12 @@ fn menu_items(
 }
 
 /// `[+]`: a new object of a class to pick; for clip data, new clips. Anim sets can only be edited.
-fn new_button(ui: &mut egui::Ui, i18n: &I18nMap, (anim, adsf): (bool, bool), code_ok: bool) -> Option<TitleAsk> {
-    if anim && !adsf {
+fn new_button(ui: &mut egui::Ui, i18n: &I18nMap, (anim, anim_data): (bool, bool), code_ok: bool) -> Option<TitleAsk> {
+    if anim && !anim_data {
         return None;
     }
 
-    let hover = if adsf { I18nKey::AnimDataNewClipsHover } else { I18nKey::ObjectNew };
+    let hover = if anim_data { I18nKey::AnimDataNewClipsHover } else { I18nKey::ObjectNew };
     let button = Button::new("").glyph(Icon::Plus).small();
     ui.add_enabled(code_ok, button)
         .on_hover_text(i18n.t(hover))

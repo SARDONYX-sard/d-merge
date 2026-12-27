@@ -1,7 +1,7 @@
 //! Motion Data parsing: `MD <time> <dx> <dy> <dz>`
 use std::borrow::Cow;
 
-use skyrim_anim_data::adsf::Key;
+use skyrim_anim_data::anim_data::Key;
 
 use crate::{
     error::{Problem, Wrong},

@@ -50,7 +50,7 @@ fn object_file(
 
     let output = std::path::Path::new(output);
     if format == crate::patch::workspace::ExportFormat::PandoraV5
-        && !behavior.is_anim_data()
+        && !behavior.is_anim()
         && let Some(file) = behavior.pandora_patch_path(output, code)
     {
         return file;
@@ -67,15 +67,15 @@ mod tests {
     fn the_file_of_an_object() {
         use std::path::Path;
 
-        use crate::patch::workspace::{ADSF, Behavior};
-        let mut clips = Behavior::open(&Path::new("meshes").join(format!("{ADSF}.bin"))).unwrap();
+        use crate::patch::workspace::{ANIM_DATA, Behavior};
+        let mut clips = Behavior::open(&Path::new("meshes").join(format!("{ANIM_DATA}.bin"))).unwrap();
         clips.added.insert("Male~1/m$0.txt".to_owned(), String::new());
         let mut work = Work::default();
         work.place.mod_code = "mymod".to_owned();
         work.place.output = "D:/mods/My".to_owned();
         work.workspace.behaviors.push(clips);
 
-        let patch = Path::new("D:/mods/My").join("Nemesis_Engine/mod/mymod").join(ADSF).join("Male~1/m$0.txt");
+        let patch = Path::new("D:/mods/My").join("Nemesis_Engine/mod/mymod").join(ANIM_DATA).join("Male~1/m$0.txt");
         assert_eq!(
             object_file((&work.workspace.behaviors[0], "Male~1/m$0.txt"), &work.place, work.workspace.export_format),
             patch

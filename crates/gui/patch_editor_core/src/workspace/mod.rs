@@ -43,7 +43,7 @@ use rayon::prelude::*;
 
 pub(crate) use self::locations::anim_template_path;
 pub use self::{
-    behavior::{ADSF, ASDSF, Behavior, ObjectText, PANDORA_DOC, STRING_DATA, Target},
+    behavior::{ANIM_DATA, ANIM_SET, Behavior, ObjectText, PANDORA_DOC, STRING_DATA, Target},
     catalog::{TemplateEntry, catalog},
     locations::{ModCode, code_of, joined, mod_codes_of_root, mod_root_of, nemesis_folder, patch_dir_of_code},
     mod_info::{DepEntry, ModInfo},
@@ -98,11 +98,11 @@ fn read_refs(behaviors: &mut [Behavior], ref_mods: &[String], done: &AtomicUsize
 /// - `.../behaviors/0_master.bin` -> `.../behaviors/0_master.hkx` (`.xml` if only that is there)
 /// - `.../meshes/animationdatasinglefile.bin` -> the same
 fn kept_template(template: &Path) -> Cow<'_, Path> {
-    let is_anim_data = template
+    let is_anim = template
         .file_stem()
-        .is_some_and(|stem| [ADSF, ASDSF].iter().any(|anim_data| stem.eq_ignore_ascii_case(anim_data)));
+        .is_some_and(|stem| [ANIM_DATA, ANIM_SET].iter().any(|name| stem.eq_ignore_ascii_case(name)));
     let is_bin = template.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("bin"));
-    if is_anim_data || !is_bin {
+    if is_anim || !is_bin {
         return Cow::Borrowed(template);
     }
 
@@ -128,7 +128,7 @@ fn read_cached_behavior(entry: &Path, done: &AtomicUsize) -> Result<Option<Behav
         if id == PANDORA_DOC {
             behavior.pandora_doc_ids = pandora_patch::doc::doc_object_ids(&text);
             behavior.pandora_doc = Some(text);
-        } else if behavior.is_anim_data() && text.contains("<!-- MOD_CODE") {
+        } else if behavior.is_anim() && text.contains("<!-- MOD_CODE") {
             // Kept as its patch (see [`cache`]): split again, as it was read from the mod.
             behavior.read_anim_patch(id, &text);
         } else if behavior.template_object(&id).is_some() {
@@ -222,7 +222,7 @@ impl TemplateScope {
     /// The scope of a work read from a mod, or kept before there was one: `Extended` if it has what
     /// Nemesis can't read (a template it doesn't know, or patches in `Nemesis_EngineExt` / Pandora's).
     fn of(workspace: &Workspace) -> Self {
-        let unknown = workspace.behaviors.iter().any(|behavior| !behavior.is_anim_data() && behavior.nemesis.is_none());
+        let unknown = workspace.behaviors.iter().any(|behavior| !behavior.is_anim() && behavior.nemesis.is_none());
         if unknown || workspace.export_format != ExportFormat::Nemesis { Self::Extended } else { Self::Nemesis }
     }
 
@@ -515,10 +515,10 @@ impl Workspace {
                 .map(|sets| (sets[0].class.to_owned(), sets.iter().map(|set| set.name.to_owned()).collect()))
                 .collect()
         };
-        match self.behaviors.iter().find(|behavior| behavior.asdsf) {
-            Some(asdsf) => group(asdsf),
-            None => Behavior::open(&anim_template_path(template_root, ASDSF))
-                .map_or_else(|_| Vec::new(), |asdsf| group(&asdsf)),
+        match self.behaviors.iter().find(|behavior| behavior.anim_set) {
+            Some(anim_set) => group(anim_set),
+            None => Behavior::open(&anim_template_path(template_root, ANIM_SET))
+                .map_or_else(|_| Vec::new(), |anim_set| group(&anim_set)),
         }
     }
 
@@ -536,9 +536,9 @@ impl Workspace {
         Ok(self.behaviors.len().saturating_sub(1))
     }
 
-    /// The animation data behavior with this file stem ([`ADSF`], [`ASDSF`]), opened if not yet there.
+    /// The animation data behavior with this file stem ([`ANIM_DATA`], [`ANIM_SET`]), opened if not yet there.
     pub(crate) fn anim_behavior(&mut self, stem: &str, template_root: &Path) -> Result<&mut Behavior, String> {
-        let is_it = |behavior: &Behavior| if stem == ADSF { behavior.adsf } else { behavior.asdsf };
+        let is_it = |behavior: &Behavior| if stem == ANIM_DATA { behavior.anim_data } else { behavior.anim_set };
         let existing = self.behaviors.iter().position(is_it);
         if existing.is_none() {
             self.behaviors.push(Behavior::open(&anim_template_path(template_root, stem))?);
@@ -614,7 +614,7 @@ fn write(path: &Path, text: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
 
-    use super::{import::import_asdsf, locations::code_dirs, mod_info::info_ini, *};
+    use super::{import::import_anim_set, locations::code_dirs, mod_info::info_ini, *};
 
     /// A work kept when the format was only `Pandora` is a Pandora v5 one.
     #[test]
@@ -764,7 +764,7 @@ mod tests {
 
     /// A template of anim sets with one project, `AData~A`.
     fn write_anim_sets(template_root: &Path, sets: &str) {
-        let path = anim_template_path(template_root, ASDSF);
+        let path = anim_template_path(template_root, ANIM_SET);
         let packed = skyrim_anim_data::packed::Packed { projects: vec![("AData\\A.txt", sets)] };
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, packed.to_bytes().unwrap()).unwrap();
@@ -774,7 +774,7 @@ mod tests {
     /// come out as it went in. Real mods have `tkuc$New.txt` and `$header$.txt`.
     #[test]
     fn anim_set_files_that_are_no_edits_are_kept() {
-        let dir = std::env::temp_dir().join(format!("d_merge_import_asdsf_{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("d_merge_import_anim_set_{}", std::process::id()));
         let set = "V3\n0\n0\n0\n1\n1\n2\n7891816\n";
         let write = |path: &str, text: &str| {
             let path = dir.join(path);
@@ -782,11 +782,11 @@ mod tests {
             std::fs::write(path, text).unwrap();
         };
         write_anim_sets(&dir.join("templates"), &format!("1\nx.txt\n{set}"));
-        write(&format!("mod/{ASDSF}/AData~A/m$New.txt"), set);
-        write(&format!("mod/{ASDSF}/AData~A/$header$.txt"), "1\nNew.txt\n");
+        write(&format!("mod/{ANIM_SET}/AData~A/m$New.txt"), set);
+        write(&format!("mod/{ANIM_SET}/AData~A/$header$.txt"), "1\nNew.txt\n");
         let mut skipped = Vec::new();
 
-        let behavior = import_asdsf(&dir.join("mod"), &dir.join("templates"), &mut skipped).unwrap().unwrap();
+        let behavior = import_anim_set(&dir.join("mod"), &dir.join("templates"), &mut skipped).unwrap().unwrap();
         let patch = |id: &str| behavior.patch("m", id).unwrap();
         let (new_set, header) = (patch("AData~A/m$New.txt"), patch("AData~A/$header$.txt"));
         std::fs::remove_dir_all(&dir).unwrap();
@@ -811,7 +811,7 @@ mod tests {
         write_anim_sets(&dir.join("templates"), &format!("1\nx.txt\n{set}"));
         let code_dir = root.join("Nemesis_Engine/mod/abcd");
         let (patch, readme, unknown) = (
-            code_dir.join(ASDSF).join("AData~A/abcd$New.txt"),
+            code_dir.join(ANIM_SET).join("AData~A/abcd$New.txt"),
             code_dir.join("readme.md"),
             code_dir.join("no_such_template/#0001.txt"),
         );
@@ -838,7 +838,7 @@ mod tests {
         // The object is removed from the work: its file goes with it, and its folder that is left empty.
         workspace.behaviors[0].added.clear();
         workspace.export(&root, &code).unwrap();
-        let removed = (patch.is_file(), code_dir.join(ASDSF).is_dir());
+        let removed = (patch.is_file(), code_dir.join(ANIM_SET).is_dir());
         let kept_after = (readme.is_file(), unknown.is_file());
         std::fs::remove_dir_all(&dir).unwrap();
 
@@ -906,7 +906,7 @@ mod tests {
     fn a_save_only_writes_what_changed() {
         let dir = std::env::temp_dir().join(format!("d_merge_save_changes_{}", std::process::id()));
         let root = dir.join("caches");
-        let template = dir.join("meshes").join(format!("{ADSF}.bin"));
+        let template = dir.join("meshes").join(format!("{ANIM_DATA}.bin"));
         let mut workspace = Workspace::default();
         workspace.behaviors.push(Behavior::open(&template).unwrap());
         let behavior = &mut workspace.behaviors[0];
@@ -927,10 +927,10 @@ mod tests {
         assert_eq!(read(&b), "changed\n");
 
         // Only what is open changed: no patch is written.
-        workspace.session.active = ADSF.to_owned();
+        workspace.session.active = ANIM_DATA.to_owned();
         workspace.save(&root, "mine").unwrap();
         assert_eq!(read(&a), "mark");
-        assert!(read(&Workspace::cache_dir(&root, "mine").join(WORKSPACE_FILE)).contains(ADSF));
+        assert!(read(&Workspace::cache_dir(&root, "mine").join(WORKSPACE_FILE)).contains(ANIM_DATA));
 
         // What is gone goes, and with its last file the directory of the behavior.
         workspace.behaviors[0].added.remove("D~1/b.txt");
@@ -996,8 +996,8 @@ mod tests {
 
     #[test]
     fn the_animation_data_is_still_a_bin() {
-        let adsf = Path::new("meshes/animationdatasinglefile.bin");
-        assert_eq!(kept_template(adsf), adsf);
+        let anim_data = Path::new("meshes/animationdatasinglefile.bin");
+        assert_eq!(kept_template(anim_data), anim_data);
         assert_eq!(kept_template(Path::new("meshes/0_master.bin")), Path::new("meshes/0_master.hkx"));
     }
 
@@ -1009,7 +1009,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("d_merge_anim_cache_{}", std::process::id()));
         let root = dir.join("caches");
         let mut workspace = Workspace::default();
-        workspace.behaviors.push(Behavior::open(&dir.join("meshes").join(format!("{ADSF}.bin"))).unwrap());
+        workspace.behaviors.push(Behavior::open(&dir.join("meshes").join(format!("{ANIM_DATA}.bin"))).unwrap());
         let header = "$header$/$header$.txt";
         let blocks = "A.txt\n<!-- MOD_CODE ~mine~ OPEN -->\nNew.txt\n<!-- CLOSE -->\n";
         workspace.behaviors[0].add_anim_file(header.to_owned(), blocks.to_owned());
@@ -1033,7 +1033,7 @@ mod tests {
     fn a_save_writes_only_what_changed() {
         let root = std::env::temp_dir().join(format!("d_merge_partial_save_{}", std::process::id()));
         let mut workspace = Workspace::default();
-        let mut behavior = Behavior::open(&Path::new("meshes").join(format!("{ADSF}.bin"))).unwrap();
+        let mut behavior = Behavior::open(&Path::new("meshes").join(format!("{ANIM_DATA}.bin"))).unwrap();
         behavior.added.extend(["#mine$1", "#mine$2", "#mine$3"].map(|id| (id.to_owned(), "<a/>".to_owned())));
         workspace.behaviors.push(behavior);
         workspace.save(&root, "mine").unwrap();
@@ -1054,10 +1054,10 @@ mod tests {
     #[test]
     fn pandora_syntax_is_exported_as_nemesis() {
         let output = std::env::temp_dir().join(format!("d_merge_pandora_syntax_{}", std::process::id()));
-        let mut adsf = Behavior::open(Path::new("meshes/animationdatasinglefile.bin")).unwrap();
-        adsf.add_anim_file("pig/Turn.txt".to_owned(), "Turn\n56\n1\n0\n0\n0\n".to_owned());
-        adsf.add_anim_file("pig/$order$.txt".to_owned(), "Turn.txt\n".to_owned());
-        let workspace = Workspace { behaviors: vec![adsf], ..Workspace::default() };
+        let mut anim_data = Behavior::open(Path::new("meshes/animationdatasinglefile.bin")).unwrap();
+        anim_data.add_anim_file("pig/Turn.txt".to_owned(), "Turn\n56\n1\n0\n0\n0\n".to_owned());
+        anim_data.add_anim_file("pig/$order$.txt".to_owned(), "Turn.txt\n".to_owned());
+        let workspace = Workspace { behaviors: vec![anim_data], ..Workspace::default() };
 
         let nemesis = workspace.export_copy(&output, "m", ExportFormat::Nemesis).unwrap();
         let ext = workspace.export_copy(&output, "m", ExportFormat::NemesisExt).unwrap();

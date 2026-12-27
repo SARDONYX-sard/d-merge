@@ -6,7 +6,7 @@
 //! picker        a template to add as a behavior
 //! class_picker  New object: a class                   (a behavior is shown)
 //! repeat        many objects from one
-//! anim_data     the animation data of the mod's clips -> WindowDone::Reload
+//! anim_dialog   the animation data of the mod's clips -> WindowDone::Reload
 //! new_clips     clips of the clip data
 //! duplicate     files to another project              -> WindowDone::Duplicated
 //! ```
@@ -17,7 +17,7 @@ use gui_shared::i18n::I18nMap;
 use crate::patch::{
     tool::{selection::Selection, work_state::Work},
     ui::{
-        anim_data::{self, AnimDataAsk, AnimDataDialog, DuplicateForm, FormAsk, NewClipsForm},
+        anim_dialog::{self, AnimAsk, AnimDialog, DuplicateForm, FormAsk, NewClipsForm},
         code_choice::{ChoiceAsk, ModCodeChoice},
         panels::Panels,
         repeat::{RepeatAsk, RepeatForm},
@@ -43,7 +43,7 @@ pub(in crate::patch) enum WindowAsk {
     /// New object: a class to pick.
     ClassPicker,
     /// The animation data of the mod at this root.
-    AnimData(std::path::PathBuf),
+    Anim(std::path::PathBuf),
     /// New clips of the clip data. `(the object selected, the projects)`
     NewClips(Option<String>, Vec<String>),
     /// `files` of project `from` to another of `projects`. `(files, projects, from)`
@@ -58,7 +58,7 @@ impl Panels {
         match ask {
             WindowAsk::TemplatePicker => self.picker.open(),
             WindowAsk::ClassPicker => self.class_picker.open(),
-            WindowAsk::AnimData(root) => self.anim_data_dialog = Some(AnimDataDialog::open(work, &root)),
+            WindowAsk::Anim(root) => self.anim_dialog = Some(AnimDialog::open(work, &root)),
             WindowAsk::NewClips(selected, projects) => {
                 self.new_clips = Some(NewClipsForm::new(selected.as_deref(), projects));
             }
@@ -87,7 +87,7 @@ impl Panels {
         }
 
         self.template_picker_window(ctx, i18n, (work, sel), notify);
-        done.extend(self.anim_data_window(ctx, i18n, (work, sel), notify));
+        done.extend(self.anim_window(ctx, i18n, (work, sel), notify));
         self.new_clips_window(ctx, i18n, (work, sel));
         done.extend(self.duplicate_window(ctx, i18n, work, sel.active));
         self.repeat_window(ctx, i18n, (work, sel));
@@ -123,22 +123,22 @@ impl Panels {
     }
 
     /// The animation data of the mod's clips: `Generate` makes it.
-    fn anim_data_window(
+    fn anim_window(
         &mut self,
         ctx: &egui::Context,
         i18n: &I18nMap,
         (work, sel): (&mut Work, &mut Selection),
         notify: &mut Notification,
     ) -> Option<WindowDone> {
-        let ask = self.anim_data_dialog.as_mut()?.window(ctx, i18n)?;
+        let ask = self.anim_dialog.as_mut()?.window(ctx, i18n)?;
         match ask {
             // It stays open: the other parts may be done next.
-            AnimDataAsk::Do(part) => {
-                self.anim_data_dialog.as_ref()?.apply(part, (work, sel), i18n, notify);
+            AnimAsk::Do(part) => {
+                self.anim_dialog.as_ref()?.apply(part, (work, sel), i18n, notify);
                 Some(WindowDone::Reload)
             }
-            AnimDataAsk::Close => {
-                self.anim_data_dialog = None;
+            AnimAsk::Close => {
+                self.anim_dialog = None;
                 None
             }
         }
@@ -167,7 +167,7 @@ impl Panels {
             return None;
         }
         let (files, to) = form.picked()?;
-        anim_data::duplicate_files(work, active, (&files, &to));
+        anim_dialog::duplicate_files(work, active, (&files, &to));
         Some(WindowDone::Duplicated(to))
     }
 

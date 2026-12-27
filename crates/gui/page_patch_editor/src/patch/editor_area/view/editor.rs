@@ -25,7 +25,7 @@ use keybinding::{
 use super::bottom::{ProblemsOutput, editor_features};
 use crate::patch::{
     EditorResult, FocusAt,
-    anim::lines::AnimDataLanguage,
+    anim::lines::AnimLanguage,
     editor::{language::NemesisXml, names::Names, pandora::PandoraXml},
     editor_area::{EditorArea, EditorPane},
     problems::Problems,
@@ -122,7 +122,7 @@ impl EditorArea {
                 user_patch: work.user_patch,
             };
             let graph_view = self.pane.show_graph && super::graph::can_show(behavior, &names.graph, id);
-            if !behavior.is_anim_data() {
+            if !behavior.is_anim() {
                 self.pane.crumbs_row(ui, &names.graph, id, graph_view, &mut result);
             }
             if graph_view {
@@ -317,15 +317,12 @@ impl EditorPane {
             behavior,
             states,
         };
-        let anim_language = AnimDataLanguage {
-            roles: &self.anim_roles,
-            cursor_line: self.cursor_line,
-            trigger_names: &self.trigger_names,
-        };
+        let anim_language =
+            AnimLanguage { roles: &self.anim_roles, cursor_line: self.cursor_line, trigger_names: &self.trigger_names };
         let pandora_language = PandoraXml { inner: &language };
         let shown_language: &dyn Language = if is_pandora_doc {
             &pandora_language
-        } else if behavior.is_anim_data() {
+        } else if behavior.is_anim() {
             &anim_language
         } else {
             &language
@@ -334,7 +331,7 @@ impl EditorPane {
         let actions = palette_actions(key_ui, i18n);
         let labels = EditorLabels::from_texts(gui_shared::i18n::editor_label_texts(i18n));
         let read_only = behavior.is_ref(id);
-        let features = editor_features(&self.lsp, behavior.is_anim_data());
+        let features = editor_features(&self.lsp, behavior.is_anim());
 
         // The references found, as VS Code's peek: the editor opens it under the line.
         let texts = |document: &str| behavior.text(document).map(str::to_owned);

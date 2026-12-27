@@ -88,7 +88,7 @@ fn not_linked_ids(graph: &Graph) -> HashSet<&str> {
 
 /// Is this object checked? See the module docs.
 fn is_checked(behavior: &Behavior, object: &ObjectText<'_>) -> bool {
-    !behavior.is_ref(object.id) && (behavior.is_anim_data() || object.is_new || object.is_edited)
+    !behavior.is_ref(object.id) && (behavior.is_anim() || object.is_new || object.is_edited)
 }
 
 /// The problems of one object. `None`: it has none.
@@ -96,7 +96,7 @@ fn object_problems(checker: Checker<'_>, object: &ObjectText<'_>) -> Option<Obje
     let Checker { index, behavior, code, not_linked, id_index, used_names } = checker;
     let (id, text) = (object.id, object.text);
     // Animation data only has the parser's word: see `anim_lines`.
-    let mut found: Vec<Diagnostic> = if behavior.is_anim_data() {
+    let mut found: Vec<Diagnostic> = if behavior.is_anim() {
         Vec::new()
     } else {
         let mut found = diagnostics::field_diagnostics(text, behavior, object.is_new, code);
@@ -137,7 +137,7 @@ impl Problems {
         let mut found = Vec::new();
         for (index, behavior) in behaviors.iter().enumerate() {
             // Only new objects can be not linked: no graph for a behavior without any.
-            let has_new = !behavior.is_anim_data() && !behavior.added.is_empty();
+            let has_new = !behavior.is_anim() && !behavior.added.is_empty();
             let graph = has_new.then(|| Graph::new(behavior));
             let not_linked = graph.as_ref().map(not_linked_ids).unwrap_or_default();
 
@@ -234,16 +234,16 @@ mod tests {
     use std::path::Path;
 
     use super::*;
-    use crate::patch::workspace::ADSF;
+    use crate::patch::workspace::ANIM_DATA;
 
     fn clip_data() -> Behavior {
-        let mut adsf = Behavior::open(&Path::new("meshes").join(format!("{ADSF}.bin"))).unwrap();
-        let mut add = |id: &str, text: &str| adsf.added.insert(id.to_owned(), text.to_owned());
+        let mut anim_data = Behavior::open(&Path::new("meshes").join(format!("{ANIM_DATA}.bin"))).unwrap();
+        let mut add = |id: &str, text: &str| anim_data.added.insert(id.to_owned(), text.to_owned());
         add("Male~1/Bad~m$0.txt", "Bad\nm$0\nnot a speed\n0\n0\n0\n");
         add("Male~1/Good~m$1.txt", "Good\nm$1\n1\n0\n0\n0\n");
         add("Male~1/m$2.txt", "m$2\nnot a duration\n0\n0\n");
         add("Female~1/Bad~m$0.txt", "Bad\nm$0\nnot a speed\n0\n0\n0\n");
-        adsf
+        anim_data
     }
 
     fn work() -> Work {

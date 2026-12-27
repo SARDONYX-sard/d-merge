@@ -52,7 +52,7 @@
 //! trigger is the next trigger. Blank lines of a block are Nemesis' marks of deleted lines.
 //!
 //! An anim set's anim infos go to the end of the file whatever its count says: a pushing patch does
-//! not change the count (see [`nemesis_diff::asdsf::add_anim_infos`]).
+//! not change the count (see [`nemesis_diff::anim_set::add_anim_infos`]).
 //!
 //! The format allows too much for these roles to tell what is wrong: they are a guide to reading a
 //! file. What is wrong is for d-merge's parser to say, see [`crate::anim::patch_file`].
@@ -65,7 +65,7 @@ use egui_code_editor::{
 };
 
 use crate::{
-    anim::patch_file::{AdsfFile, AsdsfFile},
+    anim::patch_file::{AnimDataPatchFile, AnimSetPatchFile},
     editor::language::{item, trigger_completion},
 };
 
@@ -407,10 +407,10 @@ fn walk_motion(walk: &mut Walk<'_>) -> Option<()> {
 /// The role of every line of an anim set patch or a clip data patch, by the file `id`.
 ///
 /// The template's side is walked, then the mod's lines get their roles from it: see the module docs.
-pub fn roles(is_adsf: bool, id: &str, text: &str) -> Vec<LineRole> {
+pub fn roles(is_anim_data: bool, id: &str, text: &str) -> Vec<LineRole> {
     let lines: Vec<&str> = text.split('\n').collect();
     let (parts, blocks) = parts(&lines);
-    let (mut roles, fits) = walk_template_side(is_adsf, id, &lines, &parts);
+    let (mut roles, fits) = walk_template_side(is_anim_data, id, &lines, &parts);
     for block in &blocks {
         set_block_roles(&mut roles, &lines, block, fits);
     }
@@ -452,18 +452,18 @@ fn set_block_roles(roles: &mut [LineRole], lines: &[&str], block: &Block, fits: 
 }
 
 /// The roles of the lines of the template's side, and whether they fit the layout. See [`Walk`].
-fn walk_template_side(is_adsf: bool, id: &str, lines: &[&str], parts: &[Part]) -> (Vec<LineRole>, bool) {
+fn walk_template_side(is_anim_data: bool, id: &str, lines: &[&str], parts: &[Part]) -> (Vec<LineRole>, bool) {
     let mut walk = Walk::new(lines, parts);
-    let _partial = if is_adsf {
-        match AdsfFile::of(id) {
-            AdsfFile::AddAnim | AdsfFile::IndexedAnim => walk_clip(&mut walk),
-            AdsfFile::AddMotion | AdsfFile::IndexedMotion => walk_motion(&mut walk),
-            AdsfFile::ProjectNamesHeader | AdsfFile::AnimHeader | AdsfFile::Order => None,
+    let _partial = if is_anim_data {
+        match AnimDataPatchFile::of(id) {
+            AnimDataPatchFile::AddAnim | AnimDataPatchFile::IndexedAnim => walk_clip(&mut walk),
+            AnimDataPatchFile::AddMotion | AnimDataPatchFile::IndexedMotion => walk_motion(&mut walk),
+            AnimDataPatchFile::ProjectNamesHeader | AnimDataPatchFile::AnimHeader | AnimDataPatchFile::Order => None,
         }
     } else {
-        match AsdsfFile::of(id) {
-            AsdsfFile::AddSet | AsdsfFile::EditSet => walk_set(&mut walk),
-            AsdsfFile::ProjectsHeader | AsdsfFile::SetsHeader => None,
+        match AnimSetPatchFile::of(id) {
+            AnimSetPatchFile::AddSet | AnimSetPatchFile::EditSet => walk_set(&mut walk),
+            AnimSetPatchFile::ProjectsHeader | AnimSetPatchFile::SetsHeader => None,
         }
     };
     let fits = !walk.misfit && walk.at > 0; // A header has no layout: nothing was walked.
@@ -564,7 +564,7 @@ fn numbers(chars: &[char], color: egui::Color32) -> Vec<(Range<usize>, egui::Col
 
 /// The editor's language for these files.
 #[derive(Debug)]
-pub struct AnimDataLanguage<'a> {
+pub struct AnimLanguage<'a> {
     /// See [`roles`], per line of the open file.
     pub roles: &'a [LineRole],
     /// The cursor line last frame: [`Language::complete`] only gets the text of a line.
@@ -573,7 +573,7 @@ pub struct AnimDataLanguage<'a> {
     pub trigger_names: &'a [String],
 }
 
-impl Language for AnimDataLanguage<'_> {
+impl Language for AnimLanguage<'_> {
     /// Its lines have no indentation. As the rest of the patch editor.
     fn indent(&self) -> egui_code_editor::Indent {
         egui_code_editor::Indent::Tab(4)
@@ -772,7 +772,7 @@ mod tests {
     #[test]
     fn completes_by_the_role_of_the_cursor_line() {
         let roles = roles(false, "A~A/x.txt", "V3\n0\n0\n0\n1\n1\n2\n");
-        let language = AnimDataLanguage { roles: &roles, cursor_line: 7, trigger_names: &[] };
+        let language = AnimLanguage { roles: &roles, cursor_line: 7, trigger_names: &[] };
         let list = language.complete("", 0);
         assert_eq!(list.items[0].insert, "7891816");
         assert_eq!(language.inlay_hints_at(5, "1"), ["animInfos[0].dir"]);
@@ -785,7 +785,7 @@ mod tests {
         let p = Palette::new(true);
         let clip = "Idle\n1\n1.5\n0\n0\n1\nDraw:0.5\n";
         let roles = roles(true, "D~1/Idle~348.txt", clip);
-        let lang = AnimDataLanguage { roles: &roles, cursor_line: 0, trigger_names: &[] };
+        let lang = AnimLanguage { roles: &roles, cursor_line: 0, trigger_names: &[] };
         let visuals = egui::Visuals::dark();
         let colors = |no: usize, line: &str| lang.highlight_at(no, line, &visuals);
         assert_eq!(colors(0, "Idle"), [(0..4, p.string)], "the clip's name");
@@ -795,7 +795,7 @@ mod tests {
         assert_eq!(colors(9, "<!-- CLOSE -->"), Xml.highlight("<!-- CLOSE -->", &visuals), "a marker as XML's");
         assert_eq!(numbers(&"3 Proj.txt".chars().collect::<Vec<_>>(), p.number), [(0..1, p.number)]);
         let header = super::roles(true, "$header$/$header$.txt", "DefaultMale.txt\n3\n");
-        let lang = AnimDataLanguage { roles: &header, cursor_line: 0, trigger_names: &[] };
+        let lang = AnimLanguage { roles: &header, cursor_line: 0, trigger_names: &[] };
         let colors = |no: usize, line: &str| lang.highlight_at(no, line, &visuals);
         assert_eq!(colors(0, "DefaultMale.txt"), [(0..15, p.string)], "a path as a string");
         assert_eq!(colors(1, "3"), [(0..1, p.number)], "a number still");

@@ -19,7 +19,7 @@ use pandora_patch::{
 use skyrim_anim_data::projects::{pack_file_name, pack_file_names};
 
 use super::{
-    ADSF, ASDSF, Behavior, ExportFormat, PANDORA_DOC, Workspace,
+    ANIM_DATA, ANIM_SET, Behavior, ExportFormat, PANDORA_DOC, Workspace,
     locations::{file_stem, joined, meshes_path},
     read_dir, read_text, write,
 };
@@ -219,11 +219,11 @@ impl Workspace {
             skipped.extend(failed);
             self.export_format = ExportFormat::PandoraV5;
         }
-        if dir.join(ASDSF).is_dir() {
-            skipped.push(ASDSF.to_owned());
+        if dir.join(ANIM_SET).is_dir() {
+            skipped.push(ANIM_SET.to_owned());
         }
-        if dir.join(ADSF).is_dir() {
-            skipped.push(ADSF.to_owned());
+        if dir.join(ANIM_DATA).is_dir() {
+            skipped.push(ANIM_DATA.to_owned());
         }
         Ok(())
     }
@@ -241,7 +241,7 @@ impl Workspace {
         let mut export = PandoraExport::default();
         for behavior in &self.behaviors {
             let has_changes = !behavior.edits.is_empty() || !behavior.added.is_empty();
-            if behavior.is_anim_data() {
+            if behavior.is_anim() {
                 if has_changes {
                     export
                         .problems
@@ -376,7 +376,7 @@ mod tests {
         let root = dir.join("mods/Mine");
         let mod_dir = root.join("Pandora_Engine/mod/nemesis");
         std::fs::create_dir_all(mod_dir.join("patches")).unwrap();
-        std::fs::create_dir_all(mod_dir.join(ASDSF)).unwrap();
+        std::fs::create_dir_all(mod_dir.join(ANIM_SET)).unwrap();
         std::fs::write(
             mod_dir.join("info.xml"),
             "<mod code=\"nemesis\"><name>My Mod</name><author>me</author><site>null</site></mod>",
@@ -404,7 +404,7 @@ mod tests {
         assert_eq!(info.name, "My Mod");
         assert_eq!(info.site, "");
         assert!(skipped.contains(&"patches/nothing_of_this_name.xml".to_owned()), "{skipped:?}");
-        assert!(skipped.contains(&ASDSF.to_owned()), "{skipped:?}");
+        assert!(skipped.contains(&ANIM_SET.to_owned()), "{skipped:?}");
         assert_eq!(export.written, 1);
         assert_eq!(written.unwrap(), doc);
         assert!(!extra, "not under another name as well");

@@ -81,7 +81,7 @@ impl Explorer {
         &mut self,
         ui: &mut egui::Ui,
         i18n: &I18nMap,
-        (graph, is_adsf, projects): (&Graph, bool, &[String]),
+        (graph, is_anim_data, projects): (&Graph, bool, &[String]),
         (keys, uncommitted): (&[TreeKey], Uncommitted<'_>),
         selected: &mut Option<Rc<str>>,
     ) -> ListOutput {
@@ -91,7 +91,7 @@ impl Explorer {
         let forced = std::mem::take(&mut self.reveal);
         let reveal = take_reveal(selected.as_ref(), forced);
         if reveal && let Some(id) = selected.as_deref() {
-            anim_tree::reveal(&mut self.anim_tree.open, is_adsf, id);
+            anim_tree::reveal(&mut self.anim_tree.open, is_anim_data, id);
         }
 
         let files: Vec<AnimFile<'_>> = {
@@ -102,7 +102,7 @@ impl Explorer {
             anim_tree::expand_all(&mut self.anim_tree.open, &files);
         }
         let filtering = !self.filter.is_empty();
-        let rebuild = |state: &anim_tree::AnimTreeState| anim_tree::rows(&files, &state.open, is_adsf, filtering);
+        let rebuild = |state: &anim_tree::AnimTreeState| anim_tree::rows(&files, &state.open, is_anim_data, filtering);
         let mut rows = rebuild(&self.anim_tree);
 
         let mut output = ListOutput::default();
@@ -227,7 +227,7 @@ impl Explorer {
 
     /// The flat list's rows again, if the graph, the filter or the toggles changed since. Animation
     /// data is sorted by id: grouped by actor (see `ui::anim_tree`).
-    fn refresh_list(&mut self, graph: &Graph, is_anim_data: bool) {
+    fn refresh_list(&mut self, graph: &Graph, is_anim: bool) {
         let generation = if self.filter.is_empty() { graph.tree_generation() } else { graph.generation() };
         let fresh = self.list.as_ref().is_some_and(|list| {
             list.generation == generation
@@ -246,7 +246,7 @@ impl Explorer {
             .filter(|&node| !self.unlinked_only || graph.is_unlinked(node))
             .filter(|&node| contains_ignore_case(graph.label(node), filter))
             .collect();
-        if is_anim_data {
+        if is_anim {
             rows.sort_by(|&a, &b| cmp_ignore_case(graph.id(a), graph.id(b)));
         }
 

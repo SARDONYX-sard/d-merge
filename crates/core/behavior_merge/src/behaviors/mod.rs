@@ -4,14 +4,15 @@ pub(crate) mod tasks;
 
 use rayon::prelude::*;
 pub(crate) use tasks::{
-    adsf::path_parser::ParseError as AsdfPathParseError, asdsf::path_parser::ParseError as AsdsfPathParseError,
+    anim_data::path_parser::ParseError as AnimDataPathParseError,
+    anim_set::path_parser::ParseError as AnimSetPathParseError,
 };
 
 use crate::{
     PatchMaps,
     behaviors::tasks::{
-        adsf::apply_adsf_patches,
-        asdsf::apply_asdsf_patches,
+        anim_data::apply_anim_data_patches,
+        anim_set::apply_anim_set_patches,
         behavior::{BehaviorErrors, make_behaviors},
         patches::{
             collect::{collect_borrowed_patches, collect_owned_patches},
@@ -50,24 +51,24 @@ pub async fn behavior_gen(patches: PatchMaps, config: Config) -> Result<()> {
         fnis_patch_gen::collect::collect_all_fnis_injections(skyrim_data_dir_glob, fnis_entries).await
     };
 
-    let (fnis_hkx_patches, fnis_adsf_patches, fnis_asdsf_patches, io_job_runner) = {
-        let (fnis_hkx_patches, fnis_adsf_patches, fnis_asdsf_patches, io_job_runner, errors) =
+    let (fnis_hkx_patches, fnis_anim_data_patches, fnis_anim_set_patches, io_job_runner) = {
+        let (fnis_hkx_patches, fnis_anim_data_patches, fnis_anim_set_patches, io_job_runner, errors) =
             fnis_patch_gen::collect_borrowed_patches(&owned_fnis_patches, &config);
         fnis_errors.par_extend(errors);
 
-        (fnis_hkx_patches, fnis_adsf_patches, fnis_asdsf_patches, io_job_runner)
+        (fnis_hkx_patches, fnis_anim_data_patches, fnis_anim_set_patches, io_job_runner)
     };
 
     // Collect all patches file.
     let OwnedPatches {
         owned_patches,
-        adsf_patches: owned_adsf_patches,
-        asdsf_patches: owned_asdsf_patches,
+        anim_data_patches: owned_anim_data_patches,
+        anim_set_patches: owned_anim_set_patches,
         errors: owned_file_errors,
     } = collect_owned_patches(nemesis_entries, &config);
 
-    let mut adsf_errors = vec![];
-    let mut asdsf_errors = vec![];
+    let mut anim_data_errors = vec![];
+    let mut anim_set_errors = vec![];
     let mut patched_hkx_errors = None;
     let mut fnis_convert_errors = vec![];
 
@@ -77,10 +78,10 @@ pub async fn behavior_gen(patches: PatchMaps, config: Config) -> Result<()> {
             s.spawn(|_| fnis_convert_errors = io_job_runner.convert());
         }
         s.spawn(|_| {
-            adsf_errors = apply_adsf_patches(owned_adsf_patches, &config, fnis_adsf_patches);
+            anim_data_errors = apply_anim_data_patches(owned_anim_data_patches, &config, fnis_anim_data_patches);
         });
         s.spawn(|_| {
-            asdsf_errors = apply_asdsf_patches(owned_asdsf_patches, &config, fnis_asdsf_patches);
+            anim_set_errors = apply_anim_set_patches(owned_anim_set_patches, &config, fnis_anim_set_patches);
         });
         s.spawn(|_| {
             patched_hkx_errors = Some(apply_and_gen_patched_hkx(&owned_patches, &config, fnis_hkx_patches));
@@ -94,8 +95,8 @@ pub async fn behavior_gen(patches: PatchMaps, config: Config) -> Result<()> {
         let fnis_errors_errors_len = fnis_errors.len().saturating_add(fnis_convert_errors.len());
 
         let owned_file_errors_len = owned_file_errors.len();
-        let adsf_errors_len = adsf_errors.len();
-        let asdsf_errors_len = asdsf_errors.len();
+        let anim_data_errors_len = anim_data_errors.len();
+        let anim_set_errors_len = anim_set_errors.len();
 
         let all_errors = {
             let mut all_errors: Vec<Error> = vec![];
@@ -104,8 +105,8 @@ pub async fn behavior_gen(patches: PatchMaps, config: Config) -> Result<()> {
             all_errors.par_extend(fnis_convert_errors.into_par_iter().map(Error::from));
 
             all_errors.par_extend(owned_file_errors);
-            all_errors.par_extend(adsf_errors);
-            all_errors.par_extend(asdsf_errors);
+            all_errors.par_extend(anim_data_errors);
+            all_errors.par_extend(anim_set_errors);
             all_errors.par_extend(hkx_errors);
             all_errors
         };
@@ -114,8 +115,8 @@ pub async fn behavior_gen(patches: PatchMaps, config: Config) -> Result<()> {
             let err = BehaviorGenerationError {
                 fnis_errors_errors_len,
                 owned_file_errors_len,
-                adsf_errors_len,
-                asdsf_errors_len,
+                anim_data_errors_len,
+                anim_set_errors_len,
                 patch_errors_len,
                 apply_errors_len,
                 hkx_errors_len,

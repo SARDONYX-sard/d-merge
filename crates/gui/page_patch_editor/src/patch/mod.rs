@@ -858,7 +858,7 @@ mod tests {
                 println!("{active} {id}");
                 tool.sel.selected = Some(id.as_str().into());
                 egui::__run_test_ui(|ui| tool.draw(ui, &i18n, &mut Notification::default(), ModChoices::default()));
-                if tool.work.workspace.behaviors[active].is_anim_data() {
+                if tool.work.workspace.behaviors[active].is_anim() {
                     continue; // listed per actor, not in the tree
                 }
                 let names = tool.work.names(active);
@@ -1295,7 +1295,7 @@ mod user_patch_tests {
         assert!(ui::export::needs_choice(workspace));
         workspace.export_format = workspace::ExportFormat::Nemesis;
         assert!(!ui::export::needs_choice(workspace));
-        workspace.behaviors[0].adsf = false;
+        workspace.behaviors[0].anim_data = false;
         workspace.behaviors[0].nemesis = None;
         assert!(ui::export::needs_choice(workspace));
         workspace.export_format = workspace::ExportFormat::NemesisExt;

@@ -1,4 +1,4 @@
-//! Parses an adsf path and returns target and id as &str references.
+//! Parses an anim data path and returns target and id as &str references.
 //!
 //! # Path rules
 //!
@@ -86,7 +86,7 @@
 
 use std::path::{Path, PathBuf};
 
-use skyrim_anim_data::adsf::is_clip_id;
+use skyrim_anim_data::anim_data::is_clip_id;
 
 use crate::behaviors::priority_ids::get_nemesis_id;
 
@@ -134,7 +134,7 @@ pub(crate) enum ParserType<'a> {
 /// This contains the mod ID, the animation target, and the type of data being
 /// patched.
 #[derive(Debug, PartialEq)]
-pub(crate) struct ParsedAdsfPatchPath<'a> {
+pub(crate) struct ParsedAnimDataPatchPath<'a> {
     /// Unique ID corresponding to the mod.
     ///
     /// Examples:
@@ -152,13 +152,13 @@ pub(crate) struct ParsedAdsfPatchPath<'a> {
     pub parser_type: ParserType<'a>,
 }
 
-/// Parses an ADSF (`animationdatasinglefile`) patch path.
+/// Parses an anim data (`animationdatasinglefile`) patch path.
 ///
 /// # Errors
 ///
-/// Returns [`ParseError`] when the path does not contain the required ADSF
+/// Returns [`ParseError`] when the path does not contain the required anim data
 /// structure or when the Nemesis mod ID cannot be extracted.
-pub(crate) fn parse_adsf_path<'a>(path: &'a Path) -> Result<ParsedAdsfPatchPath<'a>, ParseError> {
+pub(crate) fn parse_anim_data_path<'a>(path: &'a Path) -> Result<ParsedAnimDataPatchPath<'a>, ParseError> {
     let components: Vec<&'a str> = path.components().filter_map(|component| component.as_os_str().to_str()).collect();
 
     let anim_data_index = components
@@ -215,10 +215,10 @@ pub(crate) fn parse_adsf_path<'a>(path: &'a Path) -> Result<ParsedAdsfPatchPath<
         ParserType::IndexedAnim { name_clip: file_stem }
     };
 
-    Ok(ParsedAdsfPatchPath { target, id, parser_type })
+    Ok(ParsedAnimDataPatchPath { target, id, parser_type })
 }
 
-/// Represents parsing errors from [`parse_adsf_path`].
+/// Represents parsing errors from [`parse_anim_data_path`].
 #[derive(Debug, snafu::Snafu)]
 #[snafu(module)]
 #[allow(clippy::enum_variant_names)]
@@ -252,8 +252,8 @@ pub enum ParseError {
 mod tests {
     use super::*;
 
-    fn parse(p: &str) -> ParsedAdsfPatchPath<'_> {
-        parse_adsf_path(Path::new(p)).expect("should parse correctly")
+    fn parse(p: &str) -> ParsedAnimDataPatchPath<'_> {
+        parse_anim_data_path(Path::new(p)).expect("should parse correctly")
     }
 
     #[test]
@@ -262,7 +262,7 @@ mod tests {
 
         assert_eq!(
             parsed,
-            ParsedAdsfPatchPath {
+            ParsedAnimDataPatchPath {
                 id: "/some/mods/Nemesis_Engine/mod/slide",
                 target: "$header$",
                 parser_type: ParserType::TxtProjectHeader,
@@ -276,7 +276,7 @@ mod tests {
 
         assert_eq!(
             parsed,
-            ParsedAdsfPatchPath {
+            ParsedAnimDataPatchPath {
                 id: "/some/mods/Nemesis_Engine/mod/slide",
                 target: "DefaultMale~3",
                 parser_type: ParserType::AnimHeader,
@@ -291,7 +291,7 @@ mod tests {
 
         assert_eq!(
             parsed,
-            ParsedAdsfPatchPath {
+            ParsedAnimDataPatchPath {
                 id: "/some/mods/Nemesis_Engine/mod/slide",
                 target: "Default~1",
                 parser_type: ParserType::AddAnim,
@@ -305,7 +305,7 @@ mod tests {
 
         assert_eq!(
             parsed,
-            ParsedAdsfPatchPath {
+            ParsedAnimDataPatchPath {
                 id: "/some/mods/Nemesis_Engine/mod/slide",
                 target: "Default~1",
                 parser_type: ParserType::IndexedAnim { name_clip: "Jump~42" },
@@ -320,7 +320,7 @@ mod tests {
 
         assert_eq!(
             parsed,
-            ParsedAdsfPatchPath {
+            ParsedAnimDataPatchPath {
                 id: "/some/mods/Nemesis_Engine/mod/tkds",
                 target: "FirstPerson~1",
                 parser_type: ParserType::IndexedAnim { name_clip: "TKDodgeRight~348" },
@@ -334,7 +334,7 @@ mod tests {
 
         assert_eq!(
             parsed,
-            ParsedAdsfPatchPath {
+            ParsedAnimDataPatchPath {
                 id: "Nemesis_Engine/mod/slide",
                 target: "Default~1",
                 parser_type: ParserType::AddMotion,
@@ -348,7 +348,7 @@ mod tests {
 
         assert_eq!(
             parsed,
-            ParsedAdsfPatchPath {
+            ParsedAnimDataPatchPath {
                 id: "Nemesis_Engine/mod/slide",
                 target: "Default~1",
                 parser_type: ParserType::IndexedMotion { index: "10" },
@@ -358,7 +358,7 @@ mod tests {
 
     #[test]
     fn test_invalid_missing_animationdatasinglefile() {
-        let err = parse_adsf_path(Path::new("Nemesis_Engine/mod/slide/invalid_path/file.txt")).unwrap_err();
+        let err = parse_anim_data_path(Path::new("Nemesis_Engine/mod/slide/invalid_path/file.txt")).unwrap_err();
 
         assert!(matches!(err, ParseError::MissingAnimationData { .. }));
     }
@@ -367,7 +367,7 @@ mod tests {
     fn test_files_of_pandora() {
         let parsed = |file: &str| {
             let path = format!("Nemesis_Engine/mod/bskyr/animationdatasinglefile/pigproject/{file}.txt");
-            let ParsedAdsfPatchPath { target, parser_type, .. } = parse(path.leak());
+            let ParsedAnimDataPatchPath { target, parser_type, .. } = parse(path.leak());
             assert_eq!(target, "pigproject");
             parser_type
         };

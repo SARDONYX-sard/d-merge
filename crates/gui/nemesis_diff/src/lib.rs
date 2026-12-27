@@ -20,7 +20,7 @@
 //! pointer per line. Both sides are split into one pointer per line ([`normalize`]) before
 //! diffing, so that each pointer is its own patch line (as Nemesis expects).
 
-pub mod asdsf;
+pub mod anim_set;
 pub mod conflict;
 pub mod details;
 pub mod fields;

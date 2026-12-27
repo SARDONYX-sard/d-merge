@@ -26,7 +26,7 @@ use nemesis_diff::{
     resolve,
 };
 
-use crate::workspace::{ADSF, ASDSF, Workspace, nemesis_folder, read_text};
+use crate::workspace::{ANIM_DATA, ANIM_SET, Workspace, nemesis_folder, read_text};
 
 /// Where the change ended up: to show it.
 #[derive(Debug)]
@@ -39,11 +39,11 @@ pub struct Resolved {
     pub line: Option<usize>,
 }
 
-/// The name of the animation data behavior of this target, if it is one. e.g. [`ADSF`]
+/// The name of the animation data behavior of this target, if it is one. e.g. [`ANIM_DATA`]
 fn anim_stem(target: &str) -> Option<&'static str> {
     let file = target.rsplit('/').next().unwrap_or_default();
     let stem = file.strip_suffix(".bin").unwrap_or(file);
-    [ADSF, ASDSF].into_iter().find(|known| stem.eq_ignore_ascii_case(known))
+    [ANIM_DATA, ANIM_SET].into_iter().find(|known| stem.eq_ignore_ascii_case(known))
 }
 
 /// The object the request is about, opened if its behavior is not yet: where the user can do by hand
@@ -68,7 +68,7 @@ pub fn object_of(workspace: &mut Workspace, template_root: &Path, request: &Reso
 /// edit the object by hand: the message says why it was not done.
 pub fn apply(workspace: &mut Workspace, template_root: &Path, request: &ResolveRequest) -> Result<Resolved, String> {
     match anim_stem(&request.target) {
-        Some(stem) => apply_anim_data(workspace, template_root, request, stem),
+        Some(stem) => apply_anim(workspace, template_root, request, stem),
         None if request.keep_all_events => apply_event_arrays(workspace, template_root, request),
         None => apply_behavior(workspace, template_root, request),
     }
@@ -224,7 +224,7 @@ fn anim_file_of(path: &str) -> Option<String> {
     Some(if has_extension { format!("{project}/{name}") } else { format!("{project}/{name}.txt") })
 }
 
-fn apply_anim_data(
+fn apply_anim(
     workspace: &mut Workspace,
     template_root: &Path,
     request: &ResolveRequest,

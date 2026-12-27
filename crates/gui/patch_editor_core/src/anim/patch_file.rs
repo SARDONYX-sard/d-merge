@@ -1,7 +1,7 @@
 //! What a patch file of the two animation data templates is, told by its path, and its parser check.
 //!
 //! The path decides how d-merge reads the file, so the rules must stay the same as
-//! `behavior_merge`'s `tasks/adsf` and `tasks/asdsf`. An id here is the path below the template's folder:
+//! `behavior_merge`'s `tasks/anim_data` and `tasks/anim_set`. An id here is the path below the template's folder:
 //!
 //! `animationdatasinglefile/`
 //! | Id                               | Kind                 | Contents                              |
@@ -28,8 +28,8 @@ use std::borrow::Cow;
 use gui_shared::settings::pages::patch::behavior::ParserMode;
 use skyrim_anim_data::{
     Counts,
-    adsf::{Clip, ClipPatch, Header, HeaderPatch, Motion, MotionPatch, is_clip_id},
-    asdsf::{AnimSet, SetPatch},
+    anim_data::{Clip, ClipPatch, Header, HeaderPatch, Motion, MotionPatch, is_clip_id},
+    anim_set::{AnimSet, SetPatch},
     patch::{has_changes, parse_names},
 };
 
@@ -47,7 +47,7 @@ fn split_id(id: &str) -> (&str, &str) {
 
 /// A file of `animationdatasinglefile`, see the module docs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AdsfFile {
+pub enum AnimDataPatchFile {
     ProjectNamesHeader,
     AnimHeader,
     Order,
@@ -57,7 +57,7 @@ pub enum AdsfFile {
     IndexedMotion,
 }
 
-impl AdsfFile {
+impl AnimDataPatchFile {
     /// Only the file's own name counts: the folder of nearly all of them has a `~` too.
     pub fn of(id: &str) -> Self {
         let (folder, file) = split_id(id);
@@ -96,19 +96,19 @@ impl AdsfFile {
 /// | `pigproject/$header$.txt`       | `pigproject~1/$header$.txt`, no number of lines |
 /// | `pigproject/$order$.txt`        | none                                   |
 pub(crate) fn as_nemesis<'a>(id: &'a str, patch: &'a str) -> Option<(Cow<'a, str>, &'a str)> {
-    let kind = AdsfFile::of(id);
+    let kind = AnimDataPatchFile::of(id);
     let (folder, file) = split_id(id);
 
     let patch = match kind {
-        AdsfFile::Order => return None,
-        AdsfFile::AnimHeader => Header::without_line_count(patch),
+        AnimDataPatchFile::Order => return None,
+        AnimDataPatchFile::AnimHeader => Header::without_line_count(patch),
         _ => patch,
     };
     let clip_id = match kind {
-        AdsfFile::IndexedAnim if !file.contains('~') => patch.lines().nth(1).map(str::trim), // After the name.
+        AnimDataPatchFile::IndexedAnim if !file.contains('~') => patch.lines().nth(1).map(str::trim), // After the name.
         _ => None,
     };
-    let needs_number = kind != AdsfFile::ProjectNamesHeader && !folder.contains('~');
+    let needs_number = kind != AnimDataPatchFile::ProjectNamesHeader && !folder.contains('~');
     if clip_id.is_none() && !needs_number {
         return Some((Cow::Borrowed(id), patch));
     }
@@ -123,14 +123,14 @@ pub(crate) fn as_nemesis<'a>(id: &'a str, patch: &'a str) -> Option<(Cow<'a, str
 
 /// A file of `animationsetdatasinglefile`, see the module docs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AsdsfFile {
+pub enum AnimSetPatchFile {
     ProjectsHeader,
     SetsHeader,
     AddSet,
     EditSet,
 }
 
-impl AsdsfFile {
+impl AnimSetPatchFile {
     pub fn of(id: &str) -> Self {
         let (folder, file) = split_id(id);
         if file.rsplit_once('.').is_some_and(|(stem, _)| stem.eq_ignore_ascii_case(HEADER)) {
@@ -152,21 +152,21 @@ impl AsdsfFile {
 ///
 /// # Errors
 /// What the parser rejects in the patch.
-pub fn validate_adsf(id: &str, patch: &str, mode: ParserMode) -> Result<(), ParserError> {
+pub fn validate_anim_data(id: &str, patch: &str, mode: ParserMode) -> Result<(), ParserError> {
     let counts = match mode {
         ParserMode::Strict => Counts::Exact,
         ParserMode::Lenient => Counts::Ignored,
     };
     let is_edit = has_changes(patch);
-    match AdsfFile::of(id) {
-        AdsfFile::ProjectNamesHeader => parse_names(patch, 0).map(drop),
-        AdsfFile::AnimHeader if is_edit => HeaderPatch::parse(patch, 0).map(drop),
-        AdsfFile::AnimHeader => Header::parse(patch, counts).map(drop),
-        AdsfFile::Order => return Ok(()), // Any lines: only the files next to it tell if they are right.
-        AdsfFile::IndexedAnim if is_edit => ClipPatch::parse(patch, 0).map(drop),
-        AdsfFile::AddAnim | AdsfFile::IndexedAnim => Clip::parse(patch, counts).map(drop),
-        AdsfFile::IndexedMotion if is_edit => MotionPatch::parse(patch, 0).map(drop),
-        AdsfFile::AddMotion | AdsfFile::IndexedMotion => Motion::parse(patch, counts).map(drop),
+    match AnimDataPatchFile::of(id) {
+        AnimDataPatchFile::ProjectNamesHeader => parse_names(patch, 0).map(drop),
+        AnimDataPatchFile::AnimHeader if is_edit => HeaderPatch::parse(patch, 0).map(drop),
+        AnimDataPatchFile::AnimHeader => Header::parse(patch, counts).map(drop),
+        AnimDataPatchFile::Order => return Ok(()), // Any lines: only the files next to it tell if they are right.
+        AnimDataPatchFile::IndexedAnim if is_edit => ClipPatch::parse(patch, 0).map(drop),
+        AnimDataPatchFile::AddAnim | AnimDataPatchFile::IndexedAnim => Clip::parse(patch, counts).map(drop),
+        AnimDataPatchFile::IndexedMotion if is_edit => MotionPatch::parse(patch, 0).map(drop),
+        AnimDataPatchFile::AddMotion | AnimDataPatchFile::IndexedMotion => Motion::parse(patch, counts).map(drop),
     }
     .map_err(ParserError::from)
 }
@@ -175,11 +175,11 @@ pub fn validate_adsf(id: &str, patch: &str, mode: ParserMode) -> Result<(), Pars
 ///
 /// # Errors
 /// What the parser rejects in the patch.
-pub fn validate_asdsf(id: &str, patch: &str) -> Result<(), ParserError> {
-    match AsdsfFile::of(id) {
-        AsdsfFile::ProjectsHeader | AsdsfFile::SetsHeader => parse_names(patch, 0).map(drop),
-        AsdsfFile::EditSet if has_changes(patch) => SetPatch::parse(patch, 0).map(drop),
-        AsdsfFile::AddSet | AsdsfFile::EditSet => AnimSet::parse(patch).map(drop),
+pub fn validate_anim_set(id: &str, patch: &str) -> Result<(), ParserError> {
+    match AnimSetPatchFile::of(id) {
+        AnimSetPatchFile::ProjectsHeader | AnimSetPatchFile::SetsHeader => parse_names(patch, 0).map(drop),
+        AnimSetPatchFile::EditSet if has_changes(patch) => SetPatch::parse(patch, 0).map(drop),
+        AnimSetPatchFile::AddSet | AnimSetPatchFile::EditSet => AnimSet::parse(patch).map(drop),
     }
     .map_err(ParserError::from)
 }
@@ -211,13 +211,13 @@ mod tests {
     #[test]
     fn a_wrong_attack_trigger_says_where_and_why() {
         let patch = "V3\n0\n0\n1\n<!-- MOD_CODE ~m~ OPEN -->\nattackStat1\n<!-- ORIGINAL -->\nattackStart1\n<!-- CLOSE -->\n0\n0\n0\n";
-        let error = validate_asdsf("Project~P/_Set.txt", patch).unwrap_err();
+        let error = validate_anim_set("Project~P/_Set.txt", patch).unwrap_err();
         assert_eq!(error.at.map(|(line, _)| line), Some(5), "{error}");
         assert!(error.message.contains("attackStart"), "{error}");
     }
 
-    fn validate_adsf(id: &str, patch: &str) -> Result<(), ParserError> {
-        super::validate_adsf(id, patch, ParserMode::Strict)
+    fn validate_anim_data(id: &str, patch: &str) -> Result<(), ParserError> {
+        super::validate_anim_data(id, patch, ParserMode::Strict)
     }
 
     /// Every file under `dir`, as `<project>/<file>` ids with their paths.
@@ -235,17 +235,17 @@ mod tests {
 
     /// On all the mods in a folder (`PATCH_EDITOR_MODS`): how many patch files each check rejects.
     /// Those files fail in d-merge too, so this finds wrong kinds only as a sudden high count.
-    /// Clip data is checked in `Lenient` here; [`each_adsf_kind_uses_its_parser`] covers `Strict`.
+    /// Clip data is checked in `Lenient` here; [`each_anim_data_kind_uses_its_parser`] covers `Strict`.
     #[test]
     #[ignore = "needs real mods"]
     fn checks_the_patches_of_real_mods() {
         type Check = fn(&str, &str) -> Result<(), ParserError>;
-        let lenient: Check = |id, patch| super::validate_adsf(id, patch, ParserMode::Lenient);
-        let strict: Check = validate_adsf;
+        let lenient: Check = |id, patch| super::validate_anim_data(id, patch, ParserMode::Lenient);
+        let strict: Check = validate_anim_data;
         let checks: [(&str, &str, Check); 3] = [
             ("animationdatasinglefile", "strict", strict),
             ("animationdatasinglefile", "lenient", lenient),
-            ("animationsetdatasinglefile", "", validate_asdsf),
+            ("animationsetdatasinglefile", "", validate_anim_set),
         ];
         let mods = std::env::var("PATCH_EDITOR_MODS").unwrap();
         for (folder, mode, check) in checks {
@@ -270,61 +270,64 @@ mod tests {
 
     /// The table in the module docs, which are `behavior_merge`'s `path_parser` tests.
     #[test]
-    fn adsf_files_are_told_by_their_own_name() {
-        assert_eq!(AdsfFile::of("$header$/$header$.txt"), AdsfFile::ProjectNamesHeader);
-        assert_eq!(AdsfFile::of("DefaultMale~3/$header$.txt"), AdsfFile::AnimHeader);
-        assert_eq!(AdsfFile::of("Default~1/RunForward~slide$2.txt"), AdsfFile::AddAnim);
-        assert_eq!(AdsfFile::of("FirstPerson~1/TKDodgeRight~348.txt"), AdsfFile::IndexedAnim);
-        assert_eq!(AdsfFile::of("Default~1/slide$10.txt"), AdsfFile::AddMotion);
-        assert_eq!(AdsfFile::of("Default~1/10.txt"), AdsfFile::IndexedMotion);
-        assert_eq!(AdsfFile::of("pigproject/TurnRightClip.txt"), AdsfFile::IndexedAnim);
-        assert_eq!(AdsfFile::of("pigproject/$order$.txt"), AdsfFile::Order);
+    fn anim_data_files_are_told_by_their_own_name() {
+        assert_eq!(AnimDataPatchFile::of("$header$/$header$.txt"), AnimDataPatchFile::ProjectNamesHeader);
+        assert_eq!(AnimDataPatchFile::of("DefaultMale~3/$header$.txt"), AnimDataPatchFile::AnimHeader);
+        assert_eq!(AnimDataPatchFile::of("Default~1/RunForward~slide$2.txt"), AnimDataPatchFile::AddAnim);
+        assert_eq!(AnimDataPatchFile::of("FirstPerson~1/TKDodgeRight~348.txt"), AnimDataPatchFile::IndexedAnim);
+        assert_eq!(AnimDataPatchFile::of("Default~1/slide$10.txt"), AnimDataPatchFile::AddMotion);
+        assert_eq!(AnimDataPatchFile::of("Default~1/10.txt"), AnimDataPatchFile::IndexedMotion);
+        assert_eq!(AnimDataPatchFile::of("pigproject/TurnRightClip.txt"), AnimDataPatchFile::IndexedAnim);
+        assert_eq!(AnimDataPatchFile::of("pigproject/$order$.txt"), AnimDataPatchFile::Order);
     }
 
     #[test]
-    fn asdsf_files_are_told_by_their_own_name() {
-        assert_eq!(AsdsfFile::of("$header$/$header$.txt"), AsdsfFile::ProjectsHeader);
-        assert_eq!(AsdsfFile::of("NemesisData~NemesisProject/$header$.txt"), AsdsfFile::SetsHeader);
-        assert_eq!(AsdsfFile::of("DefaultFemaleData~DefaultFemale/tkuc$PlayerFNIS1Start.txt"), AsdsfFile::AddSet);
-        assert_eq!(AsdsfFile::of("DefaultMaleData~DefaultMale/_MTSolo.txt"), AsdsfFile::EditSet);
+    fn anim_set_files_are_told_by_their_own_name() {
+        assert_eq!(AnimSetPatchFile::of("$header$/$header$.txt"), AnimSetPatchFile::ProjectsHeader);
+        assert_eq!(AnimSetPatchFile::of("NemesisData~NemesisProject/$header$.txt"), AnimSetPatchFile::SetsHeader);
+        assert_eq!(
+            AnimSetPatchFile::of("DefaultFemaleData~DefaultFemale/tkuc$PlayerFNIS1Start.txt"),
+            AnimSetPatchFile::AddSet
+        );
+        assert_eq!(AnimSetPatchFile::of("DefaultMaleData~DefaultMale/_MTSolo.txt"), AnimSetPatchFile::EditSet);
     }
 
     #[test]
     fn an_indexed_clip_is_whole_without_mod_code() {
-        assert!(AdsfFile::IndexedAnim.is_whole_clip("TKDodgeRight\n348\n1\n0\n0\n0\n"));
-        assert!(!AdsfFile::IndexedAnim.is_whole_clip("<!-- MOD_CODE ~m~ OPEN -->\n"));
-        assert!(!AdsfFile::AddMotion.is_whole_clip("m$0\n"));
+        assert!(AnimDataPatchFile::IndexedAnim.is_whole_clip("TKDodgeRight\n348\n1\n0\n0\n0\n"));
+        assert!(!AnimDataPatchFile::IndexedAnim.is_whole_clip("<!-- MOD_CODE ~m~ OPEN -->\n"));
+        assert!(!AnimDataPatchFile::AddMotion.is_whole_clip("m$0\n"));
     }
 
     #[test]
-    fn each_adsf_kind_uses_its_parser() {
+    fn each_anim_data_kind_uses_its_parser() {
         let clip = "Idle\npara$2\n1\n0\n0\n1\nAnimObjDraw:0.03\n";
-        validate_adsf("D~1/Idle~para$2.txt", clip).unwrap();
+        validate_anim_data("D~1/Idle~para$2.txt", clip).unwrap();
         let indexed = "Idle\n348\n1\n0\n0\n0\n";
-        validate_adsf("D~1/Idle~348.txt", indexed).unwrap();
+        validate_anim_data("D~1/Idle~348.txt", indexed).unwrap();
         let motion = "para$2\n3.5\n1\n3.5 0 0 0\n1\n3.5 0 0 0 1\n";
-        validate_adsf("D~1/para$2.txt", motion).unwrap();
-        validate_adsf("D~1/50.txt", "50\n3.5\n1\n3.5 0 0 0\n1\n3.5 0 0 0 1\n").unwrap();
+        validate_anim_data("D~1/para$2.txt", motion).unwrap();
+        validate_anim_data("D~1/50.txt", "50\n3.5\n1\n3.5 0 0 0\n1\n3.5 0 0 0 1\n").unwrap();
 
-        assert!(validate_adsf("D~1/para$2.txt", "not a motion").is_err());
-        assert!(validate_adsf("D~1/50.txt", "not a motion").is_err());
-        assert!(validate_adsf("D~1/Idle~348.txt", "not a clip").is_err());
+        assert!(validate_anim_data("D~1/para$2.txt", "not a motion").is_err());
+        assert!(validate_anim_data("D~1/50.txt", "not a motion").is_err());
+        assert!(validate_anim_data("D~1/Idle~348.txt", "not a clip").is_err());
     }
 
     /// A real one (BFCO): 7 triggers are announced and none follow.
     #[test]
     fn only_strict_rejects_a_wrong_count() {
         let (id, clip) = ("D~1/Attack~bfco$100.txt", "Attack\nbfco$100\n1\n0\n0\n7\n");
-        assert!(super::validate_adsf(id, clip, ParserMode::Strict).is_err());
-        super::validate_adsf(id, clip, ParserMode::Lenient).unwrap();
+        assert!(super::validate_anim_data(id, clip, ParserMode::Strict).is_err());
+        super::validate_anim_data(id, clip, ParserMode::Lenient).unwrap();
         // What is not a clip at all is wrong in both.
-        assert!(super::validate_adsf(id, "not a clip", ParserMode::Lenient).is_err());
+        assert!(super::validate_anim_data(id, "not a clip", ParserMode::Lenient).is_err());
     }
 
     #[test]
-    fn each_asdsf_kind_uses_its_parser() {
-        validate_asdsf("D~D/x$New.txt", "V3\n0\n0\n0\n1\n1\n2\n7891816\n").unwrap();
-        assert!(validate_asdsf("D~D/x$New.txt", "not a set").is_err());
-        assert!(validate_asdsf("D~D/x.txt", "not a set").is_err());
+    fn each_anim_set_kind_uses_its_parser() {
+        validate_anim_set("D~D/x$New.txt", "V3\n0\n0\n0\n1\n1\n2\n7891816\n").unwrap();
+        assert!(validate_anim_set("D~D/x$New.txt", "not a set").is_err());
+        assert!(validate_anim_set("D~D/x.txt", "not a set").is_err());
     }
 }

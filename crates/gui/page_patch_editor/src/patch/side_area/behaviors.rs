@@ -41,7 +41,7 @@ enum RowEvent {
 enum AddEvent {
     Template,
     File,
-    AnimData,
+    Anim,
 }
 
 impl SideArea {
@@ -62,8 +62,8 @@ impl SideArea {
         match add {
             Some(AddEvent::Template) => asks.push(SideAsk::Window(WindowAsk::TemplatePicker)),
             Some(AddEvent::File) => add_custom_template((work, sel), notify, i18n),
-            Some(AddEvent::AnimData) => {
-                asks.extend(anim_data_root(work).map(|root| SideAsk::Window(WindowAsk::AnimData(root))));
+            Some(AddEvent::Anim) => {
+                asks.extend(anim_root(work).map(|root| SideAsk::Window(WindowAsk::Anim(root))));
             }
             None => {}
         }
@@ -105,7 +105,7 @@ fn add_custom_template((work, sel): (&mut Work, &mut Selection), notify: &mut No
 
 /// The mod the animation data window is of: the one the work was read from, or else the one it
 /// makes, or else one asked for.
-fn anim_data_root(work: &Work) -> Option<PathBuf> {
+fn anim_root(work: &Work) -> Option<PathBuf> {
     let dirs = [work.place.mod_dir.trim(), work.place.output.trim()];
     let chosen = dirs.into_iter().find(|dir| !dir.is_empty()).map(PathBuf::from);
     chosen.or_else(|| gui_shared::rfd::FileDialog::new().pick_folder())
@@ -119,7 +119,7 @@ fn add_menu(ui: &mut egui::Ui, scope: TemplateScope, i18n: &I18nMap) -> Option<A
     let items = [
         (I18nKey::BehaviorsAdd, None, AddEvent::Template),
         (I18nKey::BehaviorsCustomXml, Some(I18nKey::BehaviorsCustomXmlHover), AddEvent::File),
-        (I18nKey::AnimDataOpen, Some(I18nKey::AnimDataOpenHover), AddEvent::AnimData),
+        (I18nKey::AnimDataOpen, Some(I18nKey::AnimDataOpenHover), AddEvent::Anim),
     ];
     menu_button(ui, Button::new("").glyph(Icon::Plus).small(), |ui| {
         for (label, hover, item) in items {

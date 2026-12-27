@@ -28,9 +28,9 @@
 //! | `$T1$`, `$T2$`                    | Count of the triggers of the 1st actor, and of the 2nd (`2_...`)          |
 //!
 //! The conditions are the options of a list, and marks that FNIS adds itself, e.g. those in `furniture`.
-mod adsf;
+mod anim_data;
+mod anim_set;
 mod anim_var;
-mod asdsf;
 mod basic;
 mod chair;
 mod furniture;
@@ -47,8 +47,8 @@ use fnis_list::{
 };
 
 use crate::{
-    adsf::AdsfPatch,
-    asdsf::AsdsfPatch,
+    anim_data::AnimDataPatch,
+    anim_set::AnimSetPatch,
     collect::owned::OwnedFnisInjection,
     errors::FnisPatchGenerationError,
     havok::Patches,
@@ -83,9 +83,9 @@ pub(super) struct OneListPatch<'a> {
     pub events: HashSet<Cow<'a, str>>,
 
     /// `animationdatasinglefile.txt` patch
-    pub adsf_patches: Vec<AdsfPatch<'a>>,
+    pub anim_data_patches: Vec<AnimDataPatch<'a>>,
     /// `animationsetdatasinglefile.txt` patch
-    pub asdsf_patches: Vec<AsdsfPatch<'a>>,
+    pub anim_set_patches: Vec<AnimSetPatch<'a>>,
 
     /// Add/Replace one field/class patches to master file(e.g. `0_master.xml`).
     pub one_master_patches: Patches<'a>,

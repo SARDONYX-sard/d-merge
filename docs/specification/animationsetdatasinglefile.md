@@ -29,17 +29,17 @@ HareProjectData\HareProject.txt             // <- Project file name[1]: str
 WitchlightProjectData\WitchlightProject.txt // <- Project file name[48]: str
 
 
-// Asdsf["ChickenProjectData\ChickenProject.txt"].AnimSetDataList `.txt` keys
+// AnimSetFile["ChickenProjectData\ChickenProject.txt"].AnimSetDataList `.txt` keys
 1                                           // <- AnimSetDataList len
 FullBody.txt                                // <- AnimSetDataList[0].file name
 ...
-// Asdsf["*.txt"].AnimSetDataList `.txt` keys
+// AnimSetFile["*.txt"].AnimSetDataList `.txt` keys
 1                                           // <- AnimSetDataList len
 FullBody.txt                                // <- AnimSetDataList[].file name
 ...
 
 
-// Asdsf["DefaultMaleData~DefaultMale"]["1HMShield.txt"].AnimSetDataList.AnimSetData
+// AnimSetFile["DefaultMaleData~DefaultMale"]["1HMShield.txt"].AnimSetDataList.AnimSetData
 V3                                          // <- Version: "V3" (always literal)
 
 

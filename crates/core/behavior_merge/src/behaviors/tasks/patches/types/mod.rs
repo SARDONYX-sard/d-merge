@@ -5,7 +5,7 @@ use std::path::PathBuf;
 pub(crate) use behavior_merge_types::patches::*;
 use indexmap::IndexMap;
 
-use crate::behaviors::tasks::anim_data::OwnedAnimPatch;
+use crate::behaviors::tasks::anim::OwnedAnimPatch;
 
 #[derive(Debug, Default)]
 pub(crate) struct OwnedPatches {
@@ -16,9 +16,9 @@ pub(crate) struct OwnedPatches {
     pub owned_patches: OwnedPatchMap,
 
     /// Of `animationdatasinglefile.txt`.
-    pub adsf_patches: Vec<OwnedAnimPatch>,
+    pub anim_data_patches: Vec<OwnedAnimPatch>,
     /// Of `animationsetdatasinglefile.txt`.
-    pub asdsf_patches: Vec<OwnedAnimPatch>,
+    pub anim_set_patches: Vec<OwnedAnimPatch>,
     pub errors: Vec<crate::errors::Error>,
 }
 
@@ -26,8 +26,8 @@ impl OwnedPatches {
     /// Merges `other` into `self`. (For rayon `reduce`)
     pub(crate) fn merge(mut self, other: Self) -> Self {
         self.owned_patches.extend(other.owned_patches);
-        self.adsf_patches.extend(other.adsf_patches);
-        self.asdsf_patches.extend(other.asdsf_patches);
+        self.anim_data_patches.extend(other.anim_data_patches);
+        self.anim_set_patches.extend(other.anim_set_patches);
         self.errors.extend(other.errors);
         self
     }

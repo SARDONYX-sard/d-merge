@@ -44,7 +44,7 @@ use crate::{
 /// See the module docs.
 #[derive(Debug, Default, Clone, PartialEq, Serialize)]
 #[serde(transparent)]
-pub struct Adsf<'a> {
+pub struct AnimDataFile<'a> {
     /// By the folder of a project in a Nemesis patch: `DefaultMale~1` for the first project that is
     /// named `DefaultMale.txt`, `DefaultMale~2` for the next one.
     pub projects: Projects<'a, Project<'a>>,
@@ -335,8 +335,8 @@ impl<'s> ClipIds<'s> {
     const MAX: u16 = 32767;
 
     /// A project that is not opened is one of the game: its ids are up to [`Self::VANILLA_MAX`].
-    fn new(adsf: &'s Adsf<'_>) -> Self {
-        let clips = adsf.projects.opened.values().flat_map(|project| &project.clips);
+    fn new(anim_data_file: &'s AnimDataFile<'_>) -> Self {
+        let clips = anim_data_file.projects.opened.values().flat_map(|project| &project.clips);
         let ids = clips.filter_map(|clip| clip.clip_id.parse::<u16>().ok());
         Self {
             last: Self::VANILLA_MAX,
@@ -393,7 +393,7 @@ pub const fn is_clip_id(stem: &str) -> bool {
     rest.is_empty() && !stem.is_empty()
 }
 
-impl<'a> Adsf<'a> {
+impl<'a> AnimDataFile<'a> {
     /// Opens the project of a mod's folder. See [`Projects::open`].
     ///
     /// Pandora syntax, not in Nemesis: the number of the first of a name can be left out, `DefaultMale` is
@@ -499,37 +499,41 @@ mod tests {
 
     #[test]
     fn the_file_of_the_game_stays_the_same() {
-        let adsf = Adsf::parse(VANILLA).unwrap_or_else(|e| panic!("{e}"));
-        let written = adsf.write(&adsf.project_names()).unwrap();
+        let anim_data_file = AnimDataFile::parse(VANILLA).unwrap_or_else(|e| panic!("{e}"));
+        let written = anim_data_file.write(&anim_data_file.project_names()).unwrap();
         // `==`: a difference would print all of both.
         assert!(written.lines().eq(VANILLA.lines()));
 
-        let ids =
-            adsf.projects.opened.values().flat_map(|project| &project.clips).map(|clip| clip.clip_id.parse::<u16>());
+        let ids = anim_data_file
+            .projects
+            .opened
+            .values()
+            .flat_map(|project| &project.clips)
+            .map(|clip| clip.clip_id.parse::<u16>());
         assert_eq!(ids.map(Result::unwrap).max(), Some(ClipIds::VANILLA_MAX));
     }
 
     #[test]
     fn the_template_is_written_as_it_was_and_so_is_an_opened_project() {
-        let texts = Adsf::parse(VANILLA).unwrap_or_else(|e| panic!("{e}")).to_texts().unwrap();
+        let texts = AnimDataFile::parse(VANILLA).unwrap_or_else(|e| panic!("{e}")).to_texts().unwrap();
         let bytes = Packed { projects: texts.iter().map(|(name, text)| (&**name, &**text)).collect() }.to_bytes();
         let bytes = bytes.unwrap();
-        let mut adsf = Adsf::from_packed(&Packed::read(&bytes).unwrap());
-        adsf.projects.open("DefaultMale~1").unwrap_or_else(|e| panic!("{e}"));
+        let mut anim_data_file = AnimDataFile::from_packed(&Packed::read(&bytes).unwrap());
+        anim_data_file.projects.open("DefaultMale~1").unwrap_or_else(|e| panic!("{e}"));
 
-        let written = adsf.write(&adsf.project_names()).unwrap();
+        let written = anim_data_file.write(&anim_data_file.project_names()).unwrap();
         assert!(written.lines().eq(VANILLA.lines()));
-        assert_eq!(adsf.projects.opened.len(), 1);
+        assert_eq!(anim_data_file.projects.opened.len(), 1);
     }
 
     #[test]
     fn projects_of_one_name_are_numbered() {
         let project = "3\n1\n0\n0\n";
         let text = format!("3\nWalk.txt\nRun.txt\nWalk.txt\n{project}{project}{project}");
-        let adsf = Adsf::parse(&text).unwrap_or_else(|e| panic!("{e}"));
-        assert!(adsf.projects.keys().eq(["Walk~1", "Run~1", "Walk~2"]));
-        assert_eq!(adsf.project_names(), ["Walk.txt", "Run.txt", "Walk.txt"]);
-        assert_eq!(adsf.write(&adsf.project_names()).unwrap().replace("\r\n", "\n"), text);
+        let anim_data_file = AnimDataFile::parse(&text).unwrap_or_else(|e| panic!("{e}"));
+        assert!(anim_data_file.projects.keys().eq(["Walk~1", "Run~1", "Walk~2"]));
+        assert_eq!(anim_data_file.project_names(), ["Walk.txt", "Run.txt", "Walk.txt"]);
+        assert_eq!(anim_data_file.write(&anim_data_file.project_names()).unwrap().replace("\r\n", "\n"), text);
     }
 
     #[test]
@@ -549,9 +553,9 @@ mod tests {
             new_motions: vec![motion("m$1"), motion("m$0"), motion("m$9")],
             ..Project::default()
         };
-        let adsf = Adsf { projects: std::iter::once(("P~1".into(), project)).collect() };
-        let written = adsf.write(&adsf.project_names()).unwrap();
-        let written = Adsf::parse(&written).unwrap_or_else(|e| panic!("{e}"));
+        let anim_data_file = AnimDataFile { projects: std::iter::once(("P~1".into(), project)).collect() };
+        let written = anim_data_file.write(&anim_data_file.project_names()).unwrap();
+        let written = AnimDataFile::parse(&written).unwrap_or_else(|e| panic!("{e}"));
         let project = &written.projects.opened["P~1"];
         assert!(project.clips.iter().map(|clip| &*clip.clip_id).eq(["1657", "1658", "1657", "7", "1656"]));
         assert!(project.motions.iter().map(|motion| &*motion.clip_id).eq(["1658", "1657", "1659"]));
@@ -559,10 +563,17 @@ mod tests {
 
     #[test]
     fn a_folder_without_a_number_is_the_first_of_its_name() {
-        let mut adsf =
-            Adsf { projects: ["A~1", "A~2"].map(|key| (key.into(), Project::default())).into_iter().collect() };
-        assert_eq!([adsf.open("a").unwrap(), adsf.open("A~2").unwrap(), adsf.open("New").unwrap()], [0, 1, 2]);
-        assert!(adsf.projects.keys().eq(["A~1", "A~2", "New~1"]));
+        let mut anim_data_file =
+            AnimDataFile { projects: ["A~1", "A~2"].map(|key| (key.into(), Project::default())).into_iter().collect() };
+        assert_eq!(
+            [
+                anim_data_file.open("a").unwrap(),
+                anim_data_file.open("A~2").unwrap(),
+                anim_data_file.open("New").unwrap()
+            ],
+            [0, 1, 2]
+        );
+        assert!(anim_data_file.projects.keys().eq(["A~1", "A~2", "New~1"]));
     }
 
     #[test]
@@ -573,16 +584,16 @@ mod tests {
 
     #[test]
     fn a_name_without_a_project_is_an_error() {
-        let error = Adsf::default().write(&["New.txt".into()]).unwrap_err();
+        let error = AnimDataFile::default().write(&["New.txt".into()]).unwrap_err();
         assert_eq!(error, WriteError::MissingProject { name: "New~1".into() });
     }
 
     #[test]
     fn names_and_projects_must_fit() {
         let projects = ["A~1", "A~2", "B~1"].map(|key| (key.into(), Project::default()));
-        let adsf = Adsf { projects: projects.into_iter().collect() };
+        let anim_data_file = AnimDataFile { projects: projects.into_iter().collect() };
         let mut names = ["A.txt", "New.txt", "A.txt", "A.txt"].map(Str::from).to_vec();
-        let errors = adsf.check_names(&mut names);
+        let errors = anim_data_file.check_names(&mut names);
         assert_eq!(names, ["A.txt", "A.txt"]);
         let missing = |name: &str| WriteError::MissingProject { name: name.into() };
         assert_eq!(errors, [missing("New~1"), missing("A~3"), WriteError::UnlistedProject { name: "B~1".into() }]);

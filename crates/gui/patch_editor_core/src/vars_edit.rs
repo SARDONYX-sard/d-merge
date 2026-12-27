@@ -242,7 +242,7 @@ mod tests {
         use std::path::Path;
 
         let mut behavior =
-            Behavior::open(&Path::new("meshes").join(format!("{}.bin", crate::workspace::ADSF))).unwrap();
+            Behavior::open(&Path::new("meshes").join(format!("{}.bin", crate::workspace::ANIM_DATA))).unwrap();
         let object = |id: &str, class: &str, field: &str| {
             format!(
                 "<hkobject name=\"{id}\" class=\"{class}\">\n<hkparam name=\"{field}\" numelements=\"0\"></hkparam>\n</hkobject>\n"

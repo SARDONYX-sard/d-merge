@@ -104,12 +104,12 @@ mod tests {
         assert_eq!(rows, expected);
     }
 
-    use crate::patch::workspace::{ADSF, Behavior};
+    use crate::patch::workspace::{ANIM_DATA, Behavior};
 
     #[test]
     fn the_changes_are_found_again_only_after_an_edit() {
         let mut workspace = Workspace::default();
-        let mut behavior = Behavior::open(&std::path::Path::new("meshes").join(format!("{ADSF}.bin"))).unwrap();
+        let mut behavior = Behavior::open(&std::path::Path::new("meshes").join(format!("{ANIM_DATA}.bin"))).unwrap();
         behavior.added.insert("M~1/a.txt".to_owned(), "1".to_owned());
         workspace.behaviors.push(behavior);
         let mut pending = Pending::default();

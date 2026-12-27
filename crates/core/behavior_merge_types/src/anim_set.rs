@@ -2,13 +2,13 @@
 
 use skyrim_anim_data::{
     Str,
-    asdsf::{AnimSet, SetPatch},
+    anim_set::{AnimSet, SetPatch},
     patch::ListPatch,
 };
 
 /// One file of a mod.
 #[derive(serde::Serialize, Debug, Clone, PartialEq)]
-pub struct AsdsfPatch<'a> {
+pub struct AnimSetPatch<'a> {
     /// The folder of the project. e.g. `DefaultMaleData~DefaultMale`
     pub target: &'a str,
     /// e.g. `/some/Nemesis_Engine/mod/slide`

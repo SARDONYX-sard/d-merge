@@ -7,7 +7,7 @@ use std::{
 
 use super::{
     TemplateScope,
-    behavior::{ADSF, ASDSF},
+    behavior::{ANIM_DATA, ANIM_SET},
     locations::{meshes_path, nemesis_folder},
     read_dir,
 };
@@ -42,7 +42,7 @@ pub fn catalog(template_dir: &Path, scope: TemplateScope) -> Vec<TemplateEntry> 
             let is_stem = |stem: &str| path.file_stem().is_some_and(|s| s.eq_ignore_ascii_case(stem));
             let is_template = match ext.as_deref() {
                 Some("hkx" | "xml") => true,
-                Some("bin") => is_stem(ASDSF) || is_stem(ADSF),
+                Some("bin") => is_stem(ANIM_SET) || is_stem(ANIM_DATA),
                 _ => false,
             };
             if !is_template {

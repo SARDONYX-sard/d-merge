@@ -807,8 +807,8 @@ mod tests {
     fn with_language(check: impl FnOnce(&NemesisXml<'_>)) {
         use std::path::Path;
 
-        use crate::workspace::ADSF;
-        let behavior = Behavior::open(&Path::new("meshes").join(format!("{ADSF}.bin"))).unwrap();
+        use crate::workspace::ANIM_DATA;
+        let behavior = Behavior::open(&Path::new("meshes").join(format!("{ANIM_DATA}.bin"))).unwrap();
         let (graph, values) = (Graph::new(&behavior), FieldValues::default());
         let (events, variables) = (["a".to_owned(), "b".to_owned()], ["v".to_owned()]);
         let fields: Vec<&'static Field> = schema::xml_fields("hkbStateMachine").collect();

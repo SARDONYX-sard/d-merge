@@ -1,4 +1,4 @@
-//! `animationsetdatasinglefile.txt` split into its anim sets, the unit of a Nemesis asdsf patch.
+//! `animationsetdatasinglefile.txt` split into its anim sets, the unit of a Nemesis anim set patch.
 //!
 //! A Nemesis mod patches one anim set per file,
 //! `animationsetdatasinglefile/DefaultMaleData~DefaultMale/_MTSolo.txt`, with the same
@@ -42,13 +42,13 @@ impl AnimSet<'_> {
 ///
 /// # Errors
 /// The text does not have the layout above (the line number is in the message).
-pub fn anim_sets(asdsf: &str) -> Result<Vec<AnimSet<'_>>, String> {
-    let mut lines = Lines::new(asdsf);
+pub fn anim_sets(text: &str) -> Result<Vec<AnimSet<'_>>, String> {
+    let mut lines = Lines::new(text);
     let projects = lines.counted()?;
 
     let mut sets = Vec::new();
     for project in projects {
-        // Like d-merge's asdsf parser: no count line (the next line is `V3`) = no files.
+        // Like d-merge's anim set parser: no count line (the next line is `V3`) = no files.
         match lines.peek() {
             None => break,
             Some("V3") => continue,
@@ -67,7 +67,7 @@ pub fn anim_sets(asdsf: &str) -> Result<Vec<AnimSet<'_>>, String> {
             let anim_infos = lines.number()?;
             lines.skip(anim_infos.saturating_mul(3))?;
 
-            let text = with_line_ends(&asdsf[start..lines.start]);
+            let text = with_line_ends(&text[start..lines.start]);
             sets.push(AnimSet { project: Rc::clone(&project), file, text });
         }
     }

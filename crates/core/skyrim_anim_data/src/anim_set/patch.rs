@@ -1,4 +1,4 @@
-//! What the patches of [`super::Asdsf`] change.
+//! What the patches of [`super::AnimSetFile`] change.
 
 use std::{collections::BTreeMap, ops::Range};
 

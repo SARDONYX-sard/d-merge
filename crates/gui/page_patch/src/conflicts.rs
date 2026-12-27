@@ -10,7 +10,7 @@
 //!   Pushing and inserting conflict with nothing: a merge keeps them all.
 //!
 //! Of `animationdatasinglefile` and `animationsetdatasinglefile`, each field a patch changes (see
-//! [`read_anim_data`]).
+//! [`read_anim`]).
 //!
 //! When the user patch was written, only its own files are read again ([`Conflicts::read_user_patch`]):
 //! its values at the conflicts found change, the other mods' do not.
@@ -41,7 +41,7 @@ use std::{
 use array_patch::{ArrayEdit, Ranked};
 use behavior_merge::{CollectedPatches, HiddenPatches};
 use behavior_merge_types::{
-    adsf, asdsf,
+    anim_data, anim_set,
     patches::{HkxPatchMaps, edit_text},
 };
 use fast_hash::HashMap;
@@ -426,13 +426,13 @@ impl Collector {
         let mut found = Vec::new();
         match patches {
             CollectedPatches::Behavior { target, patches } => read_behavior(target, patches, &self.owners, &mut found),
-            CollectedPatches::Adsf { target, patches } => {
-                let changes = patches.iter().map(|patch| (patch.target, patch.id, adsf_change(&patch.patch)));
-                read_anim_data(target, changes, &self.owners, &mut found);
+            CollectedPatches::AnimData { target, patches } => {
+                let changes = patches.iter().map(|patch| (patch.target, patch.id, anim_data_change(&patch.patch)));
+                read_anim(target, changes, &self.owners, &mut found);
             }
-            CollectedPatches::Asdsf { target, patches } => {
-                let changes = patches.iter().map(|patch| (patch.target, patch.id, asdsf_change(&patch.patch)));
-                read_anim_data(target, changes, &self.owners, &mut found);
+            CollectedPatches::AnimSet { target, patches } => {
+                let changes = patches.iter().map(|patch| (patch.target, patch.id, anim_set_change(&patch.patch)));
+                read_anim(target, changes, &self.owners, &mut found);
             }
         }
         if !found.is_empty() {
@@ -672,8 +672,8 @@ enum AnimChange<'a> {
     Kept,
 }
 
-fn adsf_change<'a>(patch: &'a adsf::PatchKind<'_>) -> AnimChange<'a> {
-    use adsf::PatchKind;
+fn anim_data_change<'a>(patch: &'a anim_data::PatchKind<'_>) -> AnimChange<'a> {
+    use anim_data::PatchKind;
     match patch {
         PatchKind::PutClip { name_clip: name, clip } => AnimChange::File { name, json: as_json(clip) },
         PatchKind::PutMotion { clip_id: name, motion } => AnimChange::File { name, json: as_json(motion) },
@@ -688,8 +688,8 @@ fn adsf_change<'a>(patch: &'a adsf::PatchKind<'_>) -> AnimChange<'a> {
     }
 }
 
-fn asdsf_change<'a>(patch: &'a asdsf::PatchKind<'_>) -> AnimChange<'a> {
-    use asdsf::PatchKind;
+fn anim_set_change<'a>(patch: &'a anim_set::PatchKind<'_>) -> AnimChange<'a> {
+    use anim_set::PatchKind;
     match patch {
         PatchKind::AddSet { file_name, set, replaces: true } => {
             AnimChange::File { name: file_name, json: as_json(set) }
@@ -715,7 +715,7 @@ fn as_json(file: &impl serde::Serialize) -> String {
 /// ```text
 /// "DefaultMale~1", "D:/mods/a/Nemesis_Engine/mod/a", "Dodge~644", [("play_back_speed", Value("1.1"))]
 /// ```
-fn read_anim_data<'a>(
+fn read_anim<'a>(
     target: &str,
     changes: impl Iterator<Item = (&'a str, &'a str, AnimChange<'a>)>,
     owners: &Owners,
@@ -1062,8 +1062,8 @@ impl ConflictScan {
 
 #[cfg(test)]
 mod tests {
-    use behavior_merge_types::adsf::{AdsfPatch, PatchKind};
-    use skyrim_anim_data::adsf::{Clip, ClipPatch};
+    use behavior_merge_types::anim_data::{AnimDataPatch, PatchKind};
+    use skyrim_anim_data::anim_data::{Clip, ClipPatch};
 
     use super::*;
 
@@ -1452,8 +1452,8 @@ mod tests {
         assert!(read(&seq([(3, push("#a")), (4, push("#b"))]), "x").points.is_empty());
     }
 
-    fn read_adsf(patches: &[AdsfPatch<'_>]) -> Conflicts {
-        inspect(CollectedPatches::Adsf { target: "meshes/animationdatasinglefile.bin", patches })
+    fn read_anim_data(patches: &[AnimDataPatch<'_>]) -> Conflicts {
+        inspect(CollectedPatches::AnimData { target: "meshes/animationdatasinglefile.bin", patches })
     }
 
     /// The diff of a mod that sets the play back speed of clip `Dodge~644` to `speed`.
@@ -1462,10 +1462,10 @@ mod tests {
     }
 
     /// The mod at `mod_dir` makes the change `diff`, a [`speed_diff`], to `D~1`.
-    fn edit_clip<'a>(mod_dir: &'a str, diff: &'a str) -> AdsfPatch<'a> {
+    fn edit_clip<'a>(mod_dir: &'a str, diff: &'a str) -> AnimDataPatch<'a> {
         let patch = ClipPatch::parse(diff, 1).unwrap_or_else(|e| panic!("{e}"));
         let patch = PatchKind::EditClip { name_clip: "Dodge~644", patch };
-        AdsfPatch { target: "D~1", id: mod_dir, priority: 1, patch }
+        AnimDataPatch { target: "D~1", id: mod_dir, priority: 1, patch }
     }
 
     const LOW: &str = r"D:\mods\low";
@@ -1475,12 +1475,12 @@ mod tests {
     fn anim_data_fields_are_compared_by_their_place() {
         let (one, two) = (speed_diff("1.1"), speed_diff("2"));
 
-        let found = read_adsf(&[edit_clip(LOW, &one), edit_clip(HIGH, &two)]);
+        let found = read_anim_data(&[edit_clip(LOW, &one), edit_clip(HIGH, &two)]);
         assert_eq!(found.points.len(), 1);
         assert_eq!(&*found.points[0].path, "D~1/Dodge~644/play_back_speed");
 
-        assert!(read_adsf(&[edit_clip(LOW, &one), edit_clip(HIGH, &one)]).points.is_empty());
-        assert!(read_adsf(&[edit_clip(LOW, &one), edit_clip(LOW, &two)]).points.is_empty(), "one mod");
+        assert!(read_anim_data(&[edit_clip(LOW, &one), edit_clip(HIGH, &one)]).points.is_empty());
+        assert!(read_anim_data(&[edit_clip(LOW, &one), edit_clip(LOW, &two)]).points.is_empty(), "one mod");
     }
 
     /// The triggers of a clip, which the mods count from the template's.
@@ -1492,9 +1492,9 @@ mod tests {
             )
         };
         let (one, two, more) = (diff("c"), diff("d"), diff("c\ne"));
-        let found = read_adsf(&[edit_clip(LOW, &one), edit_clip(HIGH, &two)]);
+        let found = read_anim_data(&[edit_clip(LOW, &one), edit_clip(HIGH, &two)]);
         assert_eq!(paths(&found), ["D~1/Dodge~644/trigger_names/[1:2]"]);
-        assert!(read_adsf(&[edit_clip(LOW, &one), edit_clip(HIGH, &more)]).points.is_empty(), "`e` is new");
+        assert!(read_anim_data(&[edit_clip(LOW, &one), edit_clip(HIGH, &more)]).points.is_empty(), "`e` is new");
     }
 
     /// The fields are always written in one order: else the same file would not be the same text.
@@ -1503,18 +1503,18 @@ mod tests {
         let clip = |id, speed: &'static str| {
             let clip = Clip { play_back_speed: speed.into(), ..Default::default() };
             let patch = PatchKind::PutClip { name_clip: "Dodge~644", clip };
-            AdsfPatch { target: "D~1", id, priority: 1, patch }
+            AnimDataPatch { target: "D~1", id, priority: 1, patch }
         };
-        assert!(read_adsf(&[clip(LOW, "1"), clip(HIGH, "1")]).points.is_empty());
+        assert!(read_anim_data(&[clip(LOW, "1"), clip(HIGH, "1")]).points.is_empty());
 
-        let found = read_adsf(&[clip(LOW, "1"), clip(HIGH, "2")]);
+        let found = read_anim_data(&[clip(LOW, "1"), clip(HIGH, "2")]);
         assert_eq!(paths(&found), ["D~1/Dodge~644"]);
     }
 
     #[test]
     fn added_clips_do_not_conflict() {
-        let add = |id| AdsfPatch { target: "D~1", id, priority: 1, patch: PatchKind::AddClip(Clip::default()) };
-        assert!(read_adsf(&[add(LOW), add(HIGH)]).points.is_empty());
+        let add = |id| AnimDataPatch { target: "D~1", id, priority: 1, patch: PatchKind::AddClip(Clip::default()) };
+        assert!(read_anim_data(&[add(LOW), add(HIGH)]).points.is_empty());
     }
 
     /// On real mods (`PATCH_MODS`: a folder of mods; `PATCH_OUT`: a scratch directory, for the error

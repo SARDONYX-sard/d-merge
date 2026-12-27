@@ -4,25 +4,25 @@ mod order;
 pub(crate) mod path_parser;
 
 // The patch types are shared with `fnis_patch_gen`.
-pub(crate) use behavior_merge_types::adsf::{AdsfPatch, PatchKind};
+pub(crate) use behavior_merge_types::anim_data::{AnimDataPatch, PatchKind};
 use fast_hash::RandomState;
 use indexmap::IndexMap;
 use skyrim_anim_data::{
-    Result as AnimDataResult, Str,
-    adsf::{Adsf, Clip, ClipPatch, FileOrder, Header, HeaderPatch, Motion, MotionPatch},
+    Result as AnimResult, Str,
+    anim_data::{AnimDataFile, Clip, ClipPatch, FileOrder, Header, HeaderPatch, Motion, MotionPatch},
     patch::{ListPatch, has_changes, parse_names},
 };
 use snafu::ResultExt as _;
 
-use self::path_parser::{ParserType, parse_adsf_path};
-use super::anim_data::{AnimFile, ModIds, OwnedAnimPatch, out_of_range, parse_patches};
+use self::path_parser::{ParserType, parse_anim_data_path};
+use super::anim::{AnimFile, ModIds, OwnedAnimPatch, out_of_range, parse_patches};
 use crate::{
     Config,
     config::CollectedPatches,
-    errors::{AnimDataParseSnafu, Error},
+    errors::{AnimParseSnafu, Error},
 };
 
-const ADSF_KEY: &str = "meshes/animationdatasinglefile.bin";
+const ANIM_DATA_PATH: &str = "meshes/animationdatasinglefile.bin";
 
 /// Patches of one thing each, by the index of its project, and its own in that.
 type Edits<T> = IndexMap<(usize, usize), T, RandomState>;
@@ -31,12 +31,12 @@ type Edits<T> = IndexMap<(usize, usize), T, RandomState>;
 ///
 /// # Errors
 /// Returns all errors. What has none is applied.
-pub(crate) fn apply_adsf_patches(
+pub(crate) fn apply_anim_data_patches(
     mut owned_patches: Vec<OwnedAnimPatch>,
     config: &Config,
-    fnis_patches: Vec<AdsfPatch<'_>>,
+    fnis_patches: Vec<AnimDataPatch<'_>>,
 ) -> Vec<Error> {
-    let file = AnimFile { key: ADSF_KEY, config };
+    let file = AnimFile { key: ANIM_DATA_PATH, config };
 
     let (mut patches, mut errors) = parse_patches(&mut owned_patches, |patch| parse_patch(patch, file));
     errors.extend(order::check(&patches, config.parser_mode));
@@ -45,7 +45,7 @@ pub(crate) fn apply_adsf_patches(
     patches.sort_by_key(|patch| patch.priority);
 
     if let Some(inspect) = &config.patch_inspector {
-        inspect(CollectedPatches::Adsf { target: ADSF_KEY, patches: &patches });
+        inspect(CollectedPatches::AnimData { target: ANIM_DATA_PATH, patches: &patches });
         return errors;
     }
     file.write_debug_patches(&patches);
@@ -57,20 +57,20 @@ pub(crate) fn apply_adsf_patches(
 }
 
 /// `patches`: the lowest priority first.
-fn merge(patches: Vec<AdsfPatch<'_>>, file: AnimFile<'_>, errors: &mut Vec<Error>) -> Result<(), Error> {
+fn merge(patches: Vec<AnimDataPatch<'_>>, file: AnimFile<'_>, errors: &mut Vec<Error>) -> Result<(), Error> {
     let template = file.read_template()?;
-    let mut adsf = Adsf::from_packed(&file.unpack(&template)?);
-    let mut project_names = adsf.project_names();
+    let mut anim_data_file = AnimDataFile::from_packed(&file.unpack(&template)?);
+    let mut project_names = anim_data_file.project_names();
 
-    let wrong_template = |_: &mut _| AnimDataParseSnafu { path: file.template_path() };
-    apply(patches, &mut adsf, &mut project_names, errors).with_context(wrong_template)?;
+    let wrong_template = |_: &mut _| AnimParseSnafu { path: file.template_path() };
+    apply(patches, &mut anim_data_file, &mut project_names, errors).with_context(wrong_template)?;
     if file.config.debug.output_merged_json {
-        adsf.projects.open_all().with_context(wrong_template)?;
-        file.write_debug_merged(&adsf);
+        anim_data_file.projects.open_all().with_context(wrong_template)?;
+        file.write_debug_merged(&anim_data_file);
     }
 
-    errors.extend(adsf.check_names(&mut project_names).into_iter().map(Error::from));
-    file.write(&adsf.write(&project_names)?)
+    errors.extend(anim_data_file.check_names(&mut project_names).into_iter().map(Error::from));
+    file.write(&anim_data_file.write(&project_names)?)
 }
 
 /// The edits of one thing are first gathered from all mods, as their indexes are those of the template.
@@ -78,11 +78,11 @@ fn merge(patches: Vec<AdsfPatch<'_>>, file: AnimFile<'_>, errors: &mut Vec<Error
 /// # Errors
 /// The template is wrong. The errors of the patches go to `errors`.
 fn apply<'a>(
-    patches: Vec<AdsfPatch<'a>>,
-    adsf: &mut Adsf<'a>,
+    patches: Vec<AnimDataPatch<'a>>,
+    anim_data_file: &mut AnimDataFile<'a>,
     project_names: &mut Vec<Str<'a>>,
     errors: &mut Vec<Error>,
-) -> AnimDataResult<()> {
+) -> AnimResult<()> {
     let mods: ModIds<'_> = patches.iter().map(|patch| (patch.priority, patch.id)).collect();
     let mut names = ListPatch::default();
     let mut headers = IndexMap::<usize, HeaderPatch<'_>, RandomState>::default();
@@ -92,22 +92,19 @@ fn apply<'a>(
 
     // The files of a folder come one after another.
     let mut last_opened = None;
-    for AdsfPatch { target, id, patch, .. } in patches {
+    for AnimDataPatch { target, id, patch, .. } in patches {
         if let PatchKind::ProjectNames(patch) = patch {
             names.merge(patch);
             continue;
         }
         let project_at = match last_opened {
             Some((folder, at)) if folder == target => at,
-            _ => adsf.open(target)?,
+            _ => anim_data_file.open(target)?,
         };
         last_opened = Some((target, project_at));
-        let Some((_, project)) = adsf.projects.opened.get_index_mut(project_at) else { continue };
-        let missing = |name: &str| Error::MissingAnimData {
-            mod_id: id.to_owned(),
-            target: target.to_owned(),
-            name: name.to_owned(),
-        };
+        let Some((_, project)) = anim_data_file.projects.opened.get_index_mut(project_at) else { continue };
+        let missing =
+            |name: &str| Error::MissingAnim { mod_id: id.to_owned(), target: target.to_owned(), name: name.to_owned() };
 
         match patch {
             PatchKind::ProjectNames(_) => {}
@@ -145,24 +142,24 @@ fn apply<'a>(
 
     errors.extend(out_of_range("$header$", "$header$", names.apply(project_names), &mods));
     for (project, patch) in headers {
-        if let Some((target, project)) = adsf.projects.opened.get_index_mut(project) {
+        if let Some((target, project)) = anim_data_file.projects.opened.get_index_mut(project) {
             errors.extend(out_of_range(target, "$header$", patch.apply(&mut project.header), &mods));
         }
     }
     for ((project, clip), patch) in clips {
-        let Some((target, project)) = adsf.projects.opened.get_index_mut(project) else { continue };
+        let Some((target, project)) = anim_data_file.projects.opened.get_index_mut(project) else { continue };
         let Some(clip) = project.clips.get_mut(clip) else { continue };
         errors.extend(out_of_range(target, &format!("{}~{}", clip.name, clip.clip_id), patch.apply(clip), &mods));
     }
     for ((project, motion), patch) in motions {
-        let Some((target, project)) = adsf.projects.opened.get_index_mut(project) else { continue };
+        let Some((target, project)) = anim_data_file.projects.opened.get_index_mut(project) else { continue };
         let Some(motion) = project.motions.get_mut(motion) else { continue };
         errors.extend(out_of_range(target, &motion.clip_id.clone(), patch.apply(motion), &mods));
     }
     // After the edits, which know their clip by its index. The template has its order.
     for (at, order) in orders {
-        if adsf.projects.is_new(at)
-            && let Some((_, project)) = adsf.projects.opened.get_index_mut(at)
+        if anim_data_file.projects.is_new(at)
+            && let Some((_, project)) = anim_data_file.projects.opened.get_index_mut(at)
         {
             order.sort(project);
         }
@@ -178,10 +175,10 @@ fn put<T>(list: &mut Vec<T>, at: Option<usize>, value: T) {
     }
 }
 
-fn parse_patch<'a>(patch: &'a OwnedAnimPatch, file: AnimFile<'_>) -> Result<AdsfPatch<'a>, Error> {
+fn parse_patch<'a>(patch: &'a OwnedAnimPatch, file: AnimFile<'_>) -> Result<AnimDataPatch<'a>, Error> {
     let OwnedAnimPatch { path, text, priority } = patch;
     let (priority, counts) = (*priority, file.counts());
-    let parsed = parse_adsf_path(path)?;
+    let parsed = parse_anim_data_path(path)?;
 
     let patch = match parsed.parser_type {
         ParserType::TxtProjectHeader => parse_names(text, priority).map(PatchKind::ProjectNames),
@@ -213,8 +210,8 @@ fn parse_patch<'a>(patch: &'a OwnedAnimPatch, file: AnimFile<'_>) -> Result<Adsf
             MotionPatch::parse(text, priority).map(|patch| PatchKind::EditMotion { clip_id, patch })
         }
     }
-    .context(AnimDataParseSnafu { path })?;
-    Ok(AdsfPatch { target: parsed.target, id: parsed.id, priority, patch })
+    .context(AnimParseSnafu { path })?;
+    Ok(AnimDataPatch { target: parsed.target, id: parsed.id, priority, patch })
 }
 
 #[cfg(test)]
@@ -226,7 +223,7 @@ mod tests {
 
     fn merged(files: &[(usize, &str, &str)]) -> (String, Vec<Error>) {
         let config = Config::default();
-        let file = AnimFile { key: ADSF_KEY, config: &config };
+        let file = AnimFile { key: ANIM_DATA_PATH, config: &config };
         let mut owned: Vec<_> = files
             .iter()
             .map(|(priority, path, text)| OwnedAnimPatch {
@@ -236,11 +233,11 @@ mod tests {
             })
             .collect();
         let (patches, mut errors) = parse_patches(&mut owned, |patch| parse_patch(patch, file));
-        let mut adsf = Adsf::parse(TEMPLATE).unwrap_or_else(|e| panic!("{e}"));
-        let mut names = adsf.project_names();
-        apply(patches, &mut adsf, &mut names, &mut errors).unwrap_or_else(|e| panic!("{e}"));
-        errors.extend(adsf.check_names(&mut names).into_iter().map(Error::from));
-        (adsf.write(&names).unwrap_or_else(|e| panic!("{e}")).replace("\r\n", "\n"), errors)
+        let mut anim_data_file = AnimDataFile::parse(TEMPLATE).unwrap_or_else(|e| panic!("{e}"));
+        let mut names = anim_data_file.project_names();
+        apply(patches, &mut anim_data_file, &mut names, &mut errors).unwrap_or_else(|e| panic!("{e}"));
+        errors.extend(anim_data_file.check_names(&mut names).into_iter().map(Error::from));
+        (anim_data_file.write(&names).unwrap_or_else(|e| panic!("{e}")).replace("\r\n", "\n"), errors)
     }
 
     fn change(new: &str, old: &str) -> String {

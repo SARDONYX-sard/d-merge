@@ -400,11 +400,11 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::workspace::{ADSF, Behavior};
+    use crate::workspace::{ANIM_DATA, Behavior};
 
     fn work(files: &[(&str, &str)]) -> Workspace {
         let mut workspace = Workspace::default();
-        let mut behavior = Behavior::open(&std::path::Path::new("meshes").join(format!("{ADSF}.bin"))).unwrap();
+        let mut behavior = Behavior::open(&std::path::Path::new("meshes").join(format!("{ANIM_DATA}.bin"))).unwrap();
         for (id, text) in files {
             behavior.added.insert((*id).to_owned(), (*text).to_owned());
         }

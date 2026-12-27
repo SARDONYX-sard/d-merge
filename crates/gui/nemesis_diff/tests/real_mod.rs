@@ -73,19 +73,19 @@ fn real_mod_round_trip() {
     assert!(mismatched.is_empty(), "different edits: {mismatched:?}");
 }
 
-/// Every anim set patch of a mod (`NEMESIS_DIFF_ASDSF_MOD`: `.../mod/<code>/animationsetdatasinglefile`)
+/// Every anim set patch of a mod (`NEMESIS_DIFF_ANIM_SET_MOD`: `.../mod/<code>/animationsetdatasinglefile`)
 /// matches an anim set of the template (`resource/xml/templates/meshes/animationsetdatasinglefile.txt`),
 /// and regenerating its patch gives the same edit.
 #[test]
 #[ignore = "needs local mod files"]
-fn real_asdsf_round_trip() {
+fn real_anim_set_round_trip() {
     let template = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../../resource/xml/templates/meshes/animationsetdatasinglefile.txt"
     ))
     .unwrap();
-    let sets = nemesis_diff::asdsf::anim_sets(&template).unwrap();
-    let dir = PathBuf::from(std::env::var("NEMESIS_DIFF_ASDSF_MOD").unwrap());
+    let sets = nemesis_diff::anim_set::anim_sets(&template).unwrap();
+    let dir = PathBuf::from(std::env::var("NEMESIS_DIFF_ANIM_SET_MOD").unwrap());
     let code = std::env::var("NEMESIS_DIFF_CODE").unwrap();
 
     let (mut checked, mut missing, mut different, mut other_base) = (0, Vec::new(), Vec::new(), Vec::new());

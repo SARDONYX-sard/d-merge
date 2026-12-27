@@ -236,11 +236,11 @@ pub(in crate::editor) mod tests {
     use std::path::Path;
 
     use super::*;
-    use crate::workspace::ADSF;
+    use crate::workspace::ANIM_DATA;
 
     /// A behavior of only new objects.
     pub(in crate::editor) fn behavior_of(objects: Vec<(String, String)>) -> Behavior {
-        let mut behavior = Behavior::open(&Path::new("meshes").join(format!("{ADSF}.bin"))).unwrap();
+        let mut behavior = Behavior::open(&Path::new("meshes").join(format!("{ANIM_DATA}.bin"))).unwrap();
         behavior.added.extend(objects);
         behavior
     }

@@ -11,7 +11,7 @@
 //! DefaultMale.txt..    the names, one after the other
 //! 93\r\n1\r\n3\r\n..   the text of the projects, without the number of them and their names
 //! ```
-//! All numbers are little endian. [`pack_adsf`] and [`pack_asdsf`] make the files from those of the game.
+//! All numbers are little endian. [`pack_anim_data`] and [`pack_anim_set`] make the files from those of the game.
 
 use std::str::Utf8Error;
 
@@ -19,8 +19,8 @@ use snafu::Snafu;
 
 use crate::{
     Str,
-    adsf::{Adsf, WriteError},
-    asdsf::Asdsf,
+    anim_data::{AnimDataFile, WriteError},
+    anim_set::AnimSetFile,
     lines::WriteLine as _,
 };
 
@@ -66,16 +66,16 @@ pub enum PackError {
 ///
 /// # Errors
 /// It is not such a text.
-pub fn pack_adsf(text: &str) -> Result<Vec<u8>, PackError> {
-    pack(text, &Adsf::parse(text)?.to_texts()?)
+pub fn pack_anim_data(text: &str) -> Result<Vec<u8>, PackError> {
+    pack(text, &AnimDataFile::parse(text)?.to_texts()?)
 }
 
 /// The packed file of the text of an `animationsetdatasinglefile.txt`.
 ///
 /// # Errors
 /// It is not such a text.
-pub fn pack_asdsf(text: &str) -> Result<Vec<u8>, PackError> {
-    pack(text, &Asdsf::parse(text)?.to_texts())
+pub fn pack_anim_set(text: &str) -> Result<Vec<u8>, PackError> {
+    pack(text, &AnimSetFile::parse(text)?.to_texts())
 }
 
 /// `projects`: the name and the text of each project of `text`.
@@ -183,11 +183,11 @@ mod tests {
         let mut bytes = b"DMANIM01\x01\0\0\0\x07\0\0\0\x3a\0\0\0P\\P.txt".to_vec();
         bytes.extend(SETS.as_bytes());
 
-        let mut asdsf = Asdsf::from_packed(&Packed::read(&bytes).unwrap()).unwrap();
-        asdsf.projects.open("P~P").unwrap_or_else(|e| panic!("{e}"));
-        assert!(asdsf.projects.opened["P~P"]["A.txt"].attacks[0].uses_movement_speed);
+        let mut anim_set_file = AnimSetFile::from_packed(&Packed::read(&bytes).unwrap()).unwrap();
+        anim_set_file.projects.open("P~P").unwrap_or_else(|e| panic!("{e}"));
+        assert!(anim_set_file.projects.opened["P~P"]["A.txt"].attacks[0].uses_movement_speed);
 
-        let written = asdsf.write(&asdsf.project_names(), |_| None).unwrap();
+        let written = anim_set_file.write(&anim_set_file.project_names(), |_| None).unwrap();
         assert_eq!(written, format!("1\r\nP\\P.txt\r\n{SETS}"));
     }
 

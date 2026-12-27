@@ -139,7 +139,7 @@ mod tests {
     fn a_work_gets_the_new_code() {
         let mut workspace = Workspace::default();
         let mut behavior =
-            Behavior::open(&std::path::Path::new("meshes").join(format!("{}.bin", super::super::ADSF))).unwrap();
+            Behavior::open(&std::path::Path::new("meshes").join(format!("{}.bin", super::super::ANIM_DATA))).unwrap();
         behavior.added.insert("M~1/Idle~oldc$0.txt".to_owned(), "Idle\noldc$0\n1\n0\n0\n0\n".to_owned());
         workspace.behaviors.push(behavior);
         workspace.session.selected = Some("M~1/Idle~oldc$0.txt".to_owned());

@@ -31,7 +31,7 @@ use std::{
 
 use bsa::Archive;
 use rayon::prelude::*;
-use skyrim_anim_data::packed::{self, PackError, pack_adsf, pack_asdsf};
+use skyrim_anim_data::packed::{self, PackError, pack_anim_data, pack_anim_set};
 use snafu::{ResultExt as _, Snafu, ensure};
 
 pub use crate::names::NAMES;
@@ -41,8 +41,8 @@ const ARCHIVES: [&str; 5] =
     ["Skyrim - Animations.bsa", "Update.bsa", "Dawnguard.bsa", "HearthFires.bsa", "Dragonborn.bsa"];
 
 /// The animation data. The game has each as a text. e.g. `meshes/animationdatasinglefile.txt`
-const ADSF: &str = "meshes/animationdatasinglefile.bin";
-const ASDSF: &str = "meshes/animationsetdatasinglefile.bin";
+const ANIM_DATA_PATH: &str = "meshes/animationdatasinglefile.bin";
+const ANIM_SET_PATH: &str = "meshes/animationsetdatasinglefile.bin";
 
 /// How many templates there are: [`NAMES`] and the animation data.
 pub const COUNT: usize = NAMES.len() + 2;
@@ -50,7 +50,7 @@ pub const COUNT: usize = NAMES.len() + 2;
 /// The names of all templates: [`NAMES`] and the animation data.
 #[must_use]
 pub fn all_names() -> impl IndexedParallelIterator<Item = &'static str> {
-    NAMES.into_par_iter().chain([ADSF, ASDSF])
+    NAMES.into_par_iter().chain([ANIM_DATA_PATH, ANIM_SET_PATH])
 }
 
 #[derive(Debug, Snafu)]
@@ -62,7 +62,7 @@ pub enum Error {
     Archive { source: bsa::Error },
 
     #[snafu(display("{name}: {source}"))]
-    AnimData { name: &'static str, source: PackError },
+    Anim { name: &'static str, source: PackError },
 
     #[snafu(display("These are not in the game: {}", names.join(", ")))]
     Missing { names: Vec<&'static str> },
@@ -129,12 +129,12 @@ impl Game {
         }
 
         let pack = match name {
-            ADSF => pack_adsf,
-            ASDSF => pack_asdsf,
+            ANIM_DATA_PATH => pack_anim_data,
+            ANIM_SET_PATH => pack_anim_set,
             _ => return self.find(name),
         };
         let text = self.find(&name.replace(".bin", ".txt"))?;
-        let packed = text.map(|text| pack(&String::from_utf8_lossy(&text)).context(AnimDataSnafu { name }));
+        let packed = text.map(|text| pack(&String::from_utf8_lossy(&text)).context(AnimSnafu { name }));
         Ok(packed.transpose()?.map(Cow::Owned))
     }
 
@@ -153,7 +153,7 @@ impl Game {
 #[must_use]
 pub fn missing(template_dir: &Path) -> Vec<&'static str> {
     let is_there = |name: &str| match name {
-        ADSF | ASDSF => is_packed(&template_dir.join(name)),
+        ANIM_DATA_PATH | ANIM_SET_PATH => is_packed(&template_dir.join(name)),
         _ => template_dir.join(name).is_file() || is_xml_of_user(template_dir, name),
     };
     all_names().filter(|name| !is_there(name)).collect()
@@ -303,11 +303,11 @@ mod tests {
         let dir = TempDir::new("anim_data");
         let text = "1\r\nA.txt\r\n3\r\n1\r\n0\r\n0\r\n";
         dir.archive("Skyrim - Animations.bsa", &[("meshes/animationdatasinglefile.txt", text)]);
-        assert!(missing(&dir.0).contains(&ADSF));
+        assert!(missing(&dir.0).contains(&ANIM_DATA_PATH));
 
-        make(&Game::open(&dir.0).unwrap(), &[ADSF], &dir.0, &AtomicUsize::new(0)).unwrap();
-        assert_eq!(fs::read(dir.0.join(ADSF)).unwrap(), pack_adsf(text).unwrap());
-        assert!(!missing(&dir.0).contains(&ADSF));
+        make(&Game::open(&dir.0).unwrap(), &[ANIM_DATA_PATH], &dir.0, &AtomicUsize::new(0)).unwrap();
+        assert_eq!(fs::read(dir.0.join(ANIM_DATA_PATH)).unwrap(), pack_anim_data(text).unwrap());
+        assert!(!missing(&dir.0).contains(&ANIM_DATA_PATH));
     }
 
     /// The start of the files that 3.0.0-alpha.2 came with.
@@ -317,13 +317,13 @@ mod tests {
         let text = "1\r\nA.txt\r\n3\r\n1\r\n0\r\n0\r\n";
         dir.archive("Skyrim - Animations.bsa", &[("meshes/animationdatasinglefile.txt", text)]);
         fs::create_dir_all(dir.0.join("meshes")).unwrap();
-        fs::write(dir.0.join(ADSF), b"\xde\x01\xad\xb0ChickenProject~1").unwrap();
-        fs::write(dir.0.join(ASDSF), b"\x91\xde\x001\xd9!ChickenProjectData~").unwrap();
+        fs::write(dir.0.join(ANIM_DATA_PATH), b"\xde\x01\xad\xb0ChickenProject~1").unwrap();
+        fs::write(dir.0.join(ANIM_SET_PATH), b"\x91\xde\x001\xd9!ChickenProjectData~").unwrap();
         let old = missing(&dir.0);
-        assert!(old.contains(&ADSF) && old.contains(&ASDSF));
+        assert!(old.contains(&ANIM_DATA_PATH) && old.contains(&ANIM_SET_PATH));
 
-        make(&Game::open(&dir.0).unwrap(), &[ADSF], &dir.0, &AtomicUsize::new(0)).unwrap();
-        assert!(!missing(&dir.0).contains(&ADSF));
+        make(&Game::open(&dir.0).unwrap(), &[ANIM_DATA_PATH], &dir.0, &AtomicUsize::new(0)).unwrap();
+        assert!(!missing(&dir.0).contains(&ANIM_DATA_PATH));
     }
 
     #[test]

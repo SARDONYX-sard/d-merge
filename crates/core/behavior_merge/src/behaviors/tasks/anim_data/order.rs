@@ -1,8 +1,8 @@
 //! Checks `$order$.txt` against the files next to it. **Pandora syntax**: Nemesis has no such file.
 
-use skyrim_anim_data::adsf::{FileOrder, OrderDifference};
+use skyrim_anim_data::anim_data::{FileOrder, OrderDifference};
 
-use super::{AdsfPatch, PatchKind};
+use super::{AnimDataPatch, PatchKind};
 use crate::{ParserMode, errors::Error};
 
 /// Every `$order$.txt` that does not have exactly the files of its folder.
@@ -10,7 +10,7 @@ use crate::{ParserMode, errors::Error};
 /// All is written either way, only the order is not known. So [`ParserMode::Lenient`] only logs it.
 ///
 /// `patches`: those of a folder one after another.
-pub(super) fn check(patches: &[AdsfPatch<'_>], mode: ParserMode) -> Vec<Error> {
+pub(super) fn check(patches: &[AnimDataPatch<'_>], mode: ParserMode) -> Vec<Error> {
     let folders = patches.chunk_by(|a, b| (a.target, a.id) == (b.target, b.id));
     let errors = folders.filter_map(check_folder);
     match mode {
@@ -25,7 +25,7 @@ pub(super) fn check(patches: &[AdsfPatch<'_>], mode: ParserMode) -> Vec<Error> {
     }
 }
 
-fn check_folder(files: &[AdsfPatch<'_>]) -> Option<Error> {
+fn check_folder(files: &[AnimDataPatch<'_>]) -> Option<Error> {
     let (first, order) = files.iter().find_map(|file| match &file.patch {
         PatchKind::Order(order) => Some((file, order)),
         _ => None,
@@ -47,13 +47,13 @@ fn describe(order: &FileOrder<'_>, files: &[&str]) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use skyrim_anim_data::adsf::Motion;
+    use skyrim_anim_data::anim_data::Motion;
 
     use super::*;
 
     #[test]
     fn a_difference_is_an_error_only_in_strict() {
-        let file = |target, patch| AdsfPatch { target, id: "m", priority: 0, patch };
+        let file = |target, patch| AnimDataPatch { target, id: "m", priority: 0, patch };
         let motion = |clip_id| PatchKind::PutMotion { clip_id, motion: Motion::default() };
         let patches = [
             file("Right", PatchKind::Order(FileOrder::parse("1.txt\n0.txt"))),

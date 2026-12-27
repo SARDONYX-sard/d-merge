@@ -128,7 +128,7 @@ fn for_each_file_of(
 
     let mut object = |id, content| f(Place { dir, name: Name::Object(id) }, content);
     for (id, text) in &behavior.edits {
-        let content = if behavior.is_anim_data() {
+        let content = if behavior.is_anim() {
             Content::AnimEdit { behavior, id, text }
         } else {
             Content::Text(Cow::Borrowed(text))

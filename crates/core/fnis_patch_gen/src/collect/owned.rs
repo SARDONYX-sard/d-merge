@@ -122,10 +122,10 @@ pub struct OwnedFnisInjection {
     /// ```
     current_class_index: AtomicUsize,
     /// New ID for adding a patch to the new `animationdatasinglefile.txt`
-    current_adsf_index: AtomicUsize,
+    current_anim_data_index: AtomicUsize,
 
     /// New ID for adding a patch to the new `animationsetdatasinglefile.txt`
-    current_asdsf_index: AtomicUsize,
+    current_anim_set_index: AtomicUsize,
 
     /// What the patches generated from this mod borrow, and is not in its list: see [`Self::keep`].
     generated_text: StrArena,
@@ -149,8 +149,8 @@ impl OwnedFnisInjection {
             list_content,
             behavior_path,
             current_class_index: AtomicUsize::new(1),
-            current_adsf_index: AtomicUsize::new(1),
-            current_asdsf_index: AtomicUsize::new(1),
+            current_anim_data_index: AtomicUsize::new(1),
+            current_anim_set_index: AtomicUsize::new(1),
             generated_text: StrArena::new(),
         }
     }
@@ -243,14 +243,14 @@ impl OwnedFnisInjection {
 
     /// Returns a new ID for adding a patch to the new `animationdatasinglefile.txt`.
     /// - `#FNIS_{namespace}${idx}`
-    pub(crate) fn next_adsf_id(&self) -> &str {
-        let idx = &self.current_adsf_index.fetch_add(1, Ordering::Acquire);
+    pub(crate) fn next_anim_data_id(&self) -> &str {
+        let idx = &self.current_anim_data_index.fetch_add(1, Ordering::Acquire);
         self.keep(format!("#FNIS_{}${idx}", self.namespace))
     }
 
     /// Returns a new ID for adding a patch to the new `animationsetdatasinglefile.txt`.
-    pub(crate) fn next_asdsf_id(&self) -> usize {
-        self.current_asdsf_index.fetch_add(1, Ordering::Acquire)
+    pub(crate) fn next_anim_set_id(&self) -> usize {
+        self.current_anim_set_index.fetch_add(1, Ordering::Acquire)
     }
 }
 

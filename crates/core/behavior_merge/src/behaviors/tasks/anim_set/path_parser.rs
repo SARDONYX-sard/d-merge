@@ -1,4 +1,4 @@
-//! Parses an adsf path and returns target and id as &str references.
+//! Parses an anim set path and returns target and id as &str references.
 //!
 //! # Rules
 //!
@@ -46,30 +46,30 @@ pub(crate) enum ParserType<'a> {
 /// This contains the mod ID, the animation target (e.g., `Default` or `$header$`),
 /// the type of data being patched, and whether it's an add or replace operation.
 #[derive(Debug, PartialEq)]
-pub(crate) struct ParsedAsdsfPatchPath<'a> {
+pub(crate) struct ParsedAnimSetPatchPath<'a> {
     /// Unique ID corresponding to the mod(e.g. `slide`)
     pub id: &'a str,
     /// txt project name data (e.g. `DefaultMaleData~DefaultMale`)
     ///
-    /// The key to `AltAsdsf`.
+    /// The key to `AnimSetFile`.
     pub target: &'a str,
     /// Type of parser logic required
     pub parser_type: ParserType<'a>,
 }
 
-/// Parses an ADSF(`animationdatasinglefile`) patch path and extracts the relevant metadata.
+/// Parses an anim set (`animationsetdatasinglefile`) patch path and extracts the relevant metadata.
 ///
 /// # Returns
-/// Returns a [`ParsedAdsfPatchPath`] with extracted metadata or a [`ParseError`] if the format is invalid.
-pub(crate) fn parse_asdsf_path<'a>(path: &'a Path) -> Result<ParsedAsdsfPatchPath<'a>, ParseError> {
+/// Returns a [`ParsedAnimSetPatchPath`] with extracted metadata or a [`ParseError`] if the format is invalid.
+pub(crate) fn parse_anim_set_path<'a>(path: &'a Path) -> Result<ParsedAnimSetPatchPath<'a>, ParseError> {
     let components: Vec<&'a str> = path.components().filter_map(|c| c.as_os_str().to_str()).collect();
 
-    let anim_data_index = components
+    let anim_set_index = components
         .iter()
         .position(|comp| comp.eq_ignore_ascii_case("animationsetdatasinglefile"))
         .ok_or_else(|| ParseError::MissingAnimationSetData { path: path.to_path_buf() })?;
 
-    if anim_data_index < 1 || components.len() <= anim_data_index.saturating_add(2) {
+    if anim_set_index < 1 || components.len() <= anim_set_index.saturating_add(2) {
         return Err(ParseError::TooShortPathFormat { path: path.to_path_buf() });
     }
 
@@ -77,7 +77,7 @@ pub(crate) fn parse_asdsf_path<'a>(path: &'a Path) -> Result<ParsedAsdsfPatchPat
     let id = get_nemesis_id(path_str)?;
 
     // e.g. `DefaultMaleData~DefaultMale`
-    let target_component = components[anim_data_index.saturating_add(1)];
+    let target_component = components[anim_set_index.saturating_add(1)];
     let target = if target_component.eq_ignore_ascii_case("$header$") { "$header$" } else { target_component };
 
     let file_name = path
@@ -97,10 +97,10 @@ pub(crate) fn parse_asdsf_path<'a>(path: &'a Path) -> Result<ParsedAsdsfPatchPat
         ParserType::EditAnimSet(file_name)
     };
 
-    Ok(ParsedAsdsfPatchPath { target, id, parser_type })
+    Ok(ParsedAnimSetPatchPath { target, id, parser_type })
 }
 
-/// Represents parsing errors from `parse_adsf_path`.
+/// Represents parsing errors from `parse_anim_set_path`.
 #[derive(Debug, snafu::Snafu)]
 #[snafu(module)]
 #[allow(clippy::enum_variant_names)]
@@ -139,8 +139,8 @@ Expected format: D:/mod/<id>/animationsetdatasinglefile/<target>~1/...",
 mod tests {
     use super::*;
 
-    fn parse(p: &str) -> ParsedAsdsfPatchPath<'_> {
-        parse_asdsf_path(Path::new(p)).expect("should parse correctly")
+    fn parse(p: &str) -> ParsedAnimSetPatchPath<'_> {
+        parse_anim_set_path(Path::new(p)).expect("should parse correctly")
     }
 
     #[test]
@@ -148,7 +148,7 @@ mod tests {
         let parsed = parse("/some/mods/Nemesis_Engine/mod/slide/animationsetdatasinglefile/$header$/$header$.txt");
         assert_eq!(
             parsed,
-            ParsedAsdsfPatchPath {
+            ParsedAnimSetPatchPath {
                 id: "/some/mods/Nemesis_Engine/mod/slide",
                 target: "$header$",
                 parser_type: ParserType::TxtProjectHeader,
@@ -163,7 +163,7 @@ mod tests {
         );
         assert_eq!(
             parsed,
-            ParsedAsdsfPatchPath {
+            ParsedAnimSetPatchPath {
                 id: "/some/mods/Nemesis_Engine/mod/slide",
                 target: "DefaultMaleData~DefaultMale",
                 parser_type: ParserType::EditAnimSet("_MTSolo.txt"),

@@ -15,7 +15,7 @@ use crate::{
         new_seq_push,
         transition::new_push_transitions_seq_patch,
     },
-    list::{OneListPatch, adsf::new_adsf_patch},
+    list::{OneListPatch, anim_data::new_anim_data_patch},
 };
 
 /// The state machine of an arm, and its wildcard transitions.
@@ -46,7 +46,7 @@ pub(super) fn add<'a>(
 
     out.register_file(animation.flag_set.flags, animation.anim_file);
     out.add_to_mt_behavior(new_offset_arm_patches(&animation, owned_data));
-    out.adsf_patches.extend(new_adsf_patch(owned_data, animation));
+    out.anim_data_patches.extend(new_anim_data_patch(owned_data, animation));
     Ok(())
 }
 

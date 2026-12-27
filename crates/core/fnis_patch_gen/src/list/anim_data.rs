@@ -2,10 +2,10 @@
 use std::borrow::Cow;
 
 use fnis_list::line::{Trigger, fnis_animation::FNISAnimation};
-use skyrim_anim_data::adsf::{Clip, Key, Motion};
+use skyrim_anim_data::anim_data::{Clip, Key, Motion};
 
 use crate::{
-    adsf::{AdsfPatch, PatchKind},
+    anim_data::{AnimDataPatch, PatchKind},
     collect::owned::OwnedFnisInjection,
 };
 
@@ -30,10 +30,10 @@ fn clip_name(namespace: &str, anim_file: &str) -> String {
     format!("{namespace}_{stem}")
 }
 
-pub(super) fn new_adsf_patch<'a>(
+pub(super) fn new_anim_data_patch<'a>(
     owned_data: &'a OwnedFnisInjection,
     fnis_animation: FNISAnimation<'a>,
-) -> Vec<AdsfPatch<'a>> {
+) -> Vec<AnimDataPatch<'a>> {
     let FNISAnimation { flag_set, anim_file, motions, rotations, .. } = fnis_animation;
 
     // As FNIS: the last `MD`, also when `RD` goes on longer. (`fnis_list` lets no `RD` be there without an `MD`.)
@@ -45,8 +45,8 @@ pub(super) fn new_adsf_patch<'a>(
     let namespace = &owned_data.namespace;
 
     // To link them, `translation` and `rotation` must always use the same ID.
-    // use Nemesis variable(`ALltAdsf` is implemented to automatically assign IDs during serialization, so it's fine.)
-    let clip_id: Cow<'a, str> = Cow::Borrowed(owned_data.next_adsf_id());
+    // use Nemesis variable(`AnimDataFile` is implemented to automatically assign IDs during serialization, so it's fine.)
+    let clip_id: Cow<'a, str> = Cow::Borrowed(owned_data.next_anim_data_id());
 
     let anim_block = PatchKind::AddClip(Clip {
         name: Cow::Owned(clip_name(namespace, anim_file)),
@@ -70,24 +70,24 @@ pub(super) fn new_adsf_patch<'a>(
     let anim_data_target = owned_data.behavior_entry.anim_data_key;
     if owned_data.behavior_entry.is_3rd_person_character() {
         vec![
-            AdsfPatch { target: anim_data_target, id: namespace, priority, patch: anim_block.clone() },
-            AdsfPatch { target: anim_data_target, id: namespace, priority, patch: motion_block.clone() },
-            AdsfPatch { target: "DefaultFemale~1", id: namespace, priority, patch: anim_block },
-            AdsfPatch { target: "DefaultFemale~1", id: namespace, priority, patch: motion_block },
+            AnimDataPatch { target: anim_data_target, id: namespace, priority, patch: anim_block.clone() },
+            AnimDataPatch { target: anim_data_target, id: namespace, priority, patch: motion_block.clone() },
+            AnimDataPatch { target: "DefaultFemale~1", id: namespace, priority, patch: anim_block },
+            AnimDataPatch { target: "DefaultFemale~1", id: namespace, priority, patch: motion_block },
         ]
     } else if owned_data.behavior_entry.is_draugr() {
         // The draugr synchronizes its skeleton and animation.
         // It also synchronizes events and anim data. (It's unclear if this is actually correct)
         vec![
-            AdsfPatch { target: anim_data_target, id: namespace, priority, patch: anim_block.clone() },
-            AdsfPatch { target: anim_data_target, id: namespace, priority, patch: motion_block.clone() },
-            AdsfPatch { target: "DraugrSkeletonProject~1", id: namespace, priority, patch: anim_block },
-            AdsfPatch { target: "DraugrSkeletonProject~1", id: namespace, priority, patch: motion_block },
+            AnimDataPatch { target: anim_data_target, id: namespace, priority, patch: anim_block.clone() },
+            AnimDataPatch { target: anim_data_target, id: namespace, priority, patch: motion_block.clone() },
+            AnimDataPatch { target: "DraugrSkeletonProject~1", id: namespace, priority, patch: anim_block },
+            AnimDataPatch { target: "DraugrSkeletonProject~1", id: namespace, priority, patch: motion_block },
         ]
     } else {
         vec![
-            AdsfPatch { target: anim_data_target, id: namespace, priority, patch: anim_block },
-            AdsfPatch { target: anim_data_target, id: namespace, priority, patch: motion_block },
+            AnimDataPatch { target: anim_data_target, id: namespace, priority, patch: anim_block },
+            AnimDataPatch { target: anim_data_target, id: namespace, priority, patch: motion_block },
         ]
     }
 }

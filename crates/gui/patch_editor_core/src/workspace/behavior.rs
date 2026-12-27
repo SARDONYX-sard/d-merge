@@ -47,11 +47,11 @@ pub struct Behavior {
     pub added: BTreeMap<String, String>,
     /// `animationsetdatasinglefile`: the "objects" are anim sets (`Project~Data/file.txt`), patched
     /// as `Nemesis_Engine/mod/<code>/animationsetdatasinglefile/<id>`. No new objects.
-    pub(super) asdsf: bool,
+    pub(super) anim_set: bool,
     /// `animationdatasinglefile`: the "objects" are clip data files (`DefaultMale~1/Idle~mod$0.txt`),
     /// written as they are to `Nemesis_Engine/mod/<code>/animationdatasinglefile/<id>`.
     /// No template is read: new clips do not need one.
-    pub adsf: bool,
+    pub anim_data: bool,
     /// The new objects of the referenced mods, by id. Read only, and not written anywhere.
     /// See [`Workspace::ref_mods`].
     pub(super) refs: BTreeMap<String, RefObject>,
@@ -103,10 +103,10 @@ pub fn class_attribute(text: &str) -> &str {
 }
 
 /// File stem of the anim set data template (`meshes/animationsetdatasinglefile.bin`).
-pub const ASDSF: &str = "animationsetdatasinglefile";
+pub const ANIM_SET: &str = "animationsetdatasinglefile";
 
 /// File stem of the clip data template (`meshes/animationdatasinglefile.bin`).
-pub const ADSF: &str = "animationdatasinglefile";
+pub const ANIM_DATA: &str = "animationdatasinglefile";
 
 /// Cache file name of an id: `/` (anim set ids) can not be in a file name.
 pub fn cache_file(id: &str) -> String {
@@ -120,7 +120,7 @@ fn read_anim_sets(path: &Path) -> Result<Template, String> {
     let text = Packed::read(&bytes).map_err(|e| error(e.to_string()))?.to_text();
 
     let mut template = Template::default();
-    for set in nemesis_diff::asdsf::anim_sets(&text).map_err(error)? {
+    for set in nemesis_diff::anim_set::anim_sets(&text).map_err(error)? {
         let (id, class, name) = (&set.id(), &*set.project, set.file);
         template.push(TemplateObject { id, class, name, text: &set.text });
     }
@@ -153,18 +153,18 @@ impl Behavior {
     /// The template could not be read or parsed.
     pub fn open(template_path: &Path) -> Result<Self, String> {
         let is_stem = |other: &str| template_path.file_stem().is_some_and(|stem| stem.eq_ignore_ascii_case(other));
-        if is_stem(ADSF) {
-            let mut adsf = Self::new(template_path, Arc::default());
-            (adsf.adsf, adsf.meshes_path) = (true, format!("meshes/{ADSF}.bin"));
-            (adsf.name, adsf.nemesis) = (ADSF.to_owned(), Some((ADSF.to_owned(), false)));
-            return Ok(adsf);
+        if is_stem(ANIM_DATA) {
+            let mut anim_data = Self::new(template_path, Arc::default());
+            (anim_data.anim_data, anim_data.meshes_path) = (true, format!("meshes/{ANIM_DATA}.bin"));
+            (anim_data.name, anim_data.nemesis) = (ANIM_DATA.to_owned(), Some((ANIM_DATA.to_owned(), false)));
+            return Ok(anim_data);
         }
-        if is_stem(ASDSF) {
-            let mut asdsf =
+        if is_stem(ANIM_SET) {
+            let mut anim_set =
                 Self::new(template_path, shared::template(template_path, || read_anim_sets(template_path))?);
-            asdsf.asdsf = true;
-            (asdsf.name, asdsf.nemesis) = (ASDSF.to_owned(), Some((ASDSF.to_owned(), false)));
-            return Ok(asdsf);
+            anim_set.anim_set = true;
+            (anim_set.name, anim_set.nemesis) = (ANIM_SET.to_owned(), Some((ANIM_SET.to_owned(), false)));
+            return Ok(anim_set);
         }
         Ok(Self::new(template_path, shared::template(template_path, || read_objects(template_path))?))
     }
@@ -186,8 +186,8 @@ impl Behavior {
             template,
             edits: BTreeMap::new(),
             added: BTreeMap::new(),
-            asdsf: false,
-            adsf: false,
+            anim_set: false,
+            anim_data: false,
             refs: BTreeMap::new(),
             ref_events: Vec::new(),
             ref_variables: Vec::new(),
@@ -198,13 +198,13 @@ impl Behavior {
     }
 
     /// Not a behavior but animation data: plain text, no objects with pointers, no new objects.
-    pub const fn is_anim_data(&self) -> bool {
-        self.asdsf || self.adsf
+    pub const fn is_anim(&self) -> bool {
+        self.anim_set || self.anim_data
     }
 
     /// Patch file name of `id` (in [`Self::patch_dir`]): `#0106.txt`, or an anim data path as is.
     pub fn patch_file(&self, id: &str) -> String {
-        if self.is_anim_data() { id.to_string() } else { format!("{id}.txt") }
+        if self.is_anim() { id.to_string() } else { format!("{id}.txt") }
     }
 
     /// d-merge's parser check of a patch, always in `Strict` mode: what is written here should be
@@ -213,10 +213,10 @@ impl Behavior {
     /// # Errors
     /// What the parser rejects in the patch.
     pub fn validate(&self, id: &str, patch: &str) -> Result<(), crate::editor::parser_error::ParserError> {
-        if self.adsf {
-            crate::anim::patch_file::validate_adsf(id, patch, ParserMode::Strict)
-        } else if self.asdsf {
-            crate::anim::patch_file::validate_asdsf(id, patch)
+        if self.anim_data {
+            crate::anim::patch_file::validate_anim_data(id, patch, ParserMode::Strict)
+        } else if self.anim_set {
+            crate::anim::patch_file::validate_anim_set(id, patch)
         } else {
             nemesis_diff::validate(patch).map_err(Into::into)
         }
@@ -241,11 +241,11 @@ impl Behavior {
     pub fn patch_dir(&self, code: &str, ext: bool) -> PathBuf {
         let (nemesis, nemesis_ext) = (ExportFormat::Nemesis.to_static_str(), ExportFormat::NemesisExt.to_static_str());
         let (nemesis, anim_engine) = (Path::new(nemesis), Path::new(if ext { nemesis_ext } else { nemesis }));
-        if self.asdsf {
-            return joined(anim_engine, &["mod", code, ASDSF]);
+        if self.anim_set {
+            return joined(anim_engine, &["mod", code, ANIM_SET]);
         }
-        if self.adsf {
-            return joined(anim_engine, &["mod", code, ADSF]);
+        if self.anim_data {
+            return joined(anim_engine, &["mod", code, ANIM_DATA]);
         }
         match self.target(ext) {
             Target::Nemesis { name, first_person: true } => joined(nemesis, &["mod", code, "_1stperson", &name]),
@@ -330,7 +330,7 @@ impl Behavior {
     ///
     /// `done` counts the files read.
     pub fn read_ref(&mut self, mod_dir: &Path, done: &std::sync::atomic::AtomicUsize) {
-        if self.is_anim_data() {
+        if self.is_anim() {
             return;
         }
         let code = file_name_of(mod_dir);
@@ -490,7 +490,7 @@ impl Behavior {
     pub fn patch(&self, code: &str, id: &str) -> Option<Cow<'_, str>> {
         if let Some(text) = self.added.get(id) {
             // Animation data has lines, not XML: nothing to normalize.
-            return Some(if self.is_anim_data() { Cow::Borrowed(text) } else { normalize(text) });
+            return Some(if self.is_anim() { Cow::Borrowed(text) } else { normalize(text) });
         }
         object_patch(code, self.template_object(id)?.text, self.edits.get(id)?).map(Cow::Owned)
     }
@@ -539,15 +539,15 @@ mod preview_tests {
     /// code. One without blocks is written as is.
     #[test]
     fn an_anim_patch_is_a_template_and_its_edit() {
-        let mut adsf = Behavior::open(Path::new("meshes/animationdatasinglefile.bin")).unwrap();
+        let mut anim_data = Behavior::open(Path::new("meshes/animationdatasinglefile.bin")).unwrap();
         let header = "$header$/$header$.txt";
         let blocks = "A.txt\n<!-- MOD_CODE ~m~ OPEN -->\nNew.txt\n<!-- CLOSE -->\n";
-        adsf.add_anim_file(header.to_owned(), blocks.to_owned());
-        adsf.add_anim_file("D~1/Slide~slide$0.txt".to_owned(), "Slide\n".to_owned());
+        anim_data.add_anim_file(header.to_owned(), blocks.to_owned());
+        anim_data.add_anim_file("D~1/Slide~slide$0.txt".to_owned(), "Slide\n".to_owned());
 
-        assert_eq!(adsf.text(header), Some("A.txt\nNew.txt\n"), "the editor's: no marker");
-        assert_eq!(adsf.patch("m", header).as_deref(), Some(blocks), "the preview's: the blocks again");
-        assert!(adsf.has_preview(header));
-        assert!(!adsf.has_preview("D~1/Slide~slide$0.txt"), "new, written as is");
+        assert_eq!(anim_data.text(header), Some("A.txt\nNew.txt\n"), "the editor's: no marker");
+        assert_eq!(anim_data.patch("m", header).as_deref(), Some(blocks), "the preview's: the blocks again");
+        assert!(anim_data.has_preview(header));
+        assert!(!anim_data.has_preview("D~1/Slide~slide$0.txt"), "new, written as is");
     }
 }

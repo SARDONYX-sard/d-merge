@@ -13,13 +13,13 @@
 //! Only types that cross the `fnis_patch_gen` -> `behavior_merge` boundary:
 //! - [`config`]: options and progress reporting (both crates read them)
 //! - [`template_key`]: which template a patch targets
-//! - [`patches`], [`adsf`], [`asdsf`]: the patches `fnis_patch_gen` hands to `behavior_merge`
+//! - [`patches`], [`anim_data`], [`anim_set`]: the patches `fnis_patch_gen` hands to `behavior_merge`
 //! - [`priority`]: mod priorities
 //!
 //! Anything used by only one of them (errors, parsers, file collection) stays in that crate.
 
-pub mod adsf;
-pub mod asdsf;
+pub mod anim_data;
+pub mod anim_set;
 pub mod config;
 pub mod patches;
 pub mod priority;

@@ -199,7 +199,7 @@ impl EditorPane {
         }
 
         // What the export would write. Animation data stays lines: Pandora's export doesn't write it.
-        let as_pandora = settings.export_format == ExportFormat::PandoraV5 && !behavior.is_anim_data();
+        let as_pandora = settings.export_format == ExportFormat::PandoraV5 && !behavior.is_anim();
         let (view, check) = if as_pandora {
             match editor::pandora::op_preview(behavior, id) {
                 Ok(view) => (Some(view), Ok(())),
@@ -211,7 +211,7 @@ impl EditorPane {
         self.preview_view = view;
         // Its rows are the patch's lines: colored by what each is, as the editor's.
         self.preview_roles = match patch.as_deref() {
-            Some(patch) if behavior.is_anim_data() => anim::lines::roles(behavior.adsf, id, patch),
+            Some(patch) if behavior.is_anim() => anim::lines::roles(behavior.anim_data, id, patch),
             _ => Vec::new(),
         };
         if let Some(view) = &mut self.preview_view {
@@ -244,8 +244,8 @@ impl EditorPane {
     ) -> Vec<egui_code_editor::Diagnostic> {
         if id == PANDORA_DOC {
             editor::pandora::diagnostics(&self.text, behavior)
-        } else if behavior.is_anim_data() {
-            self.anim_roles = anim::lines::roles(behavior.adsf, id, &self.text);
+        } else if behavior.is_anim() {
+            self.anim_roles = anim::lines::roles(behavior.anim_data, id, &self.text);
             Vec::new() // only the parser's: see `anim_lines`
         } else if behavior.is_ref(id) {
             Vec::new() // not this mod's to fix
@@ -269,7 +269,7 @@ impl EditorPane {
 
     /// In a clip data file, trigger lines complete with the known names (the template's read once).
     pub(super) fn refresh_trigger_names(&mut self, behavior: &Behavior, template_dir: &Path) {
-        if !behavior.adsf {
+        if !behavior.anim_data {
             return;
         }
         let template = self.template_triggers.get_or_insert_with(|| anim::data::template_trigger_names(template_dir));
@@ -340,9 +340,9 @@ mod tests {
     #[test]
     fn the_preview_of_anim_data_has_its_roles() {
         use egui_code_editor::Language as _;
-        let mut adsf = Behavior::open(Path::new("meshes/animationdatasinglefile.bin")).unwrap();
+        let mut anim_data = Behavior::open(Path::new("meshes/animationdatasinglefile.bin")).unwrap();
         let header = "$header$/$header$.txt";
-        adsf.added.insert(
+        anim_data.added.insert(
             header.to_owned(),
             "A.txt
 <!-- MOD_CODE ~m~ OPEN -->
@@ -354,11 +354,11 @@ New.txt
         let mut pane = EditorPane::default();
         let settings =
             PreviewSettings { code: "m", export_format: ExportFormat::default(), not_linked: false, off_mods: &[] };
-        pane.refresh_preview(&adsf, header, settings);
+        pane.refresh_preview(&anim_data, header, settings);
 
         let rows = pane.preview_view.as_ref().map_or(0, |view| view.lines().len());
         assert!(pane.preview_roles.len() >= rows, "a role for each row: {} of {rows}", pane.preview_roles.len());
-        let anim = anim::lines::AnimDataLanguage { roles: &pane.preview_roles, cursor_line: 0, trigger_names: &[] };
+        let anim = anim::lines::AnimLanguage { roles: &pane.preview_roles, cursor_line: 0, trigger_names: &[] };
         let visuals = egui::Visuals::dark();
         let palette = egui_code_editor::languages::Palette::new(true);
         assert_eq!(anim.highlight_at(2, "New.txt", &visuals), [(0..7, palette.string)], "a path, green");

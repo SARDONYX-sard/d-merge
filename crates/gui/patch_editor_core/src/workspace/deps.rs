@@ -211,7 +211,7 @@ mod tests {
         }
         let mut workspace = work_with_refs(&dirs.each_ref().map(String::as_str));
         *workspace.ref_req_mut(2).unwrap() = ">=1".to_owned();
-        let clips = Path::new("meshes").join(format!("{}.bin", crate::workspace::ADSF));
+        let clips = Path::new("meshes").join(format!("{}.bin", crate::workspace::ANIM_DATA));
         let mut behavior = crate::workspace::Behavior::open(&clips).unwrap();
         behavior.added.insert("Male~1/Idle~upatch$0.txt".to_owned(), "Idle\nbfco$3\n1.5\n".to_owned());
         workspace.behaviors.push(behavior);

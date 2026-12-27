@@ -9,7 +9,7 @@
 //! RD 2.0 0
 //! ```
 
-use skyrim_anim_data::adsf::Key;
+use skyrim_anim_data::anim_data::Key;
 
 use crate::{
     error::{Problem, Wrong},

@@ -334,8 +334,8 @@ mod tests {
     fn the_old_value_comes_back() {
         let dir = std::env::temp_dir().join(format!("d_merge_draft_old_{}", std::process::id()));
         let mut workspace = Workspace::default();
-        let adsf = Path::new("meshes").join("animationdatasinglefile.bin");
-        workspace.behaviors.push(super::super::workspace::Behavior::open(&adsf).unwrap());
+        let anim_data = Path::new("meshes").join("animationdatasinglefile.bin");
+        workspace.behaviors.push(super::super::workspace::Behavior::open(&anim_data).unwrap());
         workspace.behaviors[0].added.insert("D~1/Idle~m$0.txt".to_owned(), "old\n".to_owned());
         let before = Draft::before(&workspace);
         workspace.behaviors[0].added.insert("D~1/Idle~m$0.txt".to_owned(), "theirs\n".to_owned());

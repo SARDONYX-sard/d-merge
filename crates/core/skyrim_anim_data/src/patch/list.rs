@@ -172,7 +172,7 @@ impl<T> ListPatch<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::asdsf::Condition;
+    use crate::anim_set::Condition;
 
     fn condition(value_a: i32, value_b: i32) -> Condition<'static> {
         Condition { variable_name: "i".into(), value_a, value_b }

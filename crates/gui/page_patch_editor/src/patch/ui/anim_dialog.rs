@@ -35,7 +35,7 @@ use gui_shared::i18n::{I18nKey, I18nMap};
 use crate::patch::{
     anim::data::{self, AnimSetPush, ClipSource, Generate, HkxInfo},
     tool::{selection::Selection, work_state::Work},
-    workspace::{ADSF, ASDSF},
+    workspace::{ANIM_DATA, ANIM_SET},
 };
 
 /// The height of one row of the hkx and txt lists.
@@ -63,7 +63,7 @@ struct SetProject {
 
 /// See the module docs.
 #[derive(Debug)]
-pub(super) struct AnimDataDialog {
+pub(super) struct AnimDialog {
     root: PathBuf,
     rows: Vec<ClipRow>,
     /// The mod's animations, as [`data::anim_hkx_files`] gives them.
@@ -75,7 +75,7 @@ pub(super) struct AnimDataDialog {
 
 /// What one button of the window does: only its part. See the module docs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum AnimDataPart {
+pub(super) enum AnimPart {
     /// The data of the checked clips, in `animationdatasinglefile`.
     Clips,
     /// The checked hkx to the `animationNames` of their actors' characters: see
@@ -87,8 +87,8 @@ pub(super) enum AnimDataPart {
 
 /// What the window asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum AnimDataAsk {
-    Do(AnimDataPart),
+pub(super) enum AnimAsk {
+    Do(AnimPart),
     /// `✖`.
     Close,
 }
@@ -102,16 +102,16 @@ pub(super) enum FormAsk {
     Close,
 }
 
-impl AnimDataDialog {
+impl AnimDialog {
     /// Draws the window. Returns what was asked.
-    pub(super) fn window(&mut self, ctx: &egui::Context, i18n: &I18nMap) -> Option<AnimDataAsk> {
+    pub(super) fn window(&mut self, ctx: &egui::Context, i18n: &I18nMap) -> Option<AnimAsk> {
         let mut open = true;
         let window = egui_widgets::glass::GlassWindow::new("AnimDataOpen", i18n.t(I18nKey::AnimDataOpen));
         let part = window.size(560.0, 0.0).show(ctx, &mut open, |ui| dialog_ui(ui, i18n, self));
 
         match part.flatten() {
-            Some(part) => Some(AnimDataAsk::Do(part)),
-            None => (!open).then_some(AnimDataAsk::Close),
+            Some(part) => Some(AnimAsk::Do(part)),
+            None => (!open).then_some(AnimAsk::Close),
         }
     }
 
@@ -124,17 +124,17 @@ impl AnimDataDialog {
     }
 
     /// Has `part` anything to do? Clips checked; hkx checked (and txt, for the anim sets).
-    fn can_do(&self, part: AnimDataPart) -> bool {
+    fn can_do(&self, part: AnimPart) -> bool {
         let hkx = self.hkx.checked_count() > 0;
         match part {
-            AnimDataPart::Clips => self.checked_clips() > 0,
-            AnimDataPart::Names => hkx,
-            AnimDataPart::Sets => hkx && self.checked_sets() > 0,
+            AnimPart::Clips => self.checked_clips() > 0,
+            AnimPart::Names => hkx,
+            AnimPart::Sets => hkx && self.checked_sets() > 0,
         }
     }
 }
 
-impl AnimDataDialog {
+impl AnimDialog {
     /// The window for the mod at `root`: reads the hkx of every clip of `work`, and lists the hkx of
     /// the mod and the anim set files of the template.
     pub(in crate::patch) fn open(work: &Work, root: &Path) -> Self {
@@ -160,7 +160,7 @@ impl AnimDataDialog {
     /// Does `part` alone into `work`, with what is checked. `sel` goes to what it wrote.
     pub(super) fn apply(
         &self,
-        part: AnimDataPart,
+        part: AnimPart,
         (work, sel): (&mut Work, &mut Selection),
         i18n: &I18nMap,
         notify: &mut Notification,
@@ -168,12 +168,12 @@ impl AnimDataDialog {
         let root = PathBuf::from(&work.place.template_dir);
         let hkx: Vec<&str> = self.hkx.checked_items().collect();
         let written = match part {
-            AnimDataPart::Clips => self.generate_clips(work, &root, (i18n, notify)).then_some(ADSF),
-            AnimDataPart::Names => {
+            AnimPart::Clips => self.generate_clips(work, &root, (i18n, notify)).then_some(ANIM_DATA),
+            AnimPart::Names => {
                 add_names_to_characters(work, (&root, &hkx), i18n, notify);
                 None // characters of several actors: the editor stays where it is
             }
-            AnimDataPart::Sets => self.add_to_sets(work, (&root, &hkx), (i18n, notify)).then_some(ASDSF),
+            AnimPart::Sets => self.add_to_sets(work, (&root, &hkx), (i18n, notify)).then_some(ANIM_SET),
         };
 
         work.reset_names();
@@ -245,12 +245,12 @@ fn project_set_ids(project: &SetProject) -> impl Iterator<Item = String> + '_ {
 }
 
 /// The window's contents. Returns the part whose button was clicked.
-fn dialog_ui(ui: &mut egui::Ui, i18n: &I18nMap, dialog: &mut AnimDataDialog) -> Option<AnimDataPart> {
+fn dialog_ui(ui: &mut egui::Ui, i18n: &I18nMap, dialog: &mut AnimDialog) -> Option<AnimPart> {
     let mut clicked = None;
     ui.weak(dialog.root.to_string_lossy().as_ref());
     egui::CollapsingHeader::new(i18n.t(I18nKey::AnimDataClips)).default_open(true).show(ui, |ui| {
         clips_ui(ui, i18n, &mut dialog.rows);
-        clicked = part_button(ui, dialog, (AnimDataPart::Clips, i18n.t(I18nKey::AnimDataGenerate))).or(clicked);
+        clicked = part_button(ui, dialog, (AnimPart::Clips, i18n.t(I18nKey::AnimDataGenerate))).or(clicked);
     });
     egui::CollapsingHeader::new(i18n.t(I18nKey::AnimDataHkx)).default_open(true).show(ui, |ui| {
         clicked = hkx_ui(ui, i18n, dialog).or(clicked);
@@ -259,11 +259,7 @@ fn dialog_ui(ui: &mut egui::Ui, i18n: &I18nMap, dialog: &mut AnimDataDialog) -> 
 }
 
 /// The button of `part`, enabled if it has anything to do. Returns `part` if clicked.
-fn part_button(
-    ui: &mut egui::Ui,
-    dialog: &AnimDataDialog,
-    (part, label): (AnimDataPart, &str),
-) -> Option<AnimDataPart> {
+fn part_button(ui: &mut egui::Ui, dialog: &AnimDialog, (part, label): (AnimPart, &str)) -> Option<AnimPart> {
     let button = Button::new(label).primary();
     ui.add_enabled(dialog.can_do(part), button).clicked().then_some(part)
 }
@@ -291,7 +287,7 @@ fn checklist_labels(i18n: &I18nMap) -> ChecklistLabels<'_> {
 
 /// The mod's hkx to check, then where the checked ones go, each with its own button: the
 /// characters, the anim sets. Returns the part whose button was clicked.
-fn hkx_ui(ui: &mut egui::Ui, i18n: &I18nMap, dialog: &mut AnimDataDialog) -> Option<AnimDataPart> {
+fn hkx_ui(ui: &mut egui::Ui, i18n: &I18nMap, dialog: &mut AnimDialog) -> Option<AnimPart> {
     if dialog.hkx.is_empty() {
         ui.colored_label(ui.visuals().warn_fg_color, i18n.t(I18nKey::AnimDataNoHkx));
         return None;
@@ -299,7 +295,7 @@ fn hkx_ui(ui: &mut egui::Ui, i18n: &I18nMap, dialog: &mut AnimDataDialog) -> Opt
     dialog.hkx.show(ui, "hkx", &checklist_labels(i18n), LIST_HEIGHT);
 
     let names = Button::new(i18n.t(I18nKey::AnimNamesToCharacters)).primary();
-    let names = ui.add_enabled(dialog.can_do(AnimDataPart::Names), names);
+    let names = ui.add_enabled(dialog.can_do(AnimPart::Names), names);
     let clicked = names.on_hover_markdown(i18n.t(I18nKey::AnimNamesToCharactersHover)).clicked();
 
     let mut sets = None;
@@ -308,21 +304,21 @@ fn hkx_ui(ui: &mut egui::Ui, i18n: &I18nMap, dialog: &mut AnimDataDialog) -> Opt
         .show(ui, |ui| sets = anim_sets_ui(ui, i18n, dialog))
         .header_response
         .on_hover_markdown(i18n.t(I18nKey::AnimDataSetHover));
-    if clicked { Some(AnimDataPart::Names) } else { sets }
+    if clicked { Some(AnimPart::Names) } else { sets }
 }
 
 /// The project, the txt of that project, and the button adding the checked hkx to them.
-fn anim_sets_ui(ui: &mut egui::Ui, i18n: &I18nMap, dialog: &mut AnimDataDialog) -> Option<AnimDataPart> {
+fn anim_sets_ui(ui: &mut egui::Ui, i18n: &I18nMap, dialog: &mut AnimDialog) -> Option<AnimPart> {
     project_combo(ui, i18n, dialog);
     if let Some(project) = dialog.projects.get_mut(dialog.project) {
         project.files.show(ui, "txt", &checklist_labels(i18n), LIST_HEIGHT);
     }
-    part_button(ui, dialog, (AnimDataPart::Sets, i18n.t(I18nKey::AnimDataSetAdd)))
+    part_button(ui, dialog, (AnimPart::Sets, i18n.t(I18nKey::AnimDataSetAdd)))
 }
 
 /// `Project: [DefaultMaleData~DefaultMale (1)]`: the count tells where checks are, as each project
 /// keeps its own.
-fn project_combo(ui: &mut egui::Ui, i18n: &I18nMap, dialog: &mut AnimDataDialog) {
+fn project_combo(ui: &mut egui::Ui, i18n: &I18nMap, dialog: &mut AnimDialog) {
     let title = |project: &SetProject| match project.files.checked_count() {
         0 => project.folder.clone(),
         count => format!("{} ({count})", project.folder),
@@ -530,8 +526,8 @@ impl NewClipsForm {
     /// `Create`: the clips go into the animation data `sel.active` of `work`; the first is shown.
     pub(super) fn create(self, (work, sel): (&mut Work, &mut Selection)) {
         let code = work.place.mod_code.trim().to_owned();
-        let adsf = &mut work.workspace.behaviors[sel.active];
-        let added = data::add_numbered_clips(adsf, &code, self.folder.trim(), self.name.trim(), self.count);
+        let anim_data = &mut work.workspace.behaviors[sel.active];
+        let added = data::add_numbered_clips(anim_data, &code, self.folder.trim(), self.name.trim(), self.count);
         if let Some(first) = added.first() {
             sel.selected = Some(first.as_str().into());
         }

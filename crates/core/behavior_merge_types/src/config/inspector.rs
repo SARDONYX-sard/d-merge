@@ -1,4 +1,4 @@
-use crate::{adsf::AdsfPatch, asdsf::AsdsfPatch, patches::HkxPatchMaps};
+use crate::{anim_data::AnimDataPatch, anim_set::AnimSetPatch, patches::HkxPatchMaps};
 
 /// Is shown every patch instead of them being merged. See [`crate::Config::patch_inspector`].
 ///
@@ -15,15 +15,15 @@ pub enum CollectedPatches<'a> {
         patches: &'a HkxPatchMaps<'a>,
     },
     /// Of `animationdatasinglefile`.
-    Adsf {
+    AnimData {
         /// `meshes/animationdatasinglefile.bin`
         target: &'a str,
-        patches: &'a [AdsfPatch<'a>],
+        patches: &'a [AnimDataPatch<'a>],
     },
     /// Of `animationsetdatasinglefile`.
-    Asdsf {
+    AnimSet {
         /// `meshes/animationsetdatasinglefile.bin`
         target: &'a str,
-        patches: &'a [AsdsfPatch<'a>],
+        patches: &'a [AnimSetPatch<'a>],
     },
 }

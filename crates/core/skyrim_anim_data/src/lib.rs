@@ -1,9 +1,9 @@
 //! The two files that tell the game about animations, and the Nemesis patches of them.
 //!
-//! | Module    | File                             | What is in it                                             |
-//! | --------- | -------------------------------- | --------------------------------------------------------- |
-//! | [`adsf`]  | `animationdatasinglefile.txt`    | per project: the clips, their triggers and their movement |
-//! | [`asdsf`] | `animationsetdatasinglefile.txt` | per project: which attacks and hkx go with which weapons  |
+//! | Module        | File                             | What is in it                                             |
+//! | ------------- | -------------------------------- | --------------------------------------------------------- |
+//! | [`anim_data`] | `animationdatasinglefile.txt`    | per project: the clips, their triggers and their movement |
+//! | [`anim_set`]  | `animationsetdatasinglefile.txt` | per project: which attacks and hkx go with which weapons  |
 //!
 //! Both are plain lines without any keys: what a line means depends on the lines before it. So
 //!
@@ -16,8 +16,8 @@
 #![deny(clippy::arithmetic_side_effects, clippy::as_conversions, clippy::indexing_slicing)]
 #![cfg_attr(test, allow(clippy::indexing_slicing, clippy::unwrap_used))]
 
-pub mod adsf;
-pub mod asdsf;
+pub mod anim_data;
+pub mod anim_set;
 pub(crate) mod lines;
 mod opened;
 pub mod packed;

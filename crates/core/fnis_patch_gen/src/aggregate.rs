@@ -5,8 +5,8 @@ use fast_hash::HashSet;
 use stdx::text::cmp_ignore_case;
 
 use crate::{
-    adsf::AdsfPatch,
-    asdsf::AsdsfPatch,
+    anim_data::AnimDataPatch,
+    anim_set::AnimSetPatch,
     collect::owned::OwnedFnisInjection,
     config::Config,
     havok::{Patches, graph_data::new_push_events_seq_patch},
@@ -25,8 +25,8 @@ pub(crate) struct LocalAgg<'a> {
     pub borrowed_patches: BehaviorPatchesMap<'a>,
     pub behavior_index_map: BehaviorIndexMap<'a>,
 
-    pub adsf_patches: Vec<AdsfPatch<'a>>,
-    pub asdsf_patches: Vec<AsdsfPatch<'a>>,
+    pub anim_data_patches: Vec<AnimDataPatch<'a>>,
+    pub anim_set_patches: Vec<AnimSetPatch<'a>>,
     pub furniture_groups: Vec<&'a str>,
 
     pub conversion_jobs: Vec<AnimIoJob>,
@@ -37,8 +37,8 @@ impl<'a> LocalAgg<'a> {
         Self {
             borrowed_patches: BehaviorPatchesMap::default(),
             behavior_index_map: BehaviorIndexMap::new(),
-            adsf_patches: Vec::new(),
-            asdsf_patches: Vec::new(),
+            anim_data_patches: Vec::new(),
+            anim_set_patches: Vec::new(),
             furniture_groups: Vec::new(),
             conversion_jobs: Vec::new(),
         }
@@ -48,8 +48,8 @@ impl<'a> LocalAgg<'a> {
         self.borrowed_patches.merge(other.borrowed_patches);
 
         self.behavior_index_map.0.extend(other.behavior_index_map.0);
-        self.adsf_patches.extend(other.adsf_patches);
-        self.asdsf_patches.extend(other.asdsf_patches);
+        self.anim_data_patches.extend(other.anim_data_patches);
+        self.anim_set_patches.extend(other.anim_set_patches);
         self.furniture_groups.extend(other.furniture_groups);
         self.conversion_jobs.extend(other.conversion_jobs);
 
@@ -67,8 +67,8 @@ pub(crate) fn add_one_list<'a>(
     let OneListPatch {
         animation_paths,
         events,
-        adsf_patches,
-        asdsf_patches,
+        anim_data_patches,
+        anim_set_patches,
         one_master_patches,
         seq_master_patches,
         one_mt_behavior_patches,
@@ -97,8 +97,8 @@ pub(crate) fn add_one_list<'a>(
         add_animation_paths(&animations, owned_data, &mut acc.borrowed_patches);
     }
 
-    acc.adsf_patches.extend(adsf_patches);
-    acc.asdsf_patches.extend(asdsf_patches);
+    acc.anim_data_patches.extend(anim_data_patches);
+    acc.anim_set_patches.extend(anim_set_patches);
     acc.furniture_groups.extend(furniture_group_root_indexes);
     acc.conversion_jobs.extend(conversion_jobs);
 }
