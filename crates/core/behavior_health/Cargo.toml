@@ -1,0 +1,28 @@
+[package]
+name        = "behavior_health"
+version     = "0.0.0"
+description = "D merge core: counts the nodes and animations of the behaviors, against the limits of the game"
+
+authors.workspace      = true
+categories             = ["development-tools"]
+edition.workspace      = true
+keywords               = ["skyrim", "havok"]
+license                = "GPL-3.0-or-later"
+readme                 = "../../../README.md"
+repository.workspace   = true
+rust-version.workspace = true
+
+[dependencies]
+fast_hash   = { workspace = true }
+hkx         = { workspace = true }
+parking_lot = { workspace = true }
+rayon       = { workspace = true }
+tracing     = { workspace = true }
+
+# workspace members
+behavior_merge_types = { workspace = true }
+hkx_io               = { workspace = true }
+jwalk_glob           = { workspace = true }
+
+[lints]
+workspace = true

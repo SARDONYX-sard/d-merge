@@ -130,6 +130,7 @@ pub(crate) mod v2 {
                     parser_mode: ParserMode::Strict,
                     skeleton_arm_fix: false,
                     apply_user_patch: true,
+                    health_check: false,
                 },
                 ui: UiSettings {
                     transparent: old.transparent,

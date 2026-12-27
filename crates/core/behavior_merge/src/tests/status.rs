@@ -57,6 +57,7 @@ pub(crate) fn fastest_config() -> Config {
         skeleton_arm_fix: true,
         hidden_patches: Default::default(),
         patch_inspector: None,
+        output_inspector: None,
     }
 }
 
@@ -75,5 +76,6 @@ pub(crate) fn slow_debug_config() -> Config {
         skeleton_arm_fix: true,
         hidden_patches: Default::default(),
         patch_inspector: None,
+        output_inspector: None,
     }
 }

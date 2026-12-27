@@ -12,11 +12,12 @@
 //! # Layout of this crate
 //! - logic, testable without egui: [`fetch`] (read the mod list in the background), [`run`] (run
 //!   the merge), [`templates`] (make them from the game at the first start), [`visible_mods`] (filter,
-//!   sort, range selection), [`conflicts`] (`+` and `-`)
+//!   sort, range selection), [`conflicts`] (`+` and `-`), [`health`] (the limits of the game)
 //! - drawing: [`ui`]
 
 mod conflicts;
 mod fetch;
+mod health;
 mod hidden;
 mod run;
 mod templates;
@@ -39,6 +40,7 @@ use gui_shared::{
 use self::{
     conflicts::{ConflictScan, ScannedMod},
     fetch::{FetchEvent, ModListFetch},
+    health::HealthCheck,
     run::PatchRun,
     templates::Templates,
     visible_mods::VisibleMods,
@@ -79,6 +81,7 @@ pub struct PatchPollCtx<'a> {
 pub struct PatchPage {
     fetch: ModListFetch,
     run: PatchRun,
+    health: HealthCheck,
     templates: Templates,
     visible: VisibleMods,
     /// Mirrors the enabled state of all visible mods: the "check all" box in the table header.
@@ -116,6 +119,7 @@ impl Default for PatchPage {
         Self {
             fetch: ModListFetch::default(),
             run: PatchRun::default(),
+            health: HealthCheck::default(),
             templates: Templates::default(),
             visible: VisibleMods::default(),
             check_all: false,
@@ -146,7 +150,13 @@ impl PatchPage {
         if self.templates.poll(egui_ctx, ctx.settings, ctx.notify, ctx.i18n) {
             self.start_merge(egui_ctx, ctx.settings, ctx.notify, ctx.i18n, ctx.runtime);
         }
-        let checked = if self.run.poll(ctx.notify, ctx.i18n) { self.conflicts.on_merge_ended() } else { None };
+        let checked = if self.run.poll(ctx.notify, ctx.i18n) {
+            self.health.on_merge_ended(egui_ctx);
+            self.conflicts.on_merge_ended()
+        } else {
+            None
+        };
+        self.health.poll();
         if self.run.is_running() {
             // The merge only wakes the app when its phase changes: the counts within one (e.g. the
             // files read) are shown as they go only if the app looks again.
@@ -222,7 +232,8 @@ impl PatchPage {
         runtime: &tokio::runtime::Runtime,
     ) {
         if self.templates.is_ready_to_merge() {
-            self.run.start(egui_ctx, settings, notify, i18n, runtime);
+            let inspector = self.health.start(settings);
+            self.run.start(egui_ctx, settings, notify, i18n, runtime, inspector);
         }
     }
 

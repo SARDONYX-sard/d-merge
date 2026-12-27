@@ -54,6 +54,7 @@ impl PatchView<'_> {
                         );
                     }
                 });
+                self.ui_health_result(ui);
                 self.ui_right_buttons(ui);
             });
         });
