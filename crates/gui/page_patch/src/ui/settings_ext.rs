@@ -14,7 +14,7 @@
 use egui::Widget as _;
 use egui_widgets::{
     HoverMarkdown as _, PathActions, PathRow,
-    glass::{Button, Checkbox, ComboBox, Icon, Label},
+    glass::{Button, Checkbox, ComboBox, Label},
 };
 use fast_hash::HashSet;
 use gui_shared::{
@@ -27,7 +27,7 @@ use super::{PatchView, options::PATH_ACTIONS};
 const WINDOW_WIDTH: f32 = 620.0;
 const WINDOW_HEIGHT: f32 = 520.0;
 
-fn transfer_label(i18n: &I18nMap) -> String {
+pub(super) fn transfer_label(i18n: &I18nMap) -> String {
     let import_label = i18n.t(K::ImportLabel);
     let export_label = i18n.t(K::ExportLabel);
     format!("{import_label}/{export_label}")
@@ -82,10 +82,6 @@ impl Default for SettingsExtraState {
 }
 
 impl PatchView<'_> {
-    pub(super) fn settings_extra_button(&self) -> Button {
-        Button::new(transfer_label(self.ctx.i18n)).glyph(Icon::FolderSearch).min_size(egui::vec2(120.0, 40.0))
-    }
-
     pub(super) fn ui_settings_extra_window(&mut self, ctx: &egui::Context) {
         if !self.page.settings_extra_open {
             return;

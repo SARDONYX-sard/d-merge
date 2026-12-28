@@ -1,7 +1,7 @@
 //! The rows of the mod table: draggable, or read-only with only the checkboxes active.
 //!
 //! ```text
-//! [☑] ±  D:/mods/a/..  Paraglider  Nemesis  nexusmods.com/..  1
+//! [☑] ±  a/Nemesis_..  Paraglider  Nemesis  nexusmods.com/..  1
 //!  ^check ^flag ^path   ^name       ^type    ^site             ^priority   <- [`Columns`]
 //! ```
 //! Both tables draw a row with the same cells, in that order ([`cells`]), each in a column: the
@@ -36,6 +36,31 @@ impl Columns {
     }
 }
 
+/// The directory that a glob looks into: all paths it finds start with it. Without a glob, `dir` itself.
+///
+/// e.g. `D:\GAME\mods\*` -> `D:\GAME\mods\`, `D:/Skyrim/Data` -> `D:/Skyrim/Data`
+pub(super) fn before_glob(dir: &str) -> &str {
+    let Some(glob) = dir.find(['*', '?', '[', '{']) else { return dir };
+    let before = dir.get(..glob).unwrap_or_default();
+    before.rfind(['/', '\\']).and_then(|separator| before.get(..=separator)).unwrap_or_default()
+}
+
+/// `path` without the directory `dir` it is in, if it is. `/` and `\` are the same, and so is the case.
+///
+/// e.g. `D:/GAME/mods/Paraglider/Nemesis_Engine/mod/para`, `D:\GAME\mods\` -> `Paraglider/Nemesis_Engine/mod/para`
+fn relative_to<'p>(path: &'p str, dir: &str) -> &'p str {
+    let is_separator = |byte: u8| matches!(byte, b'/' | b'\\');
+    let is_same = |a: u8, b: u8| a.eq_ignore_ascii_case(&b) || (is_separator(a) && is_separator(b));
+    let dir = dir.trim_end_matches(['/', '\\']);
+
+    let Some((start, rest)) = path.split_at_checked(dir.len()) else { return path };
+    let is_in = !dir.is_empty() && start.bytes().zip(dir.bytes()).all(|(a, b)| is_same(a, b));
+    match rest.strip_prefix(['/', '\\']) {
+        Some(relative) if is_in && !relative.is_empty() => relative,
+        _ => path,
+    }
+}
+
 /// A clicked checkbox: `(Shift held, mod id, its new state)`.
 pub(super) type CheckClick = (bool, String, bool);
 
@@ -61,6 +86,8 @@ fn note_click(click: &mut Option<CheckClick>, checked: Option<CheckClick>) {
 pub(super) struct TableBody<'a, 'c> {
     /// All the mods, by priority.
     pub(super) items: &'a mut [ModItem],
+    /// The paths are shown from here on: see [`before_glob`].
+    pub(super) mods_dir: &'a str,
     /// Inner horizontal bounds measured from the header.
     pub(super) cells: [egui::Rangef; 7],
     pub(super) conflicts: &'a mut RowConflicts<'c>,
@@ -94,7 +121,7 @@ impl TableBody<'_, '_> {
     /// Every row takes its place, as `egui_dnd` finds where to drop by them, but only the rows on screen
     /// have their cells: with 300 mods, about 30 of them.
     pub(super) fn draggable(self, body: &mut egui_extras::TableBody) -> Option<CheckClick> {
-        let Self { items, cells, conflicts } = self;
+        let Self { items, mods_dir, cells, conflicts } = self;
         let columns = Columns::of(cells.map(|cell| cell.span()));
         let margin = body.ui_mut().visuals().table.cell_margin;
         let row_size = egui::vec2(cells[6].max - cells[0].min + margin.sum().x, ROW_HEIGHT);
@@ -126,7 +153,7 @@ impl TableBody<'_, '_> {
                 cells.map(|x| egui::Rect::from_x_y_ranges(x, row_rect.y_range()).translate(egui::vec2(dx, 0.0)));
             col(ui, rects[0], |ui| note_click(&mut click, cells::check(ui, item, columns.check, conflicts)));
             col(ui, rects[1], |ui| cells::flag(ui, item, columns.flag, conflicts));
-            col(ui, rects[2], |ui| cells::path(ui, item, columns.path));
+            col(ui, rects[2], |ui| cells::path(ui, item, mods_dir, columns.path));
             col(ui, rects[3], |ui| handle.ui(ui, |ui| cells::name(ui, item, columns.name)));
             col(ui, rects[4], |ui| cells::mod_type(ui, item, columns.mod_type));
             col(ui, rects[5], |ui| cells::site(ui, item, columns.site, conflicts));
@@ -146,7 +173,7 @@ impl TableBody<'_, '_> {
     ///
     /// `rows`: indices into `items`, in the order to show. Only the rows on screen are laid out.
     pub(super) fn check_only(self, body: egui_extras::TableBody, rows: &[u32]) -> Option<CheckClick> {
-        let Self { items, cells, conflicts } = self;
+        let Self { items, mods_dir, cells, conflicts } = self;
         // The last fetch found nothing: `items` is empty, while `rows` may still be the old list's.
         if items.is_empty() {
             return None;
@@ -177,7 +204,7 @@ impl TableBody<'_, '_> {
                 note_click(&mut click, cells::check(ui, item, columns.check, conflicts));
             });
             row.col(|ui| cells::flag(ui, item, columns.flag, conflicts));
-            row.col(|ui| cells::path(ui, item, columns.path));
+            row.col(|ui| cells::path(ui, item, mods_dir, columns.path));
             row.col(|ui| cells::name(ui, item, columns.name));
             row.col(|ui| cells::mod_type(ui, item, columns.mod_type));
             row.col(|ui| cells::site(ui, item, columns.site, conflicts));
@@ -191,5 +218,25 @@ impl TableBody<'_, '_> {
         conflicts.place_picked_off_screen((rows, items), drawn);
 
         click
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn paths_are_shown_from_the_directory_of_the_mods_on() {
+        let shown = |path, data_dir| relative_to(path, before_glob(data_dir));
+
+        assert_eq!(shown(r"D:\GAME\mods\Para\mod\para", r"D:\GAME\mods\*"), r"Para\mod\para");
+        assert_eq!(shown("D:/game/mods/Para/mod/para", r"D:\GAME\mods\*"), "Para/mod/para");
+        assert_eq!(shown("D:/Data/Nemesis_Engine/mod/para", "D:/Data"), "Nemesis_Engine/mod/para");
+
+        assert_eq!(shown("para", "D:/Data"), "para", "the id of a VFS mod");
+        assert_eq!(shown("D:/Data2/para", "D:/Data"), "D:/Data2/para");
+        assert_eq!(shown("D:/Data", "D:/Data"), "D:/Data");
+        assert_eq!(shown("para", ""), "para");
+        assert_eq!(shown("a/para", "*"), "a/para");
     }
 }

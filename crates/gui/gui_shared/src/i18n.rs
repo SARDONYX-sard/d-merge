@@ -1411,6 +1411,9 @@ pub enum I18nKey {
     /// In manual mode, more than one mod can have the same FNIS list. Of those that are on, only the one with the highest priority is used.
     ModsListTitleHover,
 
+    /// More
+    MoreButton,
+
     /// No change
     NoChange,
 
@@ -1460,6 +1463,9 @@ pub enum I18nKey {
 
     /// Open selected path.
     OpenSelectedPathHover,
+
+    /// Options
+    OptionsButton,
 
     /// Output dir:
     OutputDirLabel,

@@ -85,6 +85,13 @@ impl PatchSettings {
         &mut self.current_mod_list_settings_mut().mod_list
     }
 
+    /// [`Self::current_skyrim_data_dir`] and [`Self::mod_list_mut`] at once.
+    #[inline]
+    pub fn data_dir_and_mod_list_mut(&mut self) -> (&str, &mut Vec<ModItem>) {
+        let settings = self.current_mod_list_settings_mut();
+        (&settings.skyrim_data_dir, &mut settings.mod_list)
+    }
+
     /// Constructs a GitHub issue URL pre-filled with system information.
     ///
     /// Included in the help window's bug-report section.

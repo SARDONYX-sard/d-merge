@@ -3,8 +3,10 @@
 
 use gui_shared::settings::pages::patch::mod_item::ModItem;
 
-use super::{CheckClick, RowConflicts};
-use crate::ui::label_ext::{CellAlign, ROW_HEIGHT, hyperlink_with_hover, label_with_hover};
+use super::{CheckClick, RowConflicts, relative_to};
+use crate::ui::label_ext::{
+    CellAlign, ROW_HEIGHT, hyperlink_with_hover, label_with_full, label_with_hover, truncate_start_to_width,
+};
 
 /// `[☑]`. Returns the click on it, with Shift.
 pub(super) fn check(
@@ -27,9 +29,14 @@ pub(super) fn flag(ui: &mut egui::Ui, item: &ModItem, width: f32, conflicts: &Ro
     conflicts.flag(ui, &item.id, width);
 }
 
-/// The mod's directory. e.g. `D:/mods/a/Nemesis_Engine/mod/para`
-pub(super) fn path(ui: &mut egui::Ui, item: &ModItem, width: f32) {
-    label_with_hover(ui, &item.id, width, CellAlign::Left);
+/// The mod's directory from `mods_dir` on, as all have the same start. The hover has the whole path.
+///
+/// In a narrow column its end is kept: a mod can have many lists, which only their last directories tell apart.
+///
+/// e.g. `D:/mods/a/Nemesis_Engine/mod/para` -> `a/Nemesis_Engine/mod/para`, or `...Engine/mod/para`
+pub(super) fn path(ui: &mut egui::Ui, item: &ModItem, mods_dir: &str, width: f32) {
+    let shown = truncate_start_to_width(ui, relative_to(&item.id, mods_dir), width, &egui::TextStyle::Body);
+    label_with_full(ui, &shown, &item.id, width, CellAlign::Left);
 }
 
 /// e.g. `Paraglider`

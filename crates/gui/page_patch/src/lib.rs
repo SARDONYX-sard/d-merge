@@ -1,12 +1,11 @@
 //! Patch page: choose the mods and their order, then merge them into behavior files.
 //!
 //! ```text
-//! Mode: (VFS) (Manual)  Runtime: [SE ▼]  Parser: [Strict ▼]  [ ] Debug output ...    <- options
-//! Skyrim  [D:/.../Data          ] [Auto] [Select]                                    <- paths
-//! Output  [./d_merge_output     ]        [Select]
-//! Mods [search...] [Clear] [All ▼] [Normalize] [Lock] ⟳ fetched (0.12 s)             <- mod list
+//! Mode: (VFS) (Manual)  Runtime: [SE ▼]  Skyrim [D:/.../Data ] [Auto] [Select]  [Options 6/7 ▼]  <- options
+//! Output  [./d_merge_output                                          ] [Select]
+//! Mods 134 / 134  [search...] ✕ [All ▼] [Normalize] [Lock] ⟳ fetched (0.12 s)       <- mod list
 //! ☑ | id | name | type | site | priority
-//! [Log level ▼] [Log dir] [Log] [Clear] [Patch]                                      <- bottom
+//! [Log ▲] [More ▲] [Clear]             [Patch] [Health Result]                      <- bottom
 //! ```
 //!
 //! # Layout of this crate
@@ -110,6 +109,7 @@ pub struct PatchPage {
     user_patch_deps: user_patch_deps::UserPatchDeps,
     /// The window of settings importer/exporter is open.
     settings_extra_open: bool,
+    popups: ui::popups::OpenPopups,
     /// Imported, and to be applied again once the VFS mod list is read: see [`Pandora::import_to`].
     pandora_import: Option<Pandora>,
 }
@@ -136,6 +136,7 @@ impl Default for PatchPage {
             user_patch_ask: None,
             user_patch_deps: Default::default(),
             settings_extra_open: false,
+            popups: Default::default(),
             pandora_import: None,
         }
     }

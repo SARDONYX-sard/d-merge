@@ -18,7 +18,7 @@ use mod_info::ModType;
 
 use super::{
     PatchView,
-    table_body::{Links, RowConflicts, TableBody, paint_links},
+    table_body::{Links, RowConflicts, TableBody, before_glob, paint_links},
 };
 use crate::{
     user_patch_deps::OffMod,
@@ -41,8 +41,7 @@ impl PatchView<'_> {
 
         egui::CentralPanel::default().frame(self.ctx.panel_frame).show(ui, |ui| {
             ui.add_space(10.0);
-            self.render_toolbar(ui, rows.is_some());
-            self.selected_label(ui, rows.as_ref().map_or(0, |rows| rows.len()));
+            self.render_toolbar(ui, rows.as_deref());
             self.render_table(ui, rows.as_deref());
         });
     }
@@ -57,7 +56,8 @@ impl PatchView<'_> {
         Some(self.page.visible.rows(settings.mod_list(), settings.behavior.mode, &settings.view_state))
     }
 
-    fn render_toolbar(&mut self, ui: &mut egui::Ui, locked: bool) {
+    /// `rows`: of the read-only view, in which the list is locked.
+    fn render_toolbar(&mut self, ui: &mut egui::Ui, rows: Option<&[u32]>) {
         ui.horizontal_wrapped(|ui| {
             ui.set_row_height(40.0);
             let heading = egui::RichText::new(self.ctx.i18n.t(I18nKey::ModsListTitle))
@@ -65,6 +65,7 @@ impl PatchView<'_> {
                 .size(24.0)
                 .strong();
             ui.label(heading).on_hover_markdown(self.ctx.i18n.t(I18nKey::ModsListTitleHover));
+            self.selected_label(ui, rows);
 
             ui.separator();
             self.ui_search_bar(ui);
@@ -89,7 +90,7 @@ impl PatchView<'_> {
             }
 
             // -- Lock Button
-            if locked {
+            if rows.is_some() {
                 let button = Button::new(self.ctx.i18n.t(I18nKey::LockButton))
                     .glyph(Icon::Lock)
                     .min_size(egui::vec2(90.0, 40.0))
@@ -176,21 +177,18 @@ impl PatchView<'_> {
         }
     }
 
-    /// Shows `<selected> / <total> selected`, and `<hits> hits` while searching.
-    fn selected_label(&self, ui: &mut egui::Ui, hits_count: usize) {
+    /// Shows `<selected> / <total>`, and `<hits> hits` while searching.
+    fn selected_label(&self, ui: &mut egui::Ui, rows: Option<&[u32]>) {
         let selected_count = self.ctx.settings.mod_list().iter().filter(|item| item.enabled).count();
         let total_count = self.ctx.settings.mod_list().len();
         let selected_label = self.ctx.i18n.t(I18nKey::SelectedLabel);
 
-        ui.horizontal(|ui| {
-            ui.label(format!("{selected_count} / {total_count} {selected_label}"));
-
-            if !self.ctx.settings.view_state.filter_text.trim().is_empty() {
-                ui.separator();
-                let hits_label = self.ctx.i18n.t(I18nKey::SearchHitsLabel);
-                ui.label(format!("{hits_count} {hits_label}"));
-            }
-        });
+        ui.label(format!("{selected_count} / {total_count}")).on_hover_text(selected_label);
+        if !self.ctx.settings.view_state.filter_text.trim().is_empty() {
+            ui.separator();
+            let hits_label = self.ctx.i18n.t(I18nKey::SearchHitsLabel);
+            ui.label(format!("{} {hits_label}", rows.map_or(0, <[u32]>::len)));
+        }
     }
 
     fn reload_button(&self, ui: &mut egui::Ui) -> bool {
@@ -218,10 +216,12 @@ impl PatchView<'_> {
         ui.add(
             TextEdit::singleline(&mut self.ctx.settings.view_state.filter_text)
                 .hint_text(search_hint)
-                .desired_width((ui.available_width() * 0.26).clamp(100.0, 300.0)),
+                .desired_width((ui.available_width() * 0.2).clamp(100.0, 240.0)),
         );
 
-        if ui.add(Button::new(self.ctx.i18n.t(I18nKey::ClearButton)).min_size(egui::vec2(60.0, 40.0))).clicked() {
+        let has_text = !self.ctx.settings.view_state.filter_text.is_empty();
+        let clear = ui.add_enabled(has_text, Button::new("").glyph(Icon::X).ghost());
+        if clear.on_hover_text(self.ctx.i18n.t(I18nKey::ClearButton)).clicked() {
             self.ctx.settings.view_state.filter_text.clear();
         }
 
@@ -340,9 +340,13 @@ impl PatchView<'_> {
                                 }
                             };
 
-                            let mod_list: &mut [_] =
-                                if self.page.fetch.last_was_empty { &mut [] } else { self.ctx.settings.mod_list_mut() };
-                            let table = TableBody { items: mod_list, cells, conflicts: &mut conflicts };
+                            let (data_dir, mod_list) = self.ctx.settings.data_dir_and_mod_list_mut();
+                            let table = TableBody {
+                                items: if self.page.fetch.last_was_empty { &mut [] } else { mod_list },
+                                mods_dir: before_glob(data_dir),
+                                cells,
+                                conflicts: &mut conflicts,
+                            };
                             checked = match rows {
                                 None => table.draggable(&mut body),
                                 Some(rows) => table.check_only(body, rows),

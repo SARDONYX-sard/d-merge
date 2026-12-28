@@ -33,6 +33,11 @@ impl CellAlign {
 
 /// Add a label truncated to fit within `width`; the full text is a tooltip only when truncated.
 pub(crate) fn label_with_hover(ui: &mut Ui, text: &str, width: f32, align: CellAlign) {
+    label_with_full(ui, text, text, width, align);
+}
+
+/// As [`label_with_hover`], where `text` is a part of `full`: the tooltip is `full`, if not all of it is seen.
+pub(crate) fn label_with_full(ui: &mut Ui, text: &str, full: &str, width: f32, align: CellAlign) {
     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, ROW_HEIGHT), egui::Sense::hover());
     // Off-screen rows (most of a long list): nothing to draw or hover.
     if !ui.is_rect_visible(rect) {
@@ -47,8 +52,8 @@ pub(crate) fn label_with_hover(ui: &mut Ui, text: &str, width: f32, align: CellA
         egui::TextStyle::Body.resolve(ui.style()),
         ui.style().visuals.text_color(),
     );
-    if matches!(shown, Cow::Owned(_)) {
-        response.on_hover_text(text);
+    if matches!(shown, Cow::Owned(_)) || text.len() < full.len() {
+        response.on_hover_text(full);
     }
 }
 
@@ -123,5 +128,29 @@ fn truncate_to_width<'a>(ui: &Ui, text: &'a str, width: f32) -> Cow<'a, str> {
             end = at.saturating_add(c.len_utf8());
         }
         Cow::Owned(format!("{}{ELLIPSIS}", &text[..end]))
+    })
+}
+
+/// As [`truncate_to_width`], but the start is cut: the end of a path tells more. e.g. `...Skyrim SE\mods\*`
+pub(crate) fn truncate_start_to_width<'a>(ui: &Ui, text: &'a str, width: f32, style: &egui::TextStyle) -> Cow<'a, str> {
+    const ELLIPSIS: &str = "...";
+    let font_id = style.resolve(ui.style());
+
+    ui.fonts_mut(|fonts| {
+        let mut glyph = |c| fonts.glyph_width(&font_id, c);
+        if text.chars().map(&mut glyph).sum::<f32>() <= width {
+            return Cow::Borrowed(text);
+        }
+
+        let mut left = width - ELLIPSIS.chars().map(&mut glyph).sum::<f32>();
+        let mut start = text.len();
+        for (at, c) in text.char_indices().rev() {
+            left -= glyph(c);
+            if left < 0.0 {
+                break;
+            }
+            start = at;
+        }
+        Cow::Owned(format!("{ELLIPSIS}{}", &text[start..]))
     })
 }
