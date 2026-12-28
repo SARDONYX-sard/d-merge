@@ -191,6 +191,22 @@ fn file_uri(file: &Path) -> String {
     uri
 }
 
+/// The dialog for a file with one of the `extensions`, starting from the directory of `current` or else from `fallback`.
+/// `None`: cancelled.
+///
+/// e.g. `pick_file_from("C:/Windows/Fonts/meiryo.ttc", ("font", &["ttc", "ttf"]), "C:/Windows/Fonts")`
+#[inline]
+pub fn pick_file_from(
+    current: &str,
+    (name, extensions): (&str, &[&str]),
+    fallback: &str,
+) -> Option<std::path::PathBuf> {
+    // Without canonicalizing, rfd cannot set the directory correctly.
+    let start = Path::new(current).parent().and_then(|dir| dir.canonicalize().ok());
+    let start = start.unwrap_or_else(|| Path::new(fallback).to_path_buf());
+    crate::rfd::FileDialog::new().set_directory(start).add_filter(name, extensions).pick_file()
+}
+
 /// The folder dialog, starting from `current` or else what exists of it. `None`: cancelled.
 #[inline]
 pub fn pick_folder_from(current: &str) -> Option<std::path::PathBuf> {

@@ -1,8 +1,8 @@
 //! Patch page: choose the mods and their order, then merge them into behavior files.
 //!
 //! ```text
-//! Mode: (VFS) (Manual)  Runtime: [SE ▼]  Skyrim [D:/.../Data ] [Auto] [Select]  [Options 6/7 ▼]  <- options
-//! Output  [./d_merge_output                                          ] [Select]
+//! 📂 [ Skyrim: D:/.../Data ] [Select]  Mode: (VFS) (Manual)  Output: [SE ▼]  [Options 6/7 ▼]  <- options
+//! 📂 [ Output: ./d_merge_output                                      ] [Select]
 //! Mods 134 / 134  [search...] ✕ [All ▼] [Normalize] [Lock] ⟳ fetched (0.12 s)       <- mod list
 //! ☑ | id | name | type | site | priority
 //! [Log ▲] [More ▲] [Clear]             [Patch] [Health Result]                      <- bottom

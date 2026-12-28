@@ -11,16 +11,16 @@
 
 use std::path::{Path, PathBuf};
 
-use egui_widgets::HoverMarkdown as _;
+use egui_widgets::{HoverMarkdown as _, PathActions, PathRow};
 use gui_shared::{
-    fs::open_existing_dir_or_ancestor,
+    fs::{pick_file_from, pick_folder_from},
     i18n::{I18nKey, I18nMap},
     settings::ui::FontMode,
 };
 
 use crate::{
     app::App,
-    ui::glass::{Button, ComboBox, Slider, Switch, TextEdit},
+    ui::glass::{Button, ComboBox, Slider, Switch},
 };
 
 const GRID_SPACING: [f32; 2] = [8.0, 6.0];
@@ -397,86 +397,52 @@ impl App {
     }
 }
 
-enum Picker {
-    File { filter: &'static str, exts: &'static [&'static str], fallback_dir: &'static str },
-    Folder,
-}
-
-/// Declarative description of a path row. All `const`, so no allocation at all.
-struct PathRow {
+/// What a path row of the settings is of, and what is chosen for it.
+struct SettingsPath {
     label: I18nKey,
     reload_hover: I18nKey,
-    picker: Picker,
+    pick: fn(current: &str) -> Option<PathBuf>,
 }
 
-const FONT_ROW: PathRow = PathRow {
+const FONT_ROW: SettingsPath = SettingsPath {
     label: I18nKey::FontFileLabel,
     reload_hover: I18nKey::FontReloadHover,
-    picker: Picker::File { filter: "font", exts: &["ttc", "ttf", "tto"], fallback_dir: "C:/Windows/Fonts" },
+    pick: |current| pick_file_from(current, ("font", &["ttc", "ttf", "tto"]), "C:/Windows/Fonts"),
 };
-const LOG_ROW: PathRow =
-    PathRow { label: I18nKey::LogDirPathLabel, reload_hover: I18nKey::LogReloadHover, picker: Picker::Folder };
-const I18N_ROW: PathRow =
-    PathRow { label: I18nKey::I18nDirLabel, reload_hover: I18nKey::I18nDirReloadHover, picker: Picker::Folder };
-const BACKGROUND_ROW: PathRow = PathRow {
+const LOG_ROW: SettingsPath =
+    SettingsPath { label: I18nKey::LogDirPathLabel, reload_hover: I18nKey::LogReloadHover, pick: pick_folder_from };
+const I18N_ROW: SettingsPath =
+    SettingsPath { label: I18nKey::I18nDirLabel, reload_hover: I18nKey::I18nDirReloadHover, pick: pick_folder_from };
+const BACKGROUND_ROW: SettingsPath = SettingsPath {
     label: I18nKey::BackgroundImageLabel,
     reload_hover: I18nKey::BackgroundImageReloadHover,
-    picker: Picker::File { filter: "image", exts: &["png", "jpg", "jpeg"], fallback_dir: "." },
+    pick: |current| pick_file_from(current, ("image", &["png", "jpg", "jpeg"]), "."),
 };
 
-/// `[label][ text edit ][Select][Reload][Clear]`
+/// `label` in the first column of the grid, and `📂 [ path ] [Clear] [Reload] [Select]` in the second.
 ///
 /// Returns `true` if the target should be reloaded (reload clicked or a new path picked).
 /// Like `egui::Response::clicked`, the caller consumes it immediately at the call site.
-fn path_row(ui: &mut egui::Ui, i18n: &I18nMap, value: &mut String, row: &PathRow) -> bool {
-    fn pick(picker: &Picker, current: &str) -> Option<String> {
-        let picked = match picker {
-            Picker::File { filter, exts, fallback_dir } => gui_shared::rfd::FileDialog::new()
-                .set_directory(start_dir(current, fallback_dir, false))
-                .add_filter(*filter, exts)
-                .pick_file(),
-            Picker::Folder => {
-                gui_shared::rfd::FileDialog::new().set_directory(start_dir(current, ".", true)).pick_folder()
-            }
-        };
-        picked.map(|p| p.display().to_string())
-    }
+fn path_row(ui: &mut egui::Ui, i18n: &I18nMap, value: &mut String, row: &SettingsPath) -> bool {
+    ui.label(i18n.t(row.label));
 
-    if ui.add(Button::new(i18n.t(row.label))).on_hover_text(i18n.t(I18nKey::OpenSelectedPathHover)).clicked()
-        && let Err(err) = open_existing_dir_or_ancestor(Path::new(value.as_str()))
-    {
+    let (mut is_reload, mut is_clear) = (false, false);
+    let actions = PathActions { open: gui_shared::fs::open_dir_of, pick: row.pick };
+    let output = PathRow::new("", i18n.t(I18nKey::SelectButton), actions)
+        .open_hover(i18n.t(I18nKey::OpenSelectedPathHover))
+        .show_with(ui, value, |ui| {
+            let reload = Button::new(i18n.t(I18nKey::ReloadButton)).min_size(PathRow::BUTTON_SIZE.into());
+            is_reload = ui.add(reload).on_hover_markdown(i18n.t(row.reload_hover)).clicked();
+            let clear = Button::new(i18n.t(I18nKey::ClearButton)).min_size(PathRow::BUTTON_SIZE.into());
+            is_clear = ui.add(clear).clicked();
+        });
+    ui.end_row();
+
+    if let Some(err) = output.open_error {
         tracing::error!(err);
     }
-
-    let mut reload = false;
-    // Right-to-left: the buttons take their real width first, the text edit gets the rest.
-    // So the visual order is `[text edit][Select][Reload][Clear]`.
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-        if ui.add(Button::new(i18n.t(I18nKey::ClearButton))).clicked() {
-            value.clear();
-        }
-
-        if ui.add(Button::new(i18n.t(I18nKey::ReloadButton))).on_hover_markdown(i18n.t(row.reload_hover)).clicked() {
-            reload = true;
-        }
-
-        if ui.add(Button::new(i18n.t(I18nKey::SelectButton))).clicked()
-            && let Some(picked) = pick(&row.picker, value)
-        {
-            *value = picked;
-            reload = true;
-        }
-
-        let width = ui.available_width();
-        ui.add(TextEdit::singleline(value).desired_width(width));
-    });
-    ui.end_row();
-    reload
-}
-
-/// IMPORTANT: Without canonicalizing, rfd cannot set the directory correctly.
-fn start_dir(current: &str, fallback: &str, current_is_dir: bool) -> PathBuf {
-    let path = Path::new(current);
-    let base = if current_is_dir { Some(path) } else { path.parent() };
-    base.map_or_else(|| PathBuf::from(fallback), |p| p.canonicalize().unwrap_or_else(|_| p.to_path_buf()))
+    if is_clear {
+        value.clear();
+    }
+    is_reload || output.picked
 }

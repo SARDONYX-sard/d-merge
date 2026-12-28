@@ -137,9 +137,12 @@ mod tests {
         let texts = page.texts();
         let middle = |name| find(&texts, name).unwrap_or_else(|| panic!("{name}: {texts:?}")).center().y;
         let row = middle("Execution mode");
-        for name in ["Output format", "SkyrimSE", "Skyrim Data dir", "Options"] {
+        for name in ["Output format", "SkyrimSE", "Options"] {
             assert!((middle(name) - row).abs() < 2.0, "{name}: {} {row}", middle(name));
         }
+        // It is above its path, in the same row.
+        let label = middle("Skyrim Data dir");
+        assert!((label - row).abs() < egui_widgets::PathRow::HEIGHT / 2.0, "{label} {row}");
     }
 
     #[test]

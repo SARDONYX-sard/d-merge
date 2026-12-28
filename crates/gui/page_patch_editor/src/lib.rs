@@ -9,7 +9,7 @@
 mod crc;
 mod patch;
 
-use egui_widgets::{glass::Button, notify::Notification};
+use egui_widgets::{PathActions, glass::Button, notify::Notification};
 use gui_shared::{
     i18n::{I18nKey, I18nMap},
     settings::{pages, ui},
@@ -17,6 +17,10 @@ use gui_shared::{
 
 pub use self::patch::{ModChoices, PatchPaths};
 use self::{crc::CrcTool, patch::PatchTool};
+
+/// See [`egui_widgets::PathRow`].
+const PATH_ACTIONS: PathActions =
+    PathActions { open: gui_shared::fs::open_dir_of, pick: gui_shared::fs::pick_folder_from };
 
 /// What the page borrows from the app for one frame.
 #[derive(Debug)]
@@ -133,7 +137,7 @@ impl PatchEditorPage {
             ui.separator();
             match self.tool {
                 Tool::Patch => self.patch.ui(ui, i18n, notify, paths, (settings, editor), keys),
-                Tool::Crc => self.crc.ui(ui, i18n),
+                Tool::Crc => self.crc.ui(ui, i18n, notify),
             }
         });
     }

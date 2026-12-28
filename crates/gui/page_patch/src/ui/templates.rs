@@ -9,19 +9,19 @@ use gui_shared::i18n::I18nKey;
 
 use super::{
     PatchView,
-    options::{PATH_ACTIONS, auto_detect_button},
+    options::{PATH_ACTIONS, PATH_WINDOW_WIDTH, auto_detect_button},
 };
 
-/// At first. The width shows the hint on one line and long paths in full; a smaller viewport limits it.
-const WINDOW_SIZE: [f32; 2] = [1190.0, 300.0];
+/// At first.
+const WINDOW_HEIGHT: f32 = 300.0;
 
 impl PatchView<'_> {
     /// It shows up by itself if no Skyrim was found at the first start.
     ///
     /// ```text
     /// The templates are made from the behaviors of the game ..
-    /// [Templates]  [./assets/templates           ]        [Select]
-    /// [Skyrim Dir] [D:\Steam\..\Data            ] [Auto] [Select]
+    /// 📂 [ Templates:  ./assets/templates         ] [Select]
+    /// 📂 [ Skyrim Dir: D:\Steam\..\Data   ] [Auto] [Select]
     /// This is not the `Data` directory of Skyrim ..               <- why it failed
     /// [Make]
     /// ```
@@ -31,8 +31,7 @@ impl PatchView<'_> {
         }
         let mut is_open = self.page.templates.window.is_open;
         let window = GlassWindow::new("templates", self.ctx.i18n.t(I18nKey::TemplatesSelectLabel));
-        let [width, height] = WINDOW_SIZE;
-        let make = window.size(width, height).show(ctx, &mut is_open, |ui| self.templates_form(ui));
+        let make = window.size(PATH_WINDOW_WIDTH, WINDOW_HEIGHT).show(ctx, &mut is_open, |ui| self.templates_form(ui));
 
         self.page.templates.window.is_open = is_open;
         if make == Some(true) {
@@ -69,9 +68,7 @@ impl PatchView<'_> {
         let row = PathRow::new(i18n.t(I18nKey::TemplatesDirLabel), i18n.t(I18nKey::SelectButton), PATH_ACTIONS)
             .open_hover(i18n.t(I18nKey::OpenSelectedPathHover))
             .hint(Some("./assets/templates"))
-            .show_with(ui, &mut window.template_dir, |ui| {
-                auto_detect_button(ui, false, i18n);
-            });
+            .show(ui, &mut window.template_dir);
 
         if let Some(error) = row.open_error {
             self.ctx.notify.error(error);
@@ -88,7 +85,7 @@ impl PatchView<'_> {
         let mut auto = false;
         let row = PathRow::new(i18n.t(I18nKey::SkyrimDataDirLabel), i18n.t(I18nKey::SelectButton), PATH_ACTIONS)
             .open_hover(i18n.t(I18nKey::OpenSelectedPathHover))
-            .show_with(ui, &mut window.data_dir, |ui| auto = auto_detect_button(ui, true, i18n));
+            .show_with(ui, &mut window.data_dir, |ui| auto = auto_detect_button(ui, i18n));
 
         if let Some(error) = row.open_error {
             self.ctx.notify.error(error);

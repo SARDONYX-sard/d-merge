@@ -3,7 +3,7 @@
 //! ```text
 //! Text / path:  [meshes\actors\character\animations\mymod ]  3692944883  0xdc1dddf3  [Copy]
 //! ─────────────────────────────────────────────────────────────────────────────────
-//! Nemesis mod:  [D:/mods/mymod                             ] [Select]      [Filter  ]
+//! 📂 [ Nemesis mod: D:/mods/mymod                          ] [Select]   [Filter  ]
 //! ▼ meshes\actors\character\animations\mymod                3692944883  0xdc1dddf3
 //!       ground_bite.hkx                                      3191128947  0xbe34c373
 //! ```
@@ -20,12 +20,15 @@
 use std::path::{Path, PathBuf};
 
 use egui_widgets::{
-    HoverMarkdown as _,
+    HoverMarkdown as _, PathRow,
     glass::{Button, Icon, TextEdit},
+    notify::Notification,
 };
 use gui_shared::i18n::{I18nKey, I18nMap};
 use patch_editor_core::anim::replacer::{Replacer, stands_for};
 use stdx::text::contains_ignore_case;
+
+use crate::PATH_ACTIONS;
 
 /// CRC32 tool state.
 #[derive(Debug, Default)]
@@ -52,11 +55,11 @@ struct HkxDir {
 
 impl CrcTool {
     /// Draws the tool (fills the rest of `ui`).
-    pub(crate) fn ui(&mut self, ui: &mut egui::Ui, i18n: &I18nMap) {
+    pub(crate) fn ui(&mut self, ui: &mut egui::Ui, i18n: &I18nMap, notify: &mut Notification) {
         self.handle_drop(ui.ctx());
         self.text_row(ui, i18n);
         ui.separator();
-        self.mod_row(ui, i18n);
+        self.mod_row(ui, i18n, notify);
         ui.add_space(4.0);
 
         if self.loaded_for.as_deref() != Some(self.mod_dir.as_str()) {
@@ -96,27 +99,21 @@ impl CrcTool {
         });
     }
 
-    /// `Nemesis mod: [..] [Select]   [Filter]`
-    fn mod_row(&mut self, ui: &mut egui::Ui, i18n: &I18nMap) {
-        ui.horizontal(|ui| {
-            let hover = i18n.t(I18nKey::CrcModDirHover);
-            ui.label(i18n.t(I18nKey::CrcModDirLabel)).on_hover_markdown(hover);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add(
-                    TextEdit::singleline(&mut self.filter).hint_text(i18n.t(I18nKey::FilterLabel)).desired_width(160.0),
-                );
-                if ui.add(Button::new(i18n.t(I18nKey::SelectButton))).clicked()
-                    && let Some(dir) = gui_shared::rfd::FileDialog::new().set_directory(&self.mod_dir).pick_folder()
-                {
-                    self.mod_dir = dir.display().to_string();
-                }
-                ui.add(
-                    TextEdit::singleline(&mut self.mod_dir)
-                        .hint_text(i18n.t(I18nKey::CrcModDirHint))
-                        .desired_width(ui.available_width()),
-                )
-                .on_hover_markdown(hover);
-            });
+    /// `📂 [ Nemesis mod: .. ] [Select]   [Filter]`
+    fn mod_row(&mut self, ui: &mut egui::Ui, i18n: &I18nMap, notify: &mut Notification) {
+        let size = egui::vec2(ui.available_width(), PathRow::HEIGHT);
+        ui.allocate_ui_with_layout(size, egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let filter = TextEdit::singleline(&mut self.filter).hint_text(i18n.t(I18nKey::FilterLabel));
+            ui.add(filter.desired_width(160.0));
+
+            let row = PathRow::new(i18n.t(I18nKey::CrcModDirLabel), i18n.t(I18nKey::SelectButton), PATH_ACTIONS)
+                .open_hover(i18n.t(I18nKey::OpenSelectedPathHover))
+                .field_hover(i18n.t(I18nKey::CrcModDirHover))
+                .hint(Some(i18n.t(I18nKey::CrcModDirHint)))
+                .show(ui, &mut self.mod_dir);
+            if let Some(err) = row.open_error {
+                notify.error(err);
+            }
         });
     }
 

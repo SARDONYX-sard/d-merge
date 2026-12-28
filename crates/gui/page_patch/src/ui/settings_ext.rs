@@ -22,9 +22,11 @@ use gui_shared::{
     settings::pages::patch::support_pandora::{Pandora, PandoraVersion},
 };
 
-use super::{PatchView, options::PATH_ACTIONS};
+use super::{
+    PatchView,
+    options::{PATH_ACTIONS, PATH_WINDOW_WIDTH},
+};
 
-const WINDOW_WIDTH: f32 = 620.0;
 const WINDOW_HEIGHT: f32 = 520.0;
 
 pub(super) fn transfer_label(i18n: &I18nMap) -> String {
@@ -35,7 +37,7 @@ pub(super) fn transfer_label(i18n: &I18nMap) -> String {
 
 fn transfer_window(ctx: &egui::Context, i18n: &I18nMap) -> egui_glass::GlassWindow {
     egui_glass::GlassWindow::new("settings_transfer", transfer_label(i18n))
-        .size(WINDOW_WIDTH, WINDOW_HEIGHT.min(ctx.content_rect().height() * 0.9))
+        .size(PATH_WINDOW_WIDTH, WINDOW_HEIGHT.min(ctx.content_rect().height() * 0.9))
 }
 
 fn transfer_body(

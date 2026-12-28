@@ -6,11 +6,10 @@ mod tree;
 use std::path::{Path, PathBuf};
 
 use egui_widgets::{
-    HoverMarkdown as _,
-    glass::{Button, Icon, TextEdit},
+    HoverMarkdown as _, PathActions, PathRow,
+    glass::{Button, Icon},
 };
 use gui_shared::{
-    fs::open_existing_dir_or_ancestor,
     i18n::{I18nKey, I18nMap},
     settings::pages::convert::{OutputFormat, SelectionType},
 };
@@ -19,6 +18,10 @@ use serde_hkx_for_gui::status::Status;
 use crate::{
     ConvertPage, ConvertPageCtx, INPUT_EXTENSIONS, add_dropped, add_paths, migrate_dir_mode, task::ConvertTask,
 };
+
+/// See [`PathRow`].
+const PATH_ACTIONS: PathActions =
+    PathActions { open: gui_shared::fs::open_dir_of, pick: gui_shared::fs::pick_folder_from };
 
 impl ConvertPage {
     /// Draws the page.
@@ -212,31 +215,20 @@ fn format_row(ui: &mut egui::Ui, ctx: &mut ConvertPageCtx<'_>) {
     ui.end_row();
 }
 
-/// `Output: [Next to each input] [Select] [📂]`
+/// `Output: 📂 [Next to each input] [Select]`
 fn output_row(ui: &mut egui::Ui, ctx: &mut ConvertPageCtx<'_>) {
-    egui_widgets::glass::field_label(ui, ctx.i18n.t(I18nKey::OutputLabel))
-        .on_hover_text(ctx.i18n.t(I18nKey::ConvertOutputHover));
+    let i18n = ctx.i18n;
+    let hover = i18n.t(I18nKey::ConvertOutputHover);
+    egui_widgets::glass::field_label(ui, i18n.t(I18nKey::OutputLabel)).on_hover_text(hover);
 
-    let output = &mut ctx.settings.output;
-    // Right-to-left: the buttons take their width first, the text edit gets the rest.
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        let open = Button::new("").glyph(Icon::FolderOpen);
-        if ui.add_enabled(!output.is_empty(), open).on_hover_text(ctx.i18n.t(I18nKey::ConvertOpenOutputHover)).clicked()
-            && let Err(err) = open_existing_dir_or_ancestor(Path::new(output.as_str()))
-        {
-            tracing::error!(err);
-        }
-        if ui.add(Button::new(ctx.i18n.t(I18nKey::SelectButton))).clicked()
-            && let Some(dir) = gui_shared::rfd::FileDialog::new().set_directory(output.as_str()).pick_folder()
-        {
-            *output = dir.display().to_string();
-        }
-        let width = ui.available_width();
-        ui.add(
-            TextEdit::singleline(output).hint_text(ctx.i18n.t(I18nKey::ConvertOutputPlaceholder)).desired_width(width),
-        )
-        .on_hover_text(ctx.i18n.t(I18nKey::ConvertOutputHover));
-    });
+    let row = PathRow::new("", i18n.t(I18nKey::SelectButton), PATH_ACTIONS)
+        .open_hover(i18n.t(I18nKey::ConvertOpenOutputHover))
+        .field_hover(hover)
+        .hint(Some(i18n.t(I18nKey::ConvertOutputPlaceholder)))
+        .show(ui, &mut ctx.settings.output);
+    if let Some(err) = row.open_error {
+        tracing::error!(err);
+    }
     ui.end_row();
 }
 

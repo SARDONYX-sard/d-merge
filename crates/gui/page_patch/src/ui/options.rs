@@ -1,12 +1,20 @@
 //! What is above the mod list: what is changed often, and the directories. The rest is in the popup of `Options`.
 //!
 //! ```text
-//! Mode: (VFS) (Manual)  Output: [SE ▼]  [Skyrim] D:\GAME\mods\* [Select]  [⚙ Options 6/7 ▼]
-//! [Output] D:\out                                              [Select]  ┌ options ──────┴┐
-//!                                                                        │ (Strict|Lenient)
-//!                                                                        │ ☑ FNIS.esp ..  │
+//!    Skyrim
+//! 📂 D:\mods\*   [Select] | Mode: (VFS) (Manual) | Output: [SE ▼]  [⚙ Options 6/7 ▼]
+//!    ──────────
+//!    Output
+//! 📂 D:\out                                                                 [Select]
+//!    ────────────────────────────────────────────────────────────────────
 //! ```
-//! In a narrow window the Skyrim directory has a row of its own.
+//! ```text
+//! ┌ options ────────┐
+//! │ (Strict|Lenient)│
+//! │ ☑ FNIS.esp      │
+//! └─────────────────┘
+//! ```
+//! In a narrow window the Skyrim directory has a row of its own, and the choices are below the directories.
 
 use egui::Label;
 use egui_widgets::{
@@ -23,8 +31,16 @@ use gui_shared::{
 
 use super::{PatchView, popups, tabs::tabs};
 
-/// The Skyrim directory is in the first row if it has this width: its two buttons, and a field for a usual path.
-const MIN_DIR_WIDTH: f32 = 560.0;
+/// The Skyrim directory is in the first row if it has this width: about 240 for its buttons (with `Auto`), and a field
+/// for a usual path.
+const MIN_DIR_WIDTH: f32 = 480.0;
+
+/// Between the Skyrim directory and the execution mode: the default of egui, as between the other choices.
+const SEPARATOR_WIDTH: f32 = 6.0;
+
+/// The first width of a window with a [`PathRow`]: long paths in full beside the buttons, and the hint of the templates
+/// on one line. A smaller viewport limits it.
+pub(super) const PATH_WINDOW_WIDTH: f32 = 1190.0;
 
 impl PatchView<'_> {
     pub(super) fn ui_top_options(&mut self, ui: &mut egui::Ui) {
@@ -32,47 +48,53 @@ impl PatchView<'_> {
 
         let panel = egui::Panel::top("ui_top_options").frame(self.ctx.panel_frame);
         panel.show(ui, |ui| {
-            let label_width = self.dir_label_width(ui);
-            let mut has_dir = false;
-            ui.horizontal_wrapped(|ui| {
-                ui.set_row_height(PathRow::BUTTON_SIZE[1]);
-                self.ui_execution_mode(ui);
-                ui.separator();
-                self.ui_target_runtime_box(ui);
+            // What the choices need is known after they are drawn: the first frame is drawn again.
+            let width_id = ui.scope_id().with("choices_width");
+            let last_width = ui.data(|data| data.get_temp::<f32>(width_id));
+            let gap = ui.spacing().item_spacing.x;
+            let dir_width = ui.available_width() - last_width.unwrap_or(0.0) - (gap + SEPARATOR_WIDTH + gap);
+            let is_one_row = dir_width >= MIN_DIR_WIDTH;
 
-                let options = self.options_button();
-                let options_width = options.desired_size(ui).x;
-                let gap = ui.spacing().item_spacing.x;
-                let dir_width = ui.available_size_before_wrap().x - (options_width + gap + gap);
-                has_dir = dir_width >= MIN_DIR_WIDTH;
-                if has_dir {
-                    let size = egui::vec2(dir_width, PathRow::BUTTON_SIZE[1]);
-                    let layout = egui::Layout::left_to_right(egui::Align::Center);
-                    ui.allocate_ui_with_layout(size, layout, |ui| {
-                        ui.spacing_mut().interact_size.y = size.y; // Else the row starts lower, and is moved down.
-                        self.ui_skyrim_dir_row(ui, label_width);
-                    });
-                }
-                if ui.available_size_before_wrap().x < options_width {
-                    ui.end_row();
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.ui_options(ui, options));
-            });
-
-            if !has_dir {
+            let width = if is_one_row {
+                // Not a wrapped row: that one does not center what is lower than the buttons.
+                let size = egui::vec2(ui.available_width(), PathRow::HEIGHT);
+                let layout = egui::Layout::left_to_right(egui::Align::Center);
+                let row = ui.allocate_ui_with_layout(size, layout, |ui| {
+                    let size = egui::vec2(dir_width, PathRow::HEIGHT);
+                    ui.allocate_ui_with_layout(size, layout, |ui| self.ui_skyrim_dir_row(ui));
+                    ui.add(egui::Separator::default().spacing(SEPARATOR_WIDTH));
+                    self.ui_choices(ui)
+                });
                 ui.add_space(3.0);
-                self.ui_skyrim_dir_row(ui, label_width);
+                self.ui_output_dir_row(ui);
+                row
+            } else {
+                self.ui_skyrim_dir_row(ui);
+                ui.add_space(3.0);
+                self.ui_output_dir_row(ui);
+                ui.add_space(3.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.set_row_height(PathRow::BUTTON_SIZE[1]);
+                    self.ui_choices(ui)
+                })
+            };
+
+            if last_width != Some(width.inner) {
+                ui.data_mut(|data| data.insert_temp(width_id, width.inner));
+                ui.ctx().request_discard("the width of the choices above the mod list changed");
             }
-            ui.add_space(3.0);
-            self.ui_output_dir_row(ui, label_width);
         });
     }
 
-    /// The labels of both directories are as wide as the longer one.
-    fn dir_label_width(&self, ui: &egui::Ui) -> f32 {
-        let labels = [I18nKey::SkyrimDataDirLabel, I18nKey::OutputDirLabel];
-        let widths = labels.map(|label| Button::new(self.ctx.i18n.t(label)).desired_size(ui).x);
-        widths.into_iter().fold(0.0, f32::max)
+    /// `Mode: (VFS) (Manual)  Output: [SE ▼]  [⚙ Options 6/7 ▼]`. Returns the width.
+    fn ui_choices(&mut self, ui: &mut egui::Ui) -> f32 {
+        let left = ui.cursor().left();
+        self.ui_execution_mode(ui);
+        ui.separator();
+        self.ui_target_runtime_box(ui);
+
+        let options = self.options_button();
+        self.ui_options(ui, options).rect.right() - left
     }
 
     /// At the first frame: finds the Skyrim directory of the VFS mode if there is none, and reads the mod list.
@@ -104,7 +126,7 @@ impl PatchView<'_> {
         .min_size(PathRow::BUTTON_SIZE.into())
     }
 
-    fn ui_options(&mut self, ui: &mut egui::Ui, button: Button) {
+    fn ui_options(&mut self, ui: &mut egui::Ui, button: Button) -> egui::Response {
         let button = ui.add(button);
         let mut is_open = self.page.popups.options;
         popups::below(&button, &mut is_open, |ui| {
@@ -112,6 +134,7 @@ impl PatchView<'_> {
             self.ui_behavior_options(ui);
         });
         self.page.popups.options = is_open;
+        button
     }
 
     fn ui_execution_mode(&mut self, ui: &mut egui::Ui) {
@@ -192,7 +215,7 @@ impl PatchView<'_> {
     }
 
     /// The Skyrim row, with `Auto` in VFS mode (Windows: it is in the registry).
-    fn ui_skyrim_dir_row(&mut self, ui: &mut egui::Ui, label_width: f32) {
+    fn ui_skyrim_dir_row(&mut self, ui: &mut egui::Ui) {
         let i18n = self.ctx.i18n;
         let settings = &mut *self.ctx.settings;
         let is_vfs = settings.behavior.mode == DataMode::Vfs;
@@ -200,12 +223,9 @@ impl PatchView<'_> {
         let mut auto = false;
         let row = PathRow::new(i18n.t(I18nKey::SkyrimDataDirLabel), i18n.t(I18nKey::SelectButton), PATH_ACTIONS)
             .open_hover(i18n.t(I18nKey::OpenSelectedPathHover))
-            .label_width(label_width)
             .hint((!is_vfs).then_some("D:\\GAME\\ModOrganizer Skyrim SE\\mods\\*"))
             .show_with(ui, settings.current_skyrim_data_dir_mut(), |ui| {
-                if is_vfs {
-                    auto = auto_detect_button(ui, is_vfs, i18n);
-                }
+                auto = is_vfs && auto_detect_button(ui, i18n);
             });
         if let Some(err) = row.open_error {
             self.ctx.notify.error(err);
@@ -218,11 +238,10 @@ impl PatchView<'_> {
         }
     }
 
-    fn ui_output_dir_row(&mut self, ui: &mut egui::Ui, label_width: f32) {
+    fn ui_output_dir_row(&mut self, ui: &mut egui::Ui) {
         let i18n = self.ctx.i18n;
         let row = PathRow::new(i18n.t(I18nKey::OutputDirLabel), i18n.t(I18nKey::SelectButton), PATH_ACTIONS)
             .open_hover(i18n.t(I18nKey::OpenSelectedPathHover))
-            .label_width(label_width)
             .show(ui, self.ctx.settings.current_output_dir_mut());
         if let Some(err) = row.open_error {
             self.ctx.notify.error(err);
@@ -254,18 +273,11 @@ fn option_groups(behavior: &mut BehaviorSettings) -> [Vec<BehaviorOption<'_>>; 4
 pub(super) const PATH_ACTIONS: PathActions =
     PathActions { open: gui_shared::fs::open_dir_of, pick: gui_shared::fs::pick_folder_from };
 
-/// `Auto`, where it applies; else its space. Returns whether it was clicked.
-pub(super) fn auto_detect_button(ui: &mut egui::Ui, is_vfs: bool, i18n: &gui_shared::i18n::I18nMap) -> bool {
-    if cfg!(target_os = "windows") && is_vfs {
-        ui.add(auto_detect(i18n)).on_hover_markdown(i18n.t(I18nKey::AutoDetectHover)).clicked()
-    } else {
-        ui.allocate_space(auto_detect(i18n).desired_size(ui));
-        false
+/// `Auto`: finds the directory of Skyrim in the registry, so there is none but on Windows. Returns whether it was clicked.
+pub(super) fn auto_detect_button(ui: &mut egui::Ui, i18n: &gui_shared::i18n::I18nMap) -> bool {
+    cfg!(target_os = "windows") && {
+        let button = Button::new(i18n.t(I18nKey::AutoDetectButton)).glyph(Icon::ScanSearch);
+        let button = ui.add(button.min_size(PathRow::BUTTON_SIZE.into()));
+        button.on_hover_markdown(i18n.t(I18nKey::AutoDetectHover)).clicked()
     }
-}
-
-fn auto_detect(i18n: &gui_shared::i18n::I18nMap) -> egui_widgets::glass::Button {
-    egui_widgets::glass::Button::new(i18n.t(I18nKey::AutoDetectButton))
-        .glyph(egui_widgets::glass::Icon::ScanSearch)
-        .min_size(PathRow::BUTTON_SIZE.into())
 }

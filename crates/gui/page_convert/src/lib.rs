@@ -10,7 +10,7 @@
 //! └──────────────────────────────────────────────────────────────────────┘
 //! ──────────────────────────────────────────────────────────────────────────
 //! Output format: [HKX SE (64-bit)] [HKX LE (32-bit)] [XML] [JSON]
-//! Output:        [ Next to each input                    ] [Select] [📂]
+//! Output:        📂 [ Next to each input                    ] [Select]
 //! [                       Convert (2) → XML                              ]
 //! ```
 //!

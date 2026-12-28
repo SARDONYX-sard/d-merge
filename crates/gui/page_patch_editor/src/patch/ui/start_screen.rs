@@ -16,7 +16,7 @@ use egui_widgets::{
 };
 use gui_shared::i18n::{I18nKey, I18nMap};
 
-use super::top_bar::{BarAsk, PATH_ACTIONS, recent_list};
+use super::top_bar::{BarAsk, recent_list};
 use crate::patch::{
     new_work::NewWork,
     tool::work_state::Work,
@@ -90,7 +90,7 @@ fn new_work_form(
         let code = TextEdit::singleline(&mut form.code).hint_text(i18n.t(I18nKey::ModCodeHint));
         ui.add(code.desired_width(90.0)).on_hover_markdown(hover);
     });
-    let output = PathRow::new(i18n.t(I18nKey::OutputLabel), i18n.t(I18nKey::SelectButton), PATH_ACTIONS)
+    let output = PathRow::new(i18n.t(I18nKey::OutputLabel), i18n.t(I18nKey::SelectButton), crate::PATH_ACTIONS)
         .open_hover(i18n.t(I18nKey::OpenSelectedPathHover))
         .field_hover(i18n.t(I18nKey::ExportDirHover))
         .show(ui, &mut form.output);

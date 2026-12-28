@@ -14,7 +14,7 @@
 use std::path::{Path, PathBuf};
 
 use egui_widgets::{
-    HoverMarkdown as _, PathActions, PathRow,
+    HoverMarkdown as _, PathRow,
     glass::{Button, ComboBox, Icon, MenuItem, TextEdit, menu_button},
     notify::Notification,
 };
@@ -64,10 +64,6 @@ fn nemesis_ext_is_not_truncated_in_the_format_picker() {
         egui::Shape::Text(text) if text.galley.job.text == "Nemesis Ext" && !text.galley.elided
     )));
 }
-
-/// See [`PathRow`].
-pub(super) const PATH_ACTIONS: PathActions =
-    PathActions { open: gui_shared::fs::open_dir_of, pick: gui_shared::fs::pick_folder_from };
 
 /// What the bar, the start screen or the user patch's bar asked for. See [`apply`].
 #[derive(Debug)]
@@ -145,7 +141,7 @@ fn project_form(
 ) -> Vec<BarAsk> {
     let mut asks = Vec::new();
 
-    let output = PathRow::new(i18n.t(I18nKey::OutputLabel), i18n.t(I18nKey::SelectButton), PATH_ACTIONS)
+    let output = PathRow::new(i18n.t(I18nKey::OutputLabel), i18n.t(I18nKey::SelectButton), crate::PATH_ACTIONS)
         .open_hover(i18n.t(I18nKey::OpenSelectedPathHover))
         .field_hover(i18n.t(I18nKey::ExportDirHover))
         .show(ui, &mut work.place.output);
@@ -342,15 +338,16 @@ fn summary(ui: &mut egui::Ui, code: &str, output: &str) -> bool {
     name.clicked() || path.clicked()
 }
 
-/// `[Read from] D:/mods/Paraglider  [Reload]`, if the work was read from a mod (`mod_dir`).
+/// `📂 [ Read from: D:/mods/Paraglider ] [Reload]`, if the work was read from a mod (`mod_dir`).
 fn source_row(ui: &mut egui::Ui, i18n: &I18nMap, mod_dir: &str, notify: &mut Notification) -> Option<BarAsk> {
     if mod_dir.is_empty() {
         return None;
     }
 
     let mut reload = false;
-    let error = PathRow::new(i18n.t(I18nKey::WorkSourceLabel), "", PATH_ACTIONS)
-        .open_hover(i18n.t(I18nKey::WorkSourceHover))
+    let error = PathRow::new(i18n.t(I18nKey::WorkSourceLabel), "", crate::PATH_ACTIONS)
+        .open_hover(i18n.t(I18nKey::OpenSelectedPathHover))
+        .field_hover(i18n.t(I18nKey::WorkSourceHover))
         .show_read_only(ui, mod_dir, |ui| {
             let button = Button::new(i18n.t(I18nKey::ModReload)).glyph(Icon::RefreshCcw);
             reload = ui.add(button).on_hover_text(i18n.t(I18nKey::ModReloadHover)).clicked();

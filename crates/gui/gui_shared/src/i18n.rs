@@ -2019,7 +2019,7 @@ pub enum I18nKey {
     /// Failed to save the work in progress
     WorkSaveFailed,
 
-    /// The mod this work was read from. Click to open it.
+    /// The mod this work was read from. It cannot be changed here: open another mod with `File`.
     WorkSourceHover,
 
     /// Read from

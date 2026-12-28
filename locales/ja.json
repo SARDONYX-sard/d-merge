@@ -534,7 +534,7 @@
   "work_recent_missing": "作業データもmodも見つからないため、一覧から外しました",
   "work_replaced": "同じmodコードの別のmodの作業を、このmodで置き換えました",
   "work_save_failed": "作業データの保存に失敗しました",
-  "work_source_hover": "この作業の読み込み元のmodです。押すと開きます。",
+  "work_source_hover": "この作業の読み込み元のmodです。ここでは変更できません。別のmodは「ファイル」から開きます。",
   "work_source_label": "読み込み元",
   "xml_preview_title": "XMLのプレビュー"
 }
