@@ -2,7 +2,7 @@
 use std::fmt;
 
 use crate::{
-    objects::ObjectProblem,
+    objects::{Level, ObjectProblem, ProblemKind},
     patch_mod::Place,
     used_hkx::{HkxProblem, UsedHkx},
 };
@@ -33,6 +33,15 @@ pub struct FileCheck {
     /// The path under `meshes`.
     pub name: String,
     pub problems: Vec<ObjectProblem>,
+}
+
+impl FileCheck {
+    /// Of its worst problem.
+    #[inline]
+    #[must_use]
+    pub fn level(&self) -> Level {
+        self.problems.iter().map(|problem| problem.kind.level()).max().unwrap_or_default()
+    }
 }
 
 /// One count against its limit.
@@ -113,22 +122,33 @@ impl Report {
     #[inline]
     #[must_use]
     pub fn dangers(&self) -> usize {
-        let files = self.objects.iter().filter(|file| !file.problems.is_empty()).count();
+        let files = self.files_of(Level::Danger);
         let projects = self.used_hkx.iter().filter(|project| !project.problems.is_empty()).count();
         self.checks().filter(|check| check.is_danger()).count().saturating_add(files).saturating_add(projects)
     }
 
     #[inline]
     #[must_use]
+    pub fn warnings(&self) -> usize {
+        self.files_of(Level::Warning)
+    }
+
+    #[inline]
+    #[must_use]
     pub fn passed(&self) -> usize {
-        self.total().saturating_sub(self.dangers())
+        self.total().saturating_sub(self.dangers()).saturating_sub(self.warnings())
+    }
+
+    fn files_of(&self, level: Level) -> usize {
+        self.objects.iter().filter(|file| file.level() == level).count()
     }
 }
 
 /// For the log.
 impl fmt::Display for Report {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Health check: {} total, {} passed, {} danger", self.total(), self.passed(), self.dangers())?;
+        let (passed, warnings, dangers) = (self.passed(), self.warnings(), self.dangers());
+        write!(f, "Health check: {} total, {passed} passed, {warnings} warning, {dangers} danger", self.total())?;
 
         let oar = if self.has_oar { "with OAR" } else { "without OAR: `Data` is a glob" };
         for (title, checks) in [("Nodes", &self.nodes), ("Animations", &self.animations)] {
@@ -146,10 +166,21 @@ impl fmt::Display for Report {
         }
 
         f.write_str("\nObjects")?;
-        for FileCheck { name, problems } in &self.objects {
-            write!(f, "\n  {:<6} {name}", if problems.is_empty() { "ok" } else { "DANGER" })?;
-            for ObjectProblem { message, mods, .. } in problems {
-                write!(f, "\n         {message}")?;
+        for file in &self.objects {
+            let state = match file.level() {
+                Level::Passed => "ok",
+                Level::Warning => "WARN",
+                Level::Danger => "DANGER",
+            };
+            write!(f, "\n  {state:<6} {}", file.name)?;
+            for ObjectProblem { kind, message, mods, .. } in &file.problems {
+                let effect = match kind {
+                    ProblemKind::Broken => "",
+                    ProblemKind::SameContent => " (harmless: they play the same)",
+                    ProblemKind::OneUnused => " (a variable chooses the state: only one of them is used)",
+                    ProblemKind::Mixed => " (one motion can be replaced by the other)",
+                };
+                write!(f, "\n         {message}{effect}")?;
                 if !mods.is_empty() {
                     write!(f, " <- {}", mods.join(", "))?;
                 }
@@ -177,6 +208,24 @@ mod tests {
 
     fn file(problems: usize) -> FileCheck {
         FileCheck { name: "a.hkx".to_owned(), problems: (0..problems).map(|_| ObjectProblem::default()).collect() }
+    }
+
+    #[test]
+    fn a_file_is_as_bad_as_its_worst_problem() {
+        let file = |kinds: &[ProblemKind]| FileCheck {
+            name: "a.hkx".to_owned(),
+            problems: kinds.iter().map(|&kind| ObjectProblem { kind, ..Default::default() }).collect(),
+        };
+        let report = Report {
+            objects: vec![
+                file(&[ProblemKind::SameContent]),
+                file(&[ProblemKind::OneUnused, ProblemKind::SameContent]),
+                file(&[ProblemKind::Mixed]),
+                file(&[ProblemKind::Mixed, ProblemKind::Broken]),
+            ],
+            ..Default::default()
+        };
+        assert_eq!((report.passed(), report.warnings(), report.dangers()), (1, 2, 1));
     }
 
     #[test]

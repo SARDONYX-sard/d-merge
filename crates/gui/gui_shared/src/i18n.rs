@@ -932,7 +932,7 @@ pub enum I18nKey {
     ///
     /// # Objects
     /// - Pointers to an object of a wrong class
-    /// - A `stateId` that two states of a state machine have
+    /// - A `stateId` that two states of a state machine have. Only one of them is used: a warning if they do not play the same
     /// - A `toStateId` that no state has. The game crashes when such a transition is taken
     ///
     /// # Used hkx files
@@ -958,6 +958,9 @@ pub enum I18nKey {
     /// These behaviors were not found, so there are more nodes:
     HealthMissingHover,
 
+    /// One motion can be replaced by the other. If you see that, and they are of two mods, leave only one of the mods on.
+    HealthMixedHint,
+
     /// Nodes
     HealthNodesLabel,
 
@@ -970,11 +973,17 @@ pub enum I18nKey {
     /// Objects
     HealthObjectsLabel,
 
+    /// A variable of the game chooses the state by this number, so only one of them is used.
+    HealthOneUnusedHint,
+
     /// Passed
     HealthPassedLabel,
 
     /// Health Result
     HealthResultButton,
+
+    /// Harmless: they play the same, so it does not matter which one is used.
+    HealthSameContentHint,
 
     /// Total
     HealthTotalLabel,
@@ -984,6 +993,9 @@ pub enum I18nKey {
 
     /// Used hkx files
     HealthUsedHkxLabel,
+
+    /// Warning
+    HealthWarningLabel,
 
     /// Annotation
     HkannoAnnotationLabel,

@@ -37,7 +37,7 @@ mod used_hkx;
 
 pub use self::{
     collector::{Collector, Sources},
-    objects::ObjectProblem,
+    objects::{Level, ObjectProblem, ProblemKind},
     patch_mod::{PatchMod, PatchSource},
     report::{Check, FileCheck, Missing, Report},
     used_hkx::{HkxProblem, UsedHkx},

@@ -85,7 +85,8 @@ impl Collector {
         let mut nodes = count_nodes(&characters, &files);
         let mut objects = std::mem::take(&mut *self.objects.lock());
         objects.sort_unstable_by(|a, b| {
-            a.problems.is_empty().cmp(&b.problems.is_empty()).then_with(|| a.name.cmp(&b.name))
+            let is_fine = |file: &FileCheck| file.problems.is_empty();
+            b.level().cmp(&a.level()).then_with(|| is_fine(a).cmp(&is_fine(b))).then_with(|| a.name.cmp(&b.name))
         });
         add_mods(&mut nodes, &mut objects, &sources.mods);
         let used_hkx = used_hkx::check(&data_dirs, &used_names(&files), has_oar, sources.target);
