@@ -1,4 +1,4 @@
 [submodule "resource"]
-path = resource
+	path = test_data/game
 url = https://github.com/SARDONYX-sard/d_merge_resource.git
 branch = main

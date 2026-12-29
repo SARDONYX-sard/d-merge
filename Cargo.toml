@@ -12,7 +12,7 @@ rust-version = "1.95"
 
 
 [workspace]
-members         = ["crates/core/*", "crates/gui/*", "xtask"]
+members         = ["crates/core/*", "crates/gui/*", "test_data", "xtask"]
 resolver        = "3"
 default-members = ["crates/gui/d_merge"]
 
@@ -111,6 +111,7 @@ page_patch_editor = { path = "./crates/gui/page_patch_editor" }
 patch_editor_core = { path = "./crates/gui/patch_editor_core" }
 skyrim_data_dir   = { path = "./crates/gui/skyrim_data_dir" }
 tracing_rotation  = { path = "./crates/gui/tracing_rotation" }
+test_data         = { path = "./test_data" } # Only as a dev-dependency, and of xtask
 
 
 # NOTE: Set this to lto because there is a part of CI that assumes release dir, and use lto only when the tag is typed.

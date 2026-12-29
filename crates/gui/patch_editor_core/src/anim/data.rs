@@ -551,8 +551,8 @@ mod tests {
     #[ignore = "needs a real mod"]
     fn generates_from_a_real_mod() {
         let selected = std::env::var("PATCH_EDITOR_MOD").unwrap();
-        let templates = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../resource/assets/templates");
-        let (workspace, code, _) = Workspace::import(Path::new(&selected), &templates).unwrap();
+        let templates = Path::new(test_data::TEMPLATES);
+        let (workspace, code, _) = Workspace::import(Path::new(&selected), templates).unwrap();
         let clips = clip_sources(&workspace.behaviors);
         assert!(!clips.is_empty());
         for clip in clips {
@@ -571,7 +571,7 @@ mod tests {
     #[ignore = "needs a real mod"]
     fn pushes_the_hkx_of_a_real_mod() {
         let selected = std::env::var("PATCH_EDITOR_MOD").unwrap();
-        let templates = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../resource/assets/templates");
+        let templates = Path::new(test_data::TEMPLATES);
         let hkx = anim_hkx_files(Path::new(&selected));
         assert!(!hkx.is_empty());
         println!("{} hkx, first: {}", hkx.len(), hkx[0]);
@@ -580,9 +580,9 @@ mod tests {
         let id = "DefaultMaleData~DefaultMale/1HMSolo.txt";
         let push = AnimSetPush { hkx: hkx.iter().map(String::as_str).collect(), sets: vec![id] };
         let request = Generate { code: "test", clips: Vec::new(), push };
-        generate(&mut workspace, &templates, &request).unwrap();
+        generate(&mut workspace, templates, &request).unwrap();
 
-        let anim_set = workspace.anim_behavior(ANIM_SET, &templates).unwrap();
+        let anim_set = workspace.anim_behavior(ANIM_SET, templates).unwrap();
         let patch = anim_set.patch("test", id).unwrap();
         anim_set.validate(id, &patch).unwrap();
         assert_eq!(patch.matches("<!-- MOD_CODE").count(), 1);

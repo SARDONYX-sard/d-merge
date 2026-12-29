@@ -40,6 +40,9 @@ stdx                 = { workspace = true }
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt", "macros"] }
 
+# workspace members
+test_data = { workspace = true }
+
 [lints]
 workspace = true
 

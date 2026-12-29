@@ -136,8 +136,7 @@ mod tests {
         settings.manual.output_dir = output.display().to_string();
         settings.behavior.auto_remove_meshes = false;
         settings.behavior.enable_debug_output = false;
-        settings.behavior.template_dir =
-            concat!(env!("CARGO_MANIFEST_DIR"), "/../../../resource/assets/templates").into();
+        settings.behavior.template_dir = test_data::TEMPLATES.into();
 
         let (ctx, i18n) = (egui::Context::default(), gui_shared::i18n::I18nMap::default());
         let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();

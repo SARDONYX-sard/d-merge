@@ -338,7 +338,7 @@ pub(in crate::editor) mod tests {
             }
         }
 
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../resource/assets/templates/meshes");
+        let root = test_data::template("meshes");
         let mut paths = Vec::new();
         files(&root, &mut paths);
         let mut checked = 0;

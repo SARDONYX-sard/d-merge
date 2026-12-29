@@ -493,13 +493,17 @@ impl<'a> AnimDataFile<'a> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::LazyLock;
+
     use super::*;
 
-    const VANILLA: &str = include_str!("../../../../../resource/xml/templates/meshes/animationdatasinglefile.txt");
+    static VANILLA: LazyLock<String> = LazyLock::new(|| {
+        std::fs::read_to_string(test_data::xml_template("meshes/animationdatasinglefile.txt")).unwrap()
+    });
 
     #[test]
     fn the_file_of_the_game_stays_the_same() {
-        let anim_data_file = AnimDataFile::parse(VANILLA).unwrap_or_else(|e| panic!("{e}"));
+        let anim_data_file = AnimDataFile::parse(&VANILLA).unwrap_or_else(|e| panic!("{e}"));
         let written = anim_data_file.write(&anim_data_file.project_names()).unwrap();
         // `==`: a difference would print all of both.
         assert!(written.lines().eq(VANILLA.lines()));
@@ -515,7 +519,7 @@ mod tests {
 
     #[test]
     fn the_template_is_written_as_it_was_and_so_is_an_opened_project() {
-        let texts = AnimDataFile::parse(VANILLA).unwrap_or_else(|e| panic!("{e}")).to_texts().unwrap();
+        let texts = AnimDataFile::parse(&VANILLA).unwrap_or_else(|e| panic!("{e}")).to_texts().unwrap();
         let bytes = Packed { projects: texts.iter().map(|(name, text)| (&**name, &**text)).collect() }.to_bytes();
         let bytes = bytes.unwrap();
         let mut anim_data_file = AnimDataFile::from_packed(&Packed::read(&bytes).unwrap());

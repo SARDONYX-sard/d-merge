@@ -256,12 +256,11 @@ mod tests {
             objects
         }
 
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../resource");
         // Not each template: the XML are of LE, and some values of SE are others (e.g. of the draugr).
         let file = "meshes/actors/character/behaviors/idlebehavior";
-        let path = root.join("assets/templates").join(file).with_extension("hkx");
+        let path = test_data::template(file).with_extension("hkx");
         let from_hkx = template_xml(&fs::read(&path).unwrap(), &path).unwrap();
-        let xml = fs::read_to_string(root.join("xml/templates").join(file).with_extension("xml")).unwrap();
+        let xml = fs::read_to_string(test_data::xml_template(file).with_extension("xml")).unwrap();
         let (actual, expected) = (objects(&from_hkx), objects(&xml));
         assert!(actual.keys().eq(expected.keys()));
         for (id, lines) in expected {

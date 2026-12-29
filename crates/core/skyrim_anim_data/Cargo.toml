@@ -24,5 +24,8 @@ array_patch = { workspace = true }
 skyrim_crc  = { workspace = true }
 stdx        = { workspace = true }
 
+[dev-dependencies]
+test_data = { workspace = true }
+
 [lints]
 workspace = true

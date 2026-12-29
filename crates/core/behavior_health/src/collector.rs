@@ -328,7 +328,7 @@ mod tests {
     #[test]
     #[ignore = "local only: needs the templates of the game"]
     fn the_objects_of_the_game_are_right() {
-        let template_dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../resource/assets/templates/meshes");
+        let template_dir = test_data::template("meshes");
         let paths: Vec<_> = jwalk_glob::walk_files(template_dir).collect();
         let found: Vec<String> = paths
             .par_iter()
@@ -346,7 +346,7 @@ mod tests {
     #[test]
     #[ignore = "local only: needs the templates of the game"]
     fn the_game_is_far_from_the_limits() {
-        let template_dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../resource/assets/templates").into();
+        let template_dir = test_data::TEMPLATES.into();
         let report = Collector::default().finish(&Sources {
             template_dir,
             data_dir: String::new(),

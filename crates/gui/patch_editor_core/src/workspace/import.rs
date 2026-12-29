@@ -255,13 +255,13 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
 
     use super::{super::read_text, *};
 
     /// The shipped templates of the repository.
     fn template_root() -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../resource/assets/templates")
+        test_data::TEMPLATES.into()
     }
 
     /// On all the mods in a folder (`PATCH_EDITOR_MODS`, e.g. MO2's `mods`): a behavior patch that

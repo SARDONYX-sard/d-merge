@@ -40,5 +40,8 @@ skyrim_anim_data     = { workspace = true }
 winnow               = { workspace = true }
 skyrim_crc           = { workspace = true }
 
+[dev-dependencies]
+test_data = { workspace = true }
+
 [lints]
 workspace = true

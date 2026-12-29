@@ -46,13 +46,13 @@ pub(crate) fn new_color_status_reporter() -> Box<dyn Fn(Status) + Send + Sync> {
 #[allow(unused)]
 pub(crate) fn fastest_config() -> Config {
     Config {
-        resource_dir: "../../../resource/assets/templates".into(),
-        output_dir: "../../../dummy/behavior_gen/output".into(),
+        resource_dir: test_data::TEMPLATES.into(),
+        output_dir: std::path::Path::new(test_data::OUTPUT).join("behavior_gen/output"),
         status_report: None,
         debug: DebugOptions { output_patch_json: false, output_merged_json: false, output_merged_xml: false },
         parser_mode: ParserMode::Strict,
         output_target: OutPutTarget::SkyrimSe,
-        skyrim_data_dir_glob: Some("../../../dummy/fnis_test_mods/*".into()),
+        skyrim_data_dir_glob: Some(test_data::FNIS_MODS_GLOB.into()),
         generate_fnis_esp: true,
         skeleton_arm_fix: true,
         hidden_patches: Default::default(),
@@ -64,14 +64,14 @@ pub(crate) fn fastest_config() -> Config {
 #[allow(unused)]
 pub(crate) fn slow_debug_config() -> Config {
     Config {
-        resource_dir: "../../../resource/assets/templates".into(),
-        output_dir: "../../../dummy/behavior_gen/output".into(),
+        resource_dir: test_data::TEMPLATES.into(),
+        output_dir: std::path::Path::new(test_data::OUTPUT).join("behavior_gen/output"),
         status_report: Some(new_color_status_reporter()), // +2s
         // status_report: None,
         parser_mode: ParserMode::Strict,
         debug: DebugOptions::enable_all(),
         output_target: OutPutTarget::SkyrimSe,
-        skyrim_data_dir_glob: Some("../../../dummy/fnis_test_mods/*".into()),
+        skyrim_data_dir_glob: Some(test_data::FNIS_MODS_GLOB.into()),
         generate_fnis_esp: true,
         skeleton_arm_fix: true,
         hidden_patches: Default::default(),

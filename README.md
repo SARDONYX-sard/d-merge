@@ -236,7 +236,7 @@ d_merge (GPL-3.0-or-later)                          <- crates/gui
   Holds the patch types of `skyrim_anim_data` shared by `behavior_merge` and `fnis_patch_gen`.
 
 - **`behavior_merge`**:
-  This crate depends on `skyrim_anim_data`, `fnis_patch_gen` (GPL-3.0-or-later) and a GPL-licensed template(See `resource` dir). Thus, it is required to be **GPL-3.0-or-later**.
+  This crate depends on `skyrim_anim_data`, `fnis_patch_gen` (GPL-3.0-or-later) and a GPL-licensed template(See `test_data/game` dir). Thus, it is required to be **GPL-3.0-or-later**.
 
 - **`d_merge`** and the GUI crates without a license of their own (`gui_shared`, `page_*`):
   As the GUI that depends on `behavior_merge`, they inherit **GPL-3.0-or-later** through transitive dependency.

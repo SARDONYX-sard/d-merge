@@ -1,10 +1,8 @@
 //! `cargo xtask gen nemesis-indexes`: indexes of `hkbBehaviorGraphStringData` / `hkbBehaviorGraphData`
-//! in each 3rd person template -> `dummy/extracted_indexes.json` (for checking the template tables).
+//! in each 3rd person template -> `test_data/local/output/extracted_indexes.json` (for checking the template tables).
 
-use std::path::Path;
-
-pub(crate) fn run(ws: &Path) -> crate::Result {
-    use std::{collections::BTreeMap, fs};
+pub(crate) fn run() -> crate::Result {
+    use std::collections::BTreeMap;
 
     use behavior_merge_types::template_key::NEMESIS_3RD_PERSON_MAP;
 
@@ -14,12 +12,11 @@ pub(crate) fn run(ws: &Path) -> crate::Result {
         variable_data_index: Option<String>,
     }
 
-    let root_dir = ws.join("resource/assets/templates");
     let mut errors: Vec<String> = Vec::new();
     let mut results: BTreeMap<String, Extracted> = BTreeMap::new();
 
     for key in NEMESIS_3RD_PERSON_MAP.values() {
-        let path = root_dir.join(key).with_extension("hkx");
+        let path = test_data::template(key).with_extension("hkx");
         let file_stem = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
         let mut one_of = |mut names: Vec<String>| {
             if names.len() > 1 {
@@ -41,10 +38,10 @@ pub(crate) fn run(ws: &Path) -> crate::Result {
     }
 
     let json = serde_json::to_string_pretty(&results)?;
-    fs::write(ws.join("dummy/extracted_indexes.json"), json)?;
+    test_data::write_output("extracted_indexes.json", json)?;
 
     if !errors.is_empty() {
-        fs::write(ws.join("dummy/extracted_errors.log"), errors.join("\n"))?;
+        test_data::write_output("extracted_errors.log", errors.join("\n"))?;
     }
     Ok(())
 }

@@ -38,5 +38,8 @@ skyrim_crc           = { workspace = true }
 winnow               = { workspace = true }
 winnow_ext           = { workspace = true } # the place of a parser error
 
+[dev-dependencies]
+test_data = { workspace = true }
+
 [lints]
 workspace = true

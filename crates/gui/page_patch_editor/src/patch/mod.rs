@@ -789,8 +789,7 @@ mod tests {
     #[ignore = "needs the template files of the repository; prints timings"]
     fn time_one_edit() {
         use std::time::Instant;
-        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../resource/assets/templates/meshes/actors/character/behaviors/0_master.hkx");
+        let path = test_data::template("meshes/actors/character/behaviors/0_master.hkx");
         let mut behavior = workspace::Behavior::open(&path).unwrap();
         let largest = behavior.template.iter().max_by_key(|o| o.text.len()).unwrap();
         let (id, text) = (largest.id.to_owned(), largest.text.to_owned());
@@ -844,8 +843,7 @@ mod tests {
         use std::time::{Duration, Instant};
 
         const FRAMES: u16 = 40;
-        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../resource/assets/templates/meshes/actors/character/behaviors/1hm_behavior.hkx");
+        let path = test_data::template("meshes/actors/character/behaviors/1hm_behavior.hkx");
         let template = workspace::Behavior::open(&path).unwrap();
         let object = template.template.iter().find(|object| object.id == "#0087").unwrap();
         let (id, text) = (object.id.to_owned(), object.text.to_owned());
@@ -855,9 +853,9 @@ mod tests {
         for show_preview in [true, false] {
             let mut tool = PatchTool::default();
             if let Ok(selected) = std::env::var("PATCH_EDITOR_MOD") {
-                let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../resource/assets/templates");
+                let root = Path::new(test_data::TEMPLATES);
                 (tool.work.workspace, tool.work.place.mod_code, _) =
-                    Workspace::import(Path::new(&selected), &root).unwrap();
+                    Workspace::import(Path::new(&selected), root).unwrap();
                 let behaviors = &tool.work.workspace.behaviors;
                 tool.sel.active = behaviors.iter().position(|b| b.meshes_path.contains("1hm_behavior")).unwrap();
             } else {
@@ -962,8 +960,8 @@ mod tests {
     #[ignore = "needs a real mod"]
     fn draw_every_changed_object_of_a_real_mod() {
         let selected = std::env::var("PATCH_EDITOR_MOD").unwrap();
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../resource/assets/templates");
-        let (workspace, code, _) = Workspace::import(Path::new(&selected), &root).unwrap();
+        let root = Path::new(test_data::TEMPLATES);
+        let (workspace, code, _) = Workspace::import(Path::new(&selected), root).unwrap();
         let mut tool = PatchTool::default();
         tool.side.read_view(&WorkspaceView { tree_view: true, ..WorkspaceView::default() });
         tool.work.place.loaded_for = Some(code.clone());

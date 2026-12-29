@@ -1,14 +1,13 @@
-//! `cargo xtask gen behavior-table`: FNIS behavior table + templates -> `dummy/behaviors_table.json`.
+//! `cargo xtask gen behavior-table`: FNIS behavior table + templates -> `test_data/local/output/behaviors_table.json`.
 //!
-//! Reads `dummy/debug/FNIS_output/fnis_table.json` (dumped from FNIS) and looks up, in each
+//! Reads `test_data/local/fnis_output/fnis_table.json` (dumped from FNIS) and looks up, in each
 //! template, the indexes `generated_behaviors.rs` needs (root state, string data, ...).
-//! The output is the input of `cargo xtask gen behaviors` (after adding `anim_data_key` by hand).
+//! The output is the input of `cargo xtask gen behaviors` (moved to `test_data/local/fnis_output`, after adding
+//! `anim_data_key` by hand).
 
 use std::path::Path;
 
-pub(crate) fn run(ws: &Path) -> crate::Result {
-    use std::fs;
-
+pub(crate) fn run() -> crate::Result {
     use hkx_io::Value;
     use rayon::prelude::*;
 
@@ -165,14 +164,14 @@ pub(crate) fn run(ws: &Path) -> crate::Result {
         .ok_or_else(|| format!("{}: this is not a behavior graph", master.display()))
     }
 
-    let root_dir = &ws.join("resource/assets/templates/meshes");
+    let root_dir = &test_data::template("meshes");
     let mut errors: Vec<String> = Vec::new();
 
     // -------------------------------
     // Load source json
     // -------------------------------
     let parsed: Root = {
-        let data = std::fs::read_to_string(ws.join("dummy/debug/FNIS_output/fnis_table.json"))?;
+        let data = std::fs::read_to_string(Path::new(test_data::FNIS_OUTPUT).join("fnis_table.json"))?;
         serde_json::from_str(&data)?
     };
 
@@ -190,11 +189,11 @@ pub(crate) fn run(ws: &Path) -> crate::Result {
     // Write outputs
     // -------------------------------
     let json = serde_json::to_string_pretty(&new_root)?;
-    fs::write(ws.join("dummy/behaviors_table.json"), json)?;
+    test_data::write_output("behaviors_table.json", json)?;
 
     if !errors.is_empty() {
         let joined = errors.join("\n");
-        fs::write(ws.join("dummy/behaviors_table_errors.log"), joined)?;
+        test_data::write_output("behaviors_table_errors.log", joined)?;
     }
     Ok(())
 }
