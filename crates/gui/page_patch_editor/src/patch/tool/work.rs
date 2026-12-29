@@ -45,6 +45,17 @@ impl Work {
         source.clone_into(&mut self.place.mod_dir);
     }
 
+    /// The directory of the templates may have changed. What is open stays open, and a user patch that could not be read
+    /// is read again, as that may have been for want of its templates.
+    pub(in crate::patch) fn set_template_dir(&mut self, template_dir: &str) {
+        if self.place.template_dir == template_dir {
+            return;
+        }
+        template_dir.clone_into(&mut self.place.template_dir);
+        self.workspace.move_templates(Path::new(template_dir));
+        self.user_patch_error = None;
+    }
+
     /// The patch page's output directory may have changed: the works are others then. What is open is
     /// saved where it belongs first, and closed.
     pub(in crate::patch) fn set_patch_output(
@@ -95,7 +106,7 @@ impl Work {
                             Ok(work)
                         })
                     }
-                    None => Workspace::load_counted(&root, &code, done),
+                    None => Workspace::load_counted(&root, &code, &templates, done),
                 };
                 let loaded = loaded.and_then(|mut work| {
                     let Some(root) = user_patch_root else { return Ok((work, TakenIn::default())) };

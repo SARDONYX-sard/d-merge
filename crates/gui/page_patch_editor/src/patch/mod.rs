@@ -202,9 +202,7 @@ impl PatchTool {
         keys: &mut keybinding::Keybindings,
     ) {
         self.editor.read_options(editor);
-        if self.work.place.template_dir != paths.template_dir {
-            paths.template_dir.clone_into(&mut self.work.place.template_dir);
-        }
+        self.work.set_template_dir(paths.template_dir);
         self.set_patch_output(paths.patch_output_dir, notify, i18n);
         // The first frame reopens the last work (its cache is found from these two).
         if !self.work.restored {
@@ -547,9 +545,7 @@ impl PatchTool {
         }
 
         let tool = self.user_patch.tool.get_or_insert_with(|| Box::new(Self::for_user_patch(paths)));
-        if tool.work.place.template_dir != paths.template_dir {
-            paths.template_dir.clone_into(&mut tool.work.place.template_dir);
-        }
+        tool.work.set_template_dir(paths.template_dir);
         let shown = tool.editor.shown(&tool.sel);
         tool.work.sync_workspace(shown, notify, i18n);
         tool
@@ -1315,6 +1311,17 @@ mod user_patch_tests {
         assert!(main.user_patch.tool.is_none());
         assert!(!dir.exists());
         assert!(!main.take_user_patch_written());
+    }
+
+    #[test]
+    fn another_template_dir_reads_a_failed_user_patch_again() {
+        let mut tool = PatchTool::for_user_patch(paths("D:/out"));
+        tool.work.user_patch_error = Some("no template".to_owned());
+        tool.work.set_template_dir("");
+        assert!(tool.work.user_patch_error.is_some(), "the same one");
+        tool.work.set_template_dir("D:/templates");
+        assert!(tool.work.user_patch_error.is_none());
+        assert_eq!(tool.work.place.template_dir, "D:/templates");
     }
 
     #[test]

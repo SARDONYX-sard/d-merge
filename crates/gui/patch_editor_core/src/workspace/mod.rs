@@ -8,7 +8,7 @@
 //! ```text
 //! info.ini                      name / author / site
 //! meshes~actors~draugr~behaviors~draugrbehavior.bin/
-//!   template.path               the template xml this behavior was made from
+//!   template.path               the template this behavior was made from: see [`template_of`]
 //!   #0106.xml                   an edited template object (full object text)
 //!   #mymod$0.xml                a new object
 //! ```
@@ -111,13 +111,35 @@ fn kept_template(template: &Path) -> Cow<'_, Path> {
     Cow::Owned(if !hkx.is_file() && xml.is_file() { xml } else { hkx })
 }
 
+/// The template of `kept` (a `template.path`) in the directory of the templates as it is now, `template_root`. `None`:
+/// it has none.
+///
+/// e.g. `D:/new`, `D:/old/meshes/actors/cow/cow.hkx` -> `D:/new/meshes/actors/cow/cow.hkx` (`.xml` if only that is there)
+fn template_in(template_root: &Path, kept: &Path) -> Option<PathBuf> {
+    let parts: Vec<_> = kept.components().collect();
+    let meshes = parts.iter().rposition(|part| part.as_os_str().eq_ignore_ascii_case("meshes"))?;
+    let mut path = template_root.to_path_buf();
+    path.extend(&parts[meshes..]);
+
+    let same = kept_template(&path).into_owned();
+    [same, path.with_extension("hkx"), path.with_extension("xml")].into_iter().find(|path| path.is_file())
+}
+
+/// The template to open for a `template.path`: the one that a merge uses now. The user may have moved the templates
+/// since the work was kept.
+///
+/// If there is none, it is the one that was kept: a template can be picked from anywhere.
+fn template_of<'a>(template_root: &Path, kept: &'a Path) -> Cow<'a, Path> {
+    template_in(template_root, kept).map_or_else(|| kept_template(kept), Cow::Owned)
+}
+
 /// The behavior a work kept in `entry` (`<entry>/template.path` and its objects), counting in `done` its template
 /// and its patch files. `None`: no behavior.
-fn read_cached_behavior(entry: &Path, done: &AtomicUsize) -> Result<Option<Behavior>, String> {
+fn read_cached_behavior(entry: &Path, template_root: &Path, done: &AtomicUsize) -> Result<Option<Behavior>, String> {
     let Ok(template) = std::fs::read_to_string(entry.join("template.path")) else {
         return Ok(None);
     };
-    let mut behavior = Behavior::open(&kept_template(Path::new(template.trim())))?;
+    let mut behavior = Behavior::open(&template_of(template_root, Path::new(template.trim())))?;
     done.fetch_add(1, Ordering::Relaxed);
     behavior.pandora_file = std::fs::read_to_string(entry.join("pandora_file")).ok();
 
@@ -406,14 +428,25 @@ impl Workspace {
     /// A file of the cache could not be read.
     #[cfg(test)]
     pub fn load(root: &Path, code: &str) -> Result<Self, String> {
-        Self::load_counted(root, code, &AtomicUsize::new(0))
+        Self::load_counted(root, code, Path::new(""), &AtomicUsize::new(0))
     }
 
-    /// [`Self::load`], counting the objects read in `done`. See [`Self::import_counted`].
+    /// The templates are in `template_root` from now on: those of the open behaviors that are there too are taken to
+    /// be these. Their text is not read again.
+    pub fn move_templates(&mut self, template_root: &Path) {
+        for behavior in &mut self.behaviors {
+            if let Some(path) = template_in(template_root, &behavior.template_path) {
+                behavior.template_path = path;
+            }
+        }
+    }
+
+    /// [`Self::load`] with the templates of `template_root`, counting the objects read in `done`. See
+    /// [`Self::import_counted`].
     ///
     /// # Errors
     /// See [`Self::load`].
-    pub fn load_counted(root: &Path, code: &str, done: &AtomicUsize) -> Result<Self, String> {
+    pub fn load_counted(root: &Path, code: &str, template_root: &Path, done: &AtomicUsize) -> Result<Self, String> {
         let dir = Self::cache_dir(root, code);
         let mut workspace = Self::default();
         if !dir.is_dir() {
@@ -423,8 +456,10 @@ impl Workspace {
 
         // Each one reads and indexes a whole template: at the same time, in the order of the directory.
         let entries: Vec<PathBuf> = dirs_in(&dir)?.collect();
-        let behaviors: Vec<Option<Behavior>> =
-            entries.par_iter().map(|entry| read_cached_behavior(entry, done)).collect::<Result<_, String>>()?;
+        let behaviors: Vec<Option<Behavior>> = entries
+            .par_iter()
+            .map(|entry| read_cached_behavior(entry, template_root, done))
+            .collect::<Result<_, String>>()?;
         workspace.behaviors = behaviors.into_iter().flatten().collect();
         // A work without the file, from before it existed, has nothing to restore.
         let file = std::fs::read_to_string(dir.join(WORKSPACE_FILE)).unwrap_or_default();
@@ -984,7 +1019,7 @@ mod tests {
         std::fs::write(entry.join("template.path"), meshes.join("x.bin").to_string_lossy().as_bytes()).unwrap();
         std::fs::write(entry.join("#0083.xml"), object).unwrap();
 
-        let behavior = read_cached_behavior(&entry, &AtomicUsize::new(0)).unwrap().unwrap();
+        let behavior = read_cached_behavior(&entry, Path::new(""), &AtomicUsize::new(0)).unwrap().unwrap();
         let not_a_template = Behavior::open(&meshes.join("x.bin"));
         std::fs::remove_dir_all(&dir).unwrap();
 
@@ -992,6 +1027,47 @@ mod tests {
         assert!(behavior.added.is_empty(), "no new object");
         assert_eq!(behavior.template_path, meshes.join("x.xml"));
         assert!(not_a_template.is_err(), "no template without objects");
+    }
+
+    /// The user chose another directory for the templates, and the old one is gone.
+    #[test]
+    fn a_work_opens_the_templates_where_they_are_now() {
+        let dir = std::env::temp_dir().join(format!("d_merge_moved_templates_{}", std::process::id()));
+        let (old, new, caches) = (dir.join("old"), dir.join("new"), dir.join("caches"));
+        let object =
+            "\t\t<hkobject name=\"#0083\" class=\"hkbStateMachine\" signature=\"0x816c1dcb\">\n\t\t</hkobject>\n";
+        let template =
+            format!("<hkpackfile>\n\t<hksection name=\"__data__\">\n{object}\t</hksection>\n</hkpackfile>\n");
+        for root in [&old, &new] {
+            std::fs::create_dir_all(root.join("meshes/actors")).unwrap();
+            std::fs::write(root.join("meshes/actors/x.xml"), &template).unwrap();
+        }
+
+        let mut workspace = Workspace::default();
+        workspace.behaviors.push(Behavior::open(&old.join("meshes/actors/x.xml")).unwrap());
+        workspace.behaviors[0].edits.insert("#0083".to_owned(), "edited\n".to_owned());
+        workspace.save(&caches, "mine").unwrap();
+        let load = |root: &Path| Workspace::load_counted(&caches, "mine", root, &AtomicUsize::new(0));
+
+        let both = load(&new).unwrap().behaviors[0].template_path.clone();
+        let elsewhere = load(&dir.join("none")).unwrap().behaviors[0].template_path.clone();
+        workspace.move_templates(&dir.join("none"));
+        let not_moved = workspace.behaviors[0].template_path.clone();
+        workspace.move_templates(&new);
+        let moved = workspace.behaviors[0].template_path.clone();
+
+        std::fs::remove_dir_all(&old).unwrap();
+        let loaded = load(&new).unwrap();
+        let lost = load(&dir.join("none"));
+        std::fs::remove_dir_all(&dir).unwrap();
+
+        let (old, new) = (old.join("meshes/actors/x.xml"), new.join("meshes/actors/x.xml"));
+        assert_eq!(both, new, "that of the settings comes first");
+        assert_eq!(elsewhere, old, "else the one that was kept");
+        assert_eq!((not_moved, moved), (old, new.clone()));
+        assert_eq!(loaded.behaviors[0].template_path, new);
+        assert_eq!(loaded.behaviors[0].edits.get("#0083").map(String::as_str), Some("edited\n"));
+        assert!(lost.is_err(), "there is none at all");
     }
 
     #[test]
