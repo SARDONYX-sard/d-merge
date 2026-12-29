@@ -208,8 +208,8 @@ mod tests {
     }
 
     /// None if they are not there: they are files of the game (`cargo xtask gen templates`).
-    fn game_templates() -> Option<std::path::PathBuf> {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../resource/assets/templates");
+    fn game_templates() -> Option<&'static Path> {
+        let root = Path::new(test_data::TEMPLATES);
         root.join("meshes/actors/character/characters/defaultmale.hkx").is_file().then_some(root)
     }
 
@@ -217,7 +217,7 @@ mod tests {
     #[test]
     fn the_characters_of_the_character_are_found() {
         let Some(root) = game_templates() else { return };
-        let found = character_templates(&root, "meshes/actors/character");
+        let found = character_templates(root, "meshes/actors/character");
         let names: Vec<String> =
             found.iter().filter_map(|path| path.file_stem()).map(|stem| stem.to_string_lossy().into_owned()).collect();
         assert_eq!(names, ["defaultmale", "defaultfemale"]);
@@ -229,7 +229,7 @@ mod tests {
         let Some(root) = game_templates() else { return };
         let mut workspace = Workspace::default();
         let hkx = [r"meshes\actors\character\animations\Para\Equip.hkx", r"meshes\actors\custom\animations\x.hkx"];
-        let done = workspace.add_animation_names(&root, &hkx, |_| true).unwrap();
+        let done = workspace.add_animation_names(root, &hkx, |_| true).unwrap();
 
         assert_eq!(done.characters, ["defaultmale", "defaultfemale"]);
         assert_eq!(done.no_character, ["meshes/actors/custom"]);

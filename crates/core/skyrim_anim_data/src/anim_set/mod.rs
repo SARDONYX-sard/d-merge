@@ -397,13 +397,17 @@ fn write_sets(sets: &AnimSets<'_>, names: &[Str<'_>], out: &mut String) {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::LazyLock;
+
     use super::*;
 
-    const VANILLA: &str = include_str!("../../../../../resource/xml/templates/meshes/animationsetdatasinglefile.txt");
+    static VANILLA: LazyLock<String> = LazyLock::new(|| {
+        std::fs::read_to_string(test_data::xml_template("meshes/animationsetdatasinglefile.txt")).unwrap()
+    });
 
     #[test]
     fn the_file_of_the_game_stays_the_same() {
-        let anim_set_file = AnimSetFile::parse(VANILLA).unwrap_or_else(|e| panic!("{e}"));
+        let anim_set_file = AnimSetFile::parse(&VANILLA).unwrap_or_else(|e| panic!("{e}"));
         let written = anim_set_file.write(&anim_set_file.project_names(), |_| None).unwrap();
         // `==`: a difference would print all of both.
         assert!(written.lines().eq(VANILLA.lines()));
@@ -411,7 +415,7 @@ mod tests {
 
     #[test]
     fn the_template_is_written_as_it_was_and_so_is_an_opened_project() {
-        let texts = AnimSetFile::parse(VANILLA).unwrap_or_else(|e| panic!("{e}")).to_texts();
+        let texts = AnimSetFile::parse(&VANILLA).unwrap_or_else(|e| panic!("{e}")).to_texts();
         let bytes = Packed { projects: texts.iter().map(|(name, text)| (&**name, &**text)).collect() }.to_bytes();
         let bytes = bytes.unwrap();
         let mut anim_set_file = AnimSetFile::from_packed(&Packed::read(&bytes).unwrap()).unwrap();
@@ -425,7 +429,7 @@ mod tests {
     /// All that tells an entry from the next list is seen from its lines, so the numbers are not needed.
     #[test]
     fn the_sets_of_the_game_are_read_without_the_numbers() {
-        let anim_set_file = AnimSetFile::parse(VANILLA).unwrap_or_else(|e| panic!("{e}"));
+        let anim_set_file = AnimSetFile::parse(&VANILLA).unwrap_or_else(|e| panic!("{e}"));
         for (name, set) in anim_set_file.projects.opened.values().flatten() {
             let mut text = String::new();
             set.write(&mut text);

@@ -162,11 +162,11 @@ mod tests {
         assert!(!is_project_set_list("NemesisData~NemesisProject", "NemesisProject.txt"));
     }
 
-    /// The table against the templates, when they are there: `resource` is a submodule.
+    /// The table against the templates, when they are there: they are in a submodule.
     #[test]
     fn the_table_is_what_the_templates_say() {
-        let templates = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../resource/xml/templates/meshes/");
-        let Ok(anim_set_file) = std::fs::read(format!("{templates}animationsetdatasinglefile.txt")) else { return };
+        let read = |name| std::fs::read(test_data::xml_template(name));
+        let Ok(anim_set_file) = read("meshes/animationsetdatasinglefile.txt") else { return };
         let anim_set_file = String::from_utf8_lossy(&anim_set_file);
         let mut lines = anim_set_file.lines();
         let count: usize = lines.next().unwrap().trim().parse().unwrap();
@@ -175,7 +175,7 @@ mod tests {
         assert_eq!(actual, expected);
 
         // Each is in the list of the clip data too, which `<name>~1` relies on.
-        let anim_data_file = std::fs::read(format!("{templates}animationdatasinglefile.txt")).unwrap();
+        let anim_data_file = read("meshes/animationdatasinglefile.txt").unwrap();
         let anim_data_file = String::from_utf8_lossy(&anim_data_file);
         let mut lines = anim_data_file.lines();
         let count: usize = lines.next().unwrap().trim().parse().unwrap();

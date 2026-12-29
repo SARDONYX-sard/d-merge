@@ -6,7 +6,7 @@
 [files]
 extend-exclude = [
   "CHANGELOG.md", # titles of past commits
-  "resource/", # files of the game
+  "test_data/game/", # files of the game
   "snapshots/", # generated, with names of the game
 ]
 

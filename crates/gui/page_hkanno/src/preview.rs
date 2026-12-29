@@ -15,8 +15,8 @@ use std::{
 };
 
 use fast_hash::HashMap;
+use hkx_io::{Format, hkanno::Hkanno};
 use parking_lot::Mutex;
-use serde_hkx_for_gui::hkanno::{Format, Hkanno};
 
 /// Quiet time after the last edit before the preview is rebuilt.
 const DEBOUNCE: Duration = Duration::from_millis(300);
@@ -55,11 +55,11 @@ impl Preview {
 
     /// Starts/finishes builds. Call every frame while the preview is visible.
     ///
-    /// `hkanno`/`bytes`/`input` describe the current document; `editor_text` is used for the jump map.
+    /// `original`/`bytes`/`input` are of the opened file; `editor_text` has the edited annotations.
     pub(crate) fn poll(
         &mut self,
         ctx: &egui::Context,
-        hkanno: impl FnOnce() -> Hkanno<'static>,
+        original: &Hkanno<'_>,
         bytes: &Arc<Vec<u8>>,
         input: &str,
         editor_text: &str,
@@ -93,13 +93,15 @@ impl Preview {
         let slot = Arc::new(Mutex::new(None));
         self.pending = Some(Arc::clone(&slot));
 
-        let hkanno = hkanno();
+        // Copying the text is cheaper than each annotation, so the thread reads it again.
+        let (header, text) = (original.with_text(""), editor_text.to_owned());
         let bytes = Arc::clone(bytes);
         let input = input.to_string();
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let outcome = hkanno
-                .update_hkx_bytes(&bytes, Format::Xml, std::path::Path::new(&input))
+            let outcome = header
+                .with_text(&text)
+                .apply_to(&bytes, Format::Xml, std::path::Path::new(&input))
                 .map_err(|e| e.to_string())
                 .and_then(|xml| String::from_utf8(xml).map_err(|e| e.to_string()));
             *slot.lock() = Some(outcome);

@@ -33,6 +33,3 @@ workspace = true
 default = ["tracing"]
 # Nothing logs here now; kept as `behavior_merge`'s `tracing` turns it on.
 tracing = []
-
-# See `behavior_merge`'s `ts_serde` feature.
-ts_serde = []

@@ -25,6 +25,7 @@ game_templates       = { workspace = true, optional = true }
 hkx_io               = { workspace = true, optional = true }
 hkxcmd_ids           = { workspace = true, optional = true }
 skyrim_data_dir      = { workspace = true, optional = true }
+test_data            = { workspace = true, optional = true }
 
 [[bin]]
 name = "xtask"
@@ -44,6 +45,7 @@ gen = [
   "dep:rayon",
   "dep:serde",
   "dep:skyrim_data_dir",
+  "dep:test_data",
 ]
 
 [lints]

@@ -2,7 +2,7 @@
 //! that the regenerated patches mean the same edits (and that d-merge's parser accepts them).
 //!
 //! Needs local files: `cargo test -p nemesis_diff -- --ignored`
-//! - `NEMESIS_DIFF_TEMPLATE`: template xml (e.g. `resource/xml/templates/.../draugrbehavior.xml`)
+//! - `NEMESIS_DIFF_TEMPLATE`: template xml (e.g. `test_data/game/xml/templates/.../draugrbehavior.xml`)
 //! - `NEMESIS_DIFF_PATCHES`: the mod's behavior dir (e.g. `.../mod/colisc/draugrbehavior`)
 //! - `NEMESIS_DIFF_CODE`: its mod code (e.g. `colisc`)
 
@@ -82,16 +82,12 @@ fn real_mod_round_trip() {
 }
 
 /// Every anim set patch of a mod (`NEMESIS_DIFF_ANIM_SET_MOD`: `.../mod/<code>/animationsetdatasinglefile`)
-/// matches an anim set of the template (`resource/xml/templates/meshes/animationsetdatasinglefile.txt`),
+/// matches an anim set of the template (`test_data/game/xml/templates/meshes/animationsetdatasinglefile.txt`),
 /// and regenerating its patch gives the same edit.
 #[test]
 #[ignore = "needs local mod files"]
 fn real_anim_set_round_trip() {
-    let template = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../resource/xml/templates/meshes/animationsetdatasinglefile.txt"
-    ))
-    .unwrap();
+    let template = std::fs::read_to_string(test_data::xml_template("meshes/animationsetdatasinglefile.txt")).unwrap();
     let sets = nemesis_diff::anim_set::anim_sets(&template).unwrap();
     let dir = PathBuf::from(std::env::var("NEMESIS_DIFF_ANIM_SET_MOD").unwrap());
     let code = std::env::var("NEMESIS_DIFF_CODE").unwrap();

@@ -41,5 +41,8 @@ skyrim_data_dir      = { workspace = true, features = ["serde"] }
 tracing_rotation     = { workspace = true }
 skyrim_anim_data     = { workspace = true }
 
+[dev-dependencies]
+test_data = { workspace = true }
+
 [lints]
 workspace = true

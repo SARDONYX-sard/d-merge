@@ -6,8 +6,9 @@ use crate::tests::patches_builder::{PatchMapsConfig, build_patch_maps};
 #[tokio::test]
 #[ignore = "local test"]
 async fn merge_test() -> Result<(), Box<dyn std::error::Error>> {
-    std::fs::remove_dir_all("../../../dummy/behavior_gen/output")?; // remove prev output
-    tracing_rotation::global::init("../../../dummy/behavior_gen", "merge_test.log", 5)?;
+    let dir = std::path::Path::new(test_data::OUTPUT).join("behavior_gen");
+    std::fs::remove_dir_all(dir.join("output"))?; // remove prev output
+    tracing_rotation::global::init(dir, "merge_test.log", 5)?;
 
     let patches = build_patch_maps(PatchMapsConfig {
         pattern: "D:/GAME/ModOrganizer Skyrim SE/mods/*",

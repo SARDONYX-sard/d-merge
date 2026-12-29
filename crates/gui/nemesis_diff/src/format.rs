@@ -150,10 +150,9 @@ mod tests {
 
     /// Every object of real templates must come out as it went in.
     #[test]
-    #[ignore = "needs the templates of the repository's resource"]
+    #[ignore = "needs the templates of the repository"]
     fn the_templates_are_formatted_already() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../resource/xml/templates/meshes/actors/character");
+        let root = test_data::xml_template("meshes/actors/character");
         for file in ["behaviors/0_master.xml", "_1stperson/behaviors/0_master.xml", "characters/defaultmale.xml"] {
             let xml = std::fs::read_to_string(root.join(file)).unwrap();
             let objects = crate::objects(&xml);

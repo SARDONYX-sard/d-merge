@@ -10,8 +10,11 @@
 //! Clicking a directory checks/unchecks every file below it.
 //! This avoids keeping directory flags in sync with their children.
 
+use std::path::Path;
+
 use fast_hash::{HashMap, HashSet};
-use serde_hkx_for_gui::DirEntry;
+
+use crate::dir_entry::DirEntry;
 
 /// Loaded tree + user selection. Not persisted (a tree may contain thousands of files).
 #[derive(Default)]
@@ -37,7 +40,7 @@ impl TreeView {
     /// Loads the tree if `roots` changed since the last load.
     ///
     /// # Errors
-    /// Returns the walker errors joined by newlines. The previous tree is kept in that case.
+    /// The roots that could not be read, one per line. The previous tree is kept in that case.
     pub(crate) fn ensure_loaded(&mut self, roots: &[String]) -> Result<(), String> {
         if self.loaded_for.as_deref() == Some(roots) {
             return Ok(());
@@ -45,11 +48,8 @@ impl TreeView {
         // Remember the attempt even on failure, so a broken path is not re-walked every frame.
         self.loaded_for = Some(roots.to_vec());
 
-        // NOTE: Synjiffus on purpose: it runs only when the roots change, and the walker is parallel.
-        let entries = serde_hkx_for_gui::load_dir_node(roots.to_vec())
-            .map_err(|errors| errors.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n"))?;
-
-        self.roots = entries;
+        // Synchronous on purpose: it runs only when the roots change, and reads directories in parallel.
+        self.roots = load_roots(roots)?;
         self.checked.clear();
         self.counts = None;
         self.expanded = self.roots.iter().map(|root| root.path.clone()).collect();
@@ -129,6 +129,18 @@ impl TreeView {
             self.expanded.clear();
         }
     }
+}
+
+/// Loads each root. All errors are told at once, so that the user can fix them at once.
+fn load_roots(roots: &[String]) -> Result<Vec<DirEntry>, String> {
+    let (mut entries, mut errors) = (Vec::with_capacity(roots.len()), Vec::new());
+    for root in roots {
+        match DirEntry::load(Path::new(root)) {
+            Ok(entry) => entries.push(entry),
+            Err(error) => errors.push(format!("{root}: {error}")),
+        }
+    }
+    if errors.is_empty() { Ok(entries) } else { Err(errors.join("\n")) }
 }
 
 /// Visits every file (leaf) below `entry`, including `entry` itself if it is a file.

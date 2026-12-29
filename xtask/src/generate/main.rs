@@ -1,4 +1,4 @@
-//! `cargo xtask gen <what>`: code generated from `resource/` (git submodule) and `xtask/data/`.
+//! `cargo xtask gen <what>`: code generated from `test_data/game/` (git submodule) and `xtask/data/`.
 //!
 //! A separate binary (`xtask-gen`), built only with the `gen` feature; `cargo xtask gen` runs it.
 //! Separate, so that building it never has to replace the running `xtask` executable
@@ -10,7 +10,10 @@ mod behaviors;
 mod nemesis_indexes;
 mod templates;
 
-use std::{path::PathBuf, process::ExitCode};
+use std::{
+    path::{Path, PathBuf},
+    process::ExitCode,
+};
 
 /// Result of a generator. Errors are printed as they are.
 type Result<T = (), E = Box<dyn std::error::Error>> = core::result::Result<T, E>;
@@ -31,19 +34,20 @@ fn run(args: &[String]) -> Result {
     let (what, rest) = args.split_first().ok_or("usage: cargo xtask gen <what> (see `cargo xtask help gen`)")?;
     match what.as_str() {
         "alt-groups" => alt_groups::run(&ws),
-        "behavior-table" => behavior_table::run(&ws),
+        "behavior-table" => behavior_table::run(),
         "behaviors" => {
-            let input = rest.first().map_or_else(|| ws.join("dummy/debug/behaviors_table.json"), |path| ws.join(path));
+            let default = || Path::new(test_data::FNIS_OUTPUT).join("behaviors_table.json");
+            let input = rest.first().map_or_else(default, |path| ws.join(path));
             let output = ws.join("crates/core/fnis_patch_gen/src/generated_behaviors.rs");
             behaviors::run(&input, &output)
         }
-        "nemesis-indexes" => nemesis_indexes::run(&ws),
-        "templates" => templates::run(&ws, rest),
+        "nemesis-indexes" => nemesis_indexes::run(),
+        "templates" => templates::run(rest),
         other => Err(format!("unknown `gen {other}` (see `cargo xtask help gen`)").into()),
     }
 }
 
-/// Reads a behavior or character of `resource/assets/templates`, with the object ids of hkxcmd.
+/// Reads a behavior or character of [`test_data::TEMPLATES`], with the object ids of hkxcmd.
 fn read_template<T>(path: &std::path::Path, f: impl FnOnce(&hkx_io::Document<'_>) -> T) -> Result<T, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     hkx_io::with_document(&bytes, path, |mut document| match hkxcmd_ids::assign_ids(&mut document) {

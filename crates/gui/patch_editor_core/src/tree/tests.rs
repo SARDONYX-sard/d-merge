@@ -6,8 +6,7 @@ use super::*;
 #[test]
 #[ignore = "needs the template files of the repository; prints timings"]
 fn time_the_walk_on_the_largest_template() {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../resource/assets/templates/meshes/actors/character/behaviors/0_master.hkx");
+    let path = test_data::template("meshes/actors/character/behaviors/0_master.hkx");
     let behavior = Behavior::open(&path).unwrap();
 
     let start = std::time::Instant::now();

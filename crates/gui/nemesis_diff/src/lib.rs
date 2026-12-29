@@ -13,7 +13,7 @@
 //!
 //! # Why the template xml (not any hkx)
 //! Object ids (`#0106`) are the identity Nemesis matches on. Re-serializing an hkx numbers objects
-//! differently, so the edited file must be a copy of the template xml (`resource/xml/templates`).
+//! differently, so the edited file must be a copy of the template xml (`test_data/game/xml/templates`).
 //!
 //! # Normalization
 //! d-merge's templates keep pointer arrays on one line (`#0105 #0109 #0107`), Nemesis' on one

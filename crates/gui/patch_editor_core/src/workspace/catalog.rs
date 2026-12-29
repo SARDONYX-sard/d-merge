@@ -14,7 +14,7 @@ use super::{
 
 /// `meshes/` relative, lowercase, `/` separated, `.bin` (what Nemesis / d-merge key templates by).
 ///
-/// e.g. `C:/resource/xml/templates/meshes/actors/Draugr/behaviors/draugrbehavior.xml`
+/// e.g. `C:/xml/templates/meshes/actors/Draugr/behaviors/draugrbehavior.xml`
 /// -> `meshes/actors/draugr/behaviors/draugrbehavior.bin`
 /// A template file found by [`catalog`].
 #[derive(Debug, Clone)]

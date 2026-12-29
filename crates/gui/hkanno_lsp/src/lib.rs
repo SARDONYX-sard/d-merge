@@ -1,7 +1,7 @@
 //! # hkanno_lsp
 //!
 //! Editor language features for the `hkanno` text format
-//! (the human-editable form of Havok animation annotations, see `serde_hkx_for_gui::hkanno`).
+//! (the human-editable form of Havok animation annotations, see `hkx_io::hkanno`).
 //!
 //! This crate is **GUI-agnostic**: it only takes text (+ a cursor) and returns plain data.
 //! The egui editor (`crates/gui/d_merge`) turns that data into colors, popups and underlines.

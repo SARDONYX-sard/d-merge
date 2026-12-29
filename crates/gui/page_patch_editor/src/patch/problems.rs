@@ -424,11 +424,11 @@ mod tests {
     #[ignore = "needs a real mod"]
     fn problems_of_a_real_mod() {
         let selected = std::env::var("PATCH_EDITOR_MOD").unwrap();
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../resource/assets/templates");
+        let root = Path::new(test_data::TEMPLATES);
         let mut work = Work::default();
         let codes = std::fs::read_dir(Path::new(&selected).join("Nemesis_Engine/mod")).unwrap().flatten();
         for code_dir in codes.map(|entry| entry.path()).filter(|path| path.is_dir()) {
-            let Ok((workspace, code, _)) = crate::patch::workspace::Workspace::import(&code_dir, &root) else {
+            let Ok((workspace, code, _)) = crate::patch::workspace::Workspace::import(&code_dir, root) else {
                 continue;
             };
             work.workspace = workspace;

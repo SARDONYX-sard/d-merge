@@ -20,5 +20,8 @@ jwalk        = { workspace = true }
 rayon        = { workspace = true }
 snafu        = { workspace = true }
 
+[dev-dependencies]
+test_data = { workspace = true }
+
 [lints]
 workspace = true

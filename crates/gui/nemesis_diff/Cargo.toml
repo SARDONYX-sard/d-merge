@@ -21,5 +21,8 @@ array_patch = { workspace = true }
 hkx         = { workspace = true }
 hkx_patch   = { workspace = true }
 
+[dev-dependencies]
+test_data = { workspace = true }
+
 [lints]
 workspace = true

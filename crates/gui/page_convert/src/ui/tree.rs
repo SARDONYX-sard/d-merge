@@ -3,17 +3,20 @@
 use egui_widgets::glass::{Checkbox, Icon, MenuItem, frost};
 use fast_hash::{HashMap, HashSet};
 use gui_shared::i18n::{I18nKey, I18nMap};
-use serde_hkx_for_gui::{DirEntry, status::Status};
+use hkx_io::Progress;
 
-use crate::tree::{TreeView, for_each_dir, for_each_file, toggle, visible_rows};
+use crate::{
+    dir_entry::DirEntry,
+    tree::{TreeView, for_each_dir, for_each_file, toggle, visible_rows},
+};
 
 impl TreeView {
-    /// Draws the tree. `status_of` returns the conversion status for a file path.
-    pub(crate) fn ui(&mut self, ui: &mut egui::Ui, i18n: &I18nMap, status_of: &dyn Fn(&str) -> Option<Status>) {
+    /// Draws the tree. `progress_of`: how far the conversion of a file path is.
+    pub(crate) fn ui(&mut self, ui: &mut egui::Ui, i18n: &I18nMap, progress_of: &dyn Fn(&str) -> Option<Progress>) {
         self.counts(); // computed now, so that the rows can read them while editing `checked`
         let Self { roots, checked, expanded, counts, .. } = self;
         let Some(counts) = counts.as_ref() else { return };
-        let mut state = NodeState { i18n, checked, expanded, status_of, counts, checks_changed: false };
+        let mut state = NodeState { i18n, checked, expanded, progress_of, counts, checks_changed: false };
         // Only the rows on screen are laid out: a tree may have thousands of files.
         let rows = visible_rows(roots, state.expanded);
         let row_height = ui.spacing().interact_size.y + 2.0;
@@ -33,7 +36,7 @@ struct NodeState<'a> {
     i18n: &'a I18nMap,
     checked: &'a mut HashSet<String>,
     expanded: &'a mut HashSet<String>,
-    status_of: &'a dyn Fn(&str) -> Option<Status>,
+    progress_of: &'a dyn Fn(&str) -> Option<Progress>,
     /// See `TreeView::counts`.
     counts: &'a HashMap<String, (u32, u32)>,
     /// A box was clicked: the counts must be recomputed.
@@ -98,7 +101,7 @@ fn directory_row(ui: &mut egui::Ui, entry: &DirEntry, state: &mut NodeState) {
     }));
 }
 
-/// `[✔] (status) name`
+/// `[✔] (progress) name`
 fn file_row(ui: &mut egui::Ui, entry: &DirEntry, state: &mut NodeState) {
     // Align with directories, which have an expand button.
     ui.add_space(ui.spacing().interact_size.y);
@@ -108,6 +111,6 @@ fn file_row(ui: &mut egui::Ui, entry: &DirEntry, state: &mut NodeState) {
         toggle(state.checked, &entry.path);
         state.checks_changed = true;
     }
-    super::status_icon(ui, (state.status_of)(&entry.path));
+    super::progress_icon(ui, (state.progress_of)(&entry.path));
     ui.label(&entry.name);
 }

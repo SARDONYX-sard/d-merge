@@ -27,5 +27,8 @@ stdx       = { workspace = true }
 [dev-dependencies]
 pretty_assertions = { workspace = true }
 
+# workspace members
+test_data = { workspace = true }
+
 [lints]
 workspace = true

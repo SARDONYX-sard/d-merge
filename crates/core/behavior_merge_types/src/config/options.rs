@@ -121,7 +121,6 @@ impl fmt::Debug for Config {
 
 /// A group of flags to enable debug output of intermediate files.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-#[cfg_attr(feature = "ts_serde", serde(rename_all = "camelCase"))]
 pub struct DebugOptions {
     /// If true, outputs the raw patch JSON to the `.debug` subdirectory under `<output_dir>/.d_merge`.
     ///
@@ -160,28 +159,21 @@ impl DebugOptions {
     }
 }
 
-/// Output type
-///
-/// - feature = "ts_serde"
-///
-///  ```txt
-///  SkyrimSE | SkyrimLE
-///  ```
+/// The game the output is for.
 #[derive(Debug, Clone, Copy, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum OutPutTarget {
-    /// Amd64
+    /// 64 bit hkx
     #[default]
     #[serde(rename = "SkyrimSE")]
     SkyrimSe,
 
-    /// Win32
+    /// 32 bit hkx
     #[serde(rename = "SkyrimLE")]
     SkyrimLe,
 }
 
 /// Controls how input data is validated and handled when parsing.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[cfg_attr(feature = "ts_serde", serde(rename_all = "camelCase"))]
 pub enum ParserMode {
     /// Requires input data to conform to the expected format.
     ///

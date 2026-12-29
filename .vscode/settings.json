@@ -9,7 +9,7 @@
   "editor.formatOnSave": true,
   "editor.formatOnSaveMode": "file",
   "files.associations": {
-    "**/dummy/mods/**/*.txt": "xml"
+    "**/test_data/local/mods/**/*.txt": "xml"
   },
   "files.exclude": {
     ".swc": true
@@ -23,8 +23,7 @@
   "json.schemas": [
     {
       "fileMatch": [
-        "/dummy/convert/input/*.json",
-        "/dummy/behavior_gen/output/.d_merge/.debug/meshes/**/*.json"
+        "/test_data/local/output/behavior_gen/output/.d_merge/.debug/meshes/**/*.json"
       ],
       "url": "https://github.com/SARDONYX-sard/serde-hkx/raw/refs/tags/1.0.0/assets/serde_hkx_schema.json"
     }

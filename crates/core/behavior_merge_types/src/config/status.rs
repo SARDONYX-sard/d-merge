@@ -6,8 +6,7 @@ pub type StatusReporterFn = Option<Box<dyn Fn(Status) + Send + Sync>>;
 ///
 /// This enum is used to track and report the current state of an ongoing process, such as
 /// reading templates, applying patches, generating files, or completing the task.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-#[cfg_attr(feature = "ts_serde", serde(tag = "type", content = "content"))]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Status {
     /// Status when generating FNIS patches.
     GeneratingFnisPatches {
@@ -70,23 +69,5 @@ impl fmt::Display for Status {
             Self::Done => write!(f, "[5/5] Done."),
             Self::Error(msg) => write!(f, "[Error] {msg}"),
         }
-    }
-}
-
-#[cfg(feature = "ts_serde")]
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[cfg(feature = "ts_serde")]
-    #[test]
-    fn serialize_status() {
-        let status = Status::Error("Error message".to_string());
-        let serialized = sonic_rs::to_string(&status).unwrap();
-        assert_eq!(serialized, r#"{"type":"Error","content":"Error message"}"#);
-
-        let status = Status::ReadingPatches { index: 0, total: 100, files: 7 };
-        let serialized = sonic_rs::to_string(&status).unwrap();
-        assert_eq!(serialized, r#"{"type":"ReadingPatches","content":{"index":0,"total":100,"files":7}}"#);
     }
 }

@@ -1539,7 +1539,7 @@ mod tests {
         let patches = behavior_merge::PatchMaps { nemesis_entries, fnis_entries: Default::default() };
         let collector = Arc::new(Collector::new(&scanned));
         let config = behavior_merge::Config {
-            resource_dir: concat!(env!("CARGO_MANIFEST_DIR"), "/../../../resource/assets/templates").into(),
+            resource_dir: test_data::TEMPLATES.into(),
             output_dir: output.into(),
             output_target: behavior_merge::OutPutTarget::SkyrimSe,
             status_report: None,

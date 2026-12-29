@@ -1,4 +1,4 @@
-//! `cargo xtask gen templates`: the archives of Skyrim SE -> `resource/assets/templates`, for tests and for running
+//! `cargo xtask gen templates`: the archives of Skyrim SE -> [`test_data::TEMPLATES`], for tests and for running
 //! d-merge from the repository: the behaviors (`.hkx`) and the animation data (`.bin`). The app does it for its users.
 //! See [`game_templates`].
 //!
@@ -17,24 +17,24 @@ use rayon::iter::ParallelIterator as _;
 
 use crate::Result;
 
-pub(crate) fn run(ws: &Path, args: &[String]) -> Result {
+pub(crate) fn run(args: &[String]) -> Result {
     let Options { check, data_dir } = Options::parse(args)?;
-    let templates_dir = ws.join("resource/assets/templates");
+    let templates_dir = Path::new(test_data::TEMPLATES);
     let data_dir = data_dir.map_or_else(installed_data_dir, Ok)?;
     println!("from {}", data_dir.display());
     let game = Game::open(&data_dir)?;
 
-    let changed = changed_templates(&templates_dir, &game)?;
+    let changed = changed_templates(templates_dir, &game)?;
     for name in &changed {
         println!("changed: {name}");
     }
-    let unlisted = unlisted_templates(&templates_dir)?;
+    let unlisted = unlisted_templates(templates_dir)?;
     for name in &unlisted {
         println!("not in names.rs: {name}");
     }
 
     if !check {
-        game_templates::make(&game, &changed, &templates_dir, &AtomicUsize::new(0))?;
+        game_templates::make(&game, &changed, templates_dir, &AtomicUsize::new(0))?;
     }
     println!("{} templates, {} changed, {} not listed", game_templates::COUNT, changed.len(), unlisted.len());
 

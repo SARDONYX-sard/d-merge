@@ -412,7 +412,8 @@ mod tests {
     async fn test_collect_fnis_injection() {
         use crate::generated_behaviors::HUMANOID;
 
-        let input = "../../../dummy/fnis_test_mods/FNIS Flyer SE 7.0/Data/Meshes/actors/character/animations/FNISFlyer";
+        let input = std::path::Path::new(test_data::FNIS_MODS)
+            .join("FNIS Flyer SE 7.0/Meshes/actors/character/animations/FNISFlyer");
         let behavior_entry = HUMANOID.get("character").unwrap();
         let res = collect_fnis_injection(input, behavior_entry, "FNISFlyer", 0).await.unwrap_or_else(|e| panic!("{e}"));
         dbg!(res);

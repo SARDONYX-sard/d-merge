@@ -293,15 +293,13 @@ mod tests {
     #[tokio::test]
     #[ignore = "local only"]
     async fn test_parse_relative_path() {
-        let output_path = "../../../dummy/debug/collect_all_fnis_injections.log";
-
         let fnis_entries = ["BiS_WashMe", "FNISFlyer", "FNISZoo", "XPMSE", "TKDodge"]
             .into_par_iter()
             .enumerate()
             .map(|(idx, namespace)| (namespace.to_string(), idx))
             .collect();
-        let res = collect_all_fnis_injections("../../../dummy/fnis_test_mods/*", &fnis_entries).await;
+        let res = collect_all_fnis_injections(test_data::FNIS_MODS_GLOB, &fnis_entries).await;
 
-        std::fs::write(output_path, format!("{res:#?}")).unwrap();
+        test_data::write_output("collect_all_fnis_injections.log", format!("{res:#?}")).unwrap();
     }
 }

@@ -3,8 +3,8 @@
 *.pem
 *.log
 
-# Test
-dummy/
+# Test: see `test_data/src/lib.rs`
+/test_data/local/
 
 # Release artifacts (see `.github/actions/setup-release`)
 build/
@@ -17,7 +17,5 @@ node_modules/
 
 # Rust build cache
 **/target
-
-/resource/*
 
 **/.d_merge/
