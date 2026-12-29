@@ -144,16 +144,14 @@ impl<N: Copy + Eq + std::hash::Hash + std::fmt::Debug> Picker<N> {
             return None;
         }
         let height = ui.spacing().button_padding.y.mul_add(2.0, ui.text_style_height(&egui::TextStyle::Button));
-        let mut scroll = egui::ScrollArea::vertical().max_height(MAX_HEIGHT).auto_shrink([false, true]);
-        if std::mem::take(&mut self.follow) {
-            // Only the rows in view are drawn: the one selected by a key is scrolled to by its place,
-            // in the middle.
-            #[expect(clippy::cast_precision_loss, reason = "a list of nodes")]
-            let top = self.selected as f32 * (height + ui.spacing().item_spacing.y);
-            scroll = scroll.vertical_scroll_offset((top - MAX_HEIGHT / 2.0).max(0.0));
-        }
+        let area = egui::ScrollArea::vertical().max_height(MAX_HEIGHT).auto_shrink([false, true]);
+        // Only the rows in view are drawn: the one selected by a key is scrolled to by its place, in
+        // the middle.
+        let sizes = (height, ui.spacing().item_spacing.y);
+        let offset = std::mem::take(&mut self.follow)
+            .then(|| egui_widgets::scroll::centered_offset(self.selected, sizes, shown.len(), MAX_HEIGHT));
         let mut clicked = None;
-        scroll.show_rows(ui, height, shown.len(), |ui, rows| {
+        let draw = |ui: &mut egui::Ui, rows: std::ops::Range<usize>| {
             ui.with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| {
                 for at in rows {
                     let card = source.card(shown[at]);
@@ -165,7 +163,8 @@ impl<N: Copy + Eq + std::hash::Hash + std::fmt::Debug> Picker<N> {
                     }
                 }
             });
-        });
+        };
+        egui_widgets::scroll::show_at(ui, area, offset, |ui, area| area.show_rows(ui, height, shown.len(), draw));
         clicked
     }
 }

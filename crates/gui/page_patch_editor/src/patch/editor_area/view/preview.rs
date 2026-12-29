@@ -59,24 +59,24 @@ pub(super) fn lines_ui(
     let offset = |top: f32| top.clamp(0.0, max_offset);
     // Per object, as the editor's: one object's place, past another's end, would spring back slowly.
     let id_salt = ("patch_preview_scroll", object);
-    let mut scroll = egui::ScrollArea::both().id_salt(id_salt).auto_shrink(false);
-    // Shorter since it was scrolled (e.g., an edit took lines away): at its end at once.
-    let scrolled = egui::scroll_area::State::load(ui.ctx(), ui.make_persistent_id(id_salt));
-    if scrolled.is_some_and(|state| state.unclamped_offset().y > max_offset) {
-        scroll = scroll.vertical_scroll_offset(max_offset);
-    }
-    if let Some(row) = preview.take_followed_scroll() {
-        scroll = scroll.vertical_scroll_offset(offset(row_top(row) - view_height / 2.0));
-    }
-    // After the line above: ▲ / ▼ was asked for last, so it wins. The `OPEN` line lands at the top.
-    if let Some(row) = preview.take_scroll_row() {
-        scroll = scroll.vertical_scroll_offset(offset(row_top(row)));
-    }
+    let area = egui::ScrollArea::both().id_salt(id_salt).auto_shrink(false);
+    let jump = {
+        // Shorter since it was scrolled (e.g., an edit took lines away): at its end at once.
+        let scrolled = egui::scroll_area::State::load(ui.ctx(), ui.make_persistent_id(id_salt));
+        let end = scrolled.is_some_and(|state| state.unclamped_offset().y > max_offset).then_some(max_offset);
+
+        let followed = preview.take_followed_scroll().map(|row| offset(row_top(row) - view_height / 2.0));
+        // The `OPEN` line lands at the top.
+        let asked = preview.take_scroll_row().map(|row| offset(row_top(row)));
+
+        // ▲ / ▼ was asked for last, so it wins.
+        asked.or(followed).or(end)
+    };
     let followed = preview.followed_row();
 
     let current = preview.current;
     let mut event = None;
-    let shown = scroll.show_rows(ui, row_height, preview.lines().len(), |ui, range| {
+    let draw = |ui: &mut egui::Ui, range: std::ops::Range<usize>| {
         let first_row = range.start;
         for (i, (kind, text)) in preview.lines()[range].iter().enumerate() {
             let size = egui::vec2(ui.available_width().max(content_width), row_height);
@@ -110,7 +110,9 @@ pub(super) fn lines_ui(
                 ui.painter().galley(top, galley, ui.visuals().text_color());
             }
         }
-    });
+    };
+    let count = preview.lines().len();
+    let shown = egui_widgets::scroll::show_at(ui, area, jump, |ui, area| area.show_rows(ui, row_height, count, draw));
     ui.data_mut(|data| data.insert_temp(view_key, shown.inner_rect.height()));
     event
 }

@@ -41,12 +41,13 @@ pub(super) fn show(
 ) -> Shown {
     let height = row_height(ui);
     let spacing = ui.spacing().item_spacing.y;
-    let scroll = egui::ScrollArea::vertical().id_salt("nemesis_tree").auto_shrink(false);
-    let scroll = scrolled(scroll, state, (height, spacing));
+    let area = egui::ScrollArea::vertical().id_salt("nemesis_tree").auto_shrink(false);
+    // The requested row comes into view below its pinned parents.
+    let offset = state.scroll_to.take().and_then(|row| state.offset_for(row, (height, spacing), MAX_STICKY));
 
     let mut event = None;
     let guides = state.active_guides();
-    let output = scroll.show_rows(ui, height, state.rows().len(), |ui, range| {
+    let draw = |ui: &mut egui::Ui, range: std::ops::Range<usize>| {
         for index in range {
             let row = state.rows()[index];
             let is_selected = selected == Some(graph.id(row.node));
@@ -59,22 +60,13 @@ pub(super) fn show(
                 event = Some(clicked);
             }
         }
-    });
+    };
+    let count = state.rows().len();
+    let output = egui_widgets::scroll::show_at(ui, area, offset, |ui, area| area.show_rows(ui, height, count, draw));
 
     state.scroll.note(&output);
 
     Shown { event, view: output.inner_rect, step: height + spacing }
-}
-
-/// Scroll the requested row into view below its pinned parents.
-fn scrolled(mut scroll: egui::ScrollArea, state: &mut TreeState, sizes: (f32, f32)) -> egui::ScrollArea {
-    let Some(row) = state.scroll_to.take() else { return scroll };
-
-    if let Some(offset) = state.offset_for(row, sizes, MAX_STICKY) {
-        scroll = scroll.vertical_scroll_offset(offset);
-    }
-
-    scroll
 }
 
 /// One row: its indent, `▶` / `▼`, and the object. Returns what a click on it asked for.

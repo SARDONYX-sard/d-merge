@@ -24,3 +24,10 @@ arithmetic-side-effects-allowed = [
   "egui::Rect",
   "egui::Vec2",
 ]
+
+# A jump by these bounces when rows were just added, even within the end: egui springs back to the end
+# of the last frame.
+disallowed-methods = [
+  { path = "egui::ScrollArea::scroll_offset", reason = "bounces; use `egui_widgets::scroll::show_at`" },
+  { path = "egui::ScrollArea::vertical_scroll_offset", reason = "bounces; use `egui_widgets::scroll::show_at`" },
+]

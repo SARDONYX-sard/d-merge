@@ -121,14 +121,12 @@ pub(super) fn show(
     input: &ListInput<'_>,
 ) -> (Option<AnimEvent>, ListScroll) {
     let height = row_height(ui);
-    let mut scroll = egui::ScrollArea::vertical().auto_shrink(false);
+    let area = egui::ScrollArea::vertical().auto_shrink(false);
     let sizes = (height, ui.spacing().item_spacing.y);
-    if let Some(offset) = input.scroll_to.and_then(|at| offset_to_show(at, sizes, rows.len(), input.scroll, 0)) {
-        scroll = scroll.vertical_scroll_offset(offset);
-    }
+    let offset = input.scroll_to.and_then(|at| offset_to_show(at, sizes, rows.len(), input.scroll, 0));
 
     let mut event = None;
-    let output = scroll.show_rows(ui, height, rows.len(), |ui, range| {
+    let draw = |ui: &mut egui::Ui, range: std::ops::Range<usize>| {
         for index in range {
             // The keyboard's row has a frame, as in the object tree.
             if input.cursor == Some(index) {
@@ -139,7 +137,9 @@ pub(super) fn show(
                 event = Some(asked);
             }
         }
-    });
+    };
+    let output =
+        egui_widgets::scroll::show_at(ui, area, offset, |ui, area| area.show_rows(ui, height, rows.len(), draw));
 
     let mut now = input.scroll;
     now.note(&output);

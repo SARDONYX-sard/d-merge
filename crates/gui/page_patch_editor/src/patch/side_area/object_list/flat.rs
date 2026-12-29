@@ -37,21 +37,21 @@ pub(super) fn show(
     let height = row_height(ui);
     // Up and down only, as VS Code's: the rows are cut with `…`. (Sideways, its width changed with the
     // rows drawn, and the scroll bars came and went.)
-    let mut area = egui::ScrollArea::vertical().auto_shrink(false);
+    let area = egui::ScrollArea::vertical().auto_shrink(false);
     let sizes = (height, ui.spacing().item_spacing.y);
-    if let Some(offset) = scroll_to.and_then(|at| offset_to_show(at, sizes, rows.len(), scroll, 0)) {
-        area = area.vertical_scroll_offset(offset);
-    }
+    let offset = scroll_to.and_then(|at| offset_to_show(at, sizes, rows.len(), scroll, 0));
 
     let mut event = None;
-    let output = area.show_rows(ui, height, rows.len(), |ui, range| {
+    let draw = |ui: &mut egui::Ui, range: std::ops::Range<usize>| {
         for &node in &rows[range] {
             let is_selected = selected == Some(graph.id(node));
             if let Some(asked) = row_ui(ui, i18n, graph, node, (height, is_selected), uncommitted) {
                 event = Some(asked);
             }
         }
-    });
+    };
+    let output =
+        egui_widgets::scroll::show_at(ui, area, offset, |ui, area| area.show_rows(ui, height, rows.len(), draw));
 
     let mut now = scroll;
     now.note(&output);
