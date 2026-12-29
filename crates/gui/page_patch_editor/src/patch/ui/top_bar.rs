@@ -98,6 +98,16 @@ pub(in crate::patch) enum BarDone {
     Reload,
 }
 
+/// `>` or `v`: folds a part of the page, or opens it again. The caller does it on a click.
+pub(super) fn fold_button(ui: &mut egui::Ui, i18n: &I18nMap, is_open: bool) -> egui::Response {
+    let (chevron, hover) = if is_open {
+        (Icon::ChevronDown, I18nKey::CollapseButton)
+    } else {
+        (Icon::ChevronRight, I18nKey::ExpandButton)
+    };
+    ui.add(Button::new("").glyph(chevron).small()).on_hover_text(i18n.t(hover))
+}
+
 /// The one line, and the details if unfolded.
 pub(in crate::patch) fn project_bar(
     ui: &mut egui::Ui,
@@ -108,8 +118,7 @@ pub(in crate::patch) fn project_bar(
     let mut asks = Vec::new();
     ui.horizontal(|ui| {
         asks.extend(file_menu(ui, i18n, &work.recent));
-        let chevron = if panels.project_open { Icon::ChevronDown } else { Icon::ChevronRight };
-        let mut toggle = ui.add(Button::new("").glyph(chevron).small()).clicked();
+        let mut toggle = fold_button(ui, i18n, panels.project_open).clicked();
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let ready = !work.place.output.trim().is_empty() && !work.workspace.behaviors.is_empty();

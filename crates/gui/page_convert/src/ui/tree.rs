@@ -1,18 +1,19 @@
 //! Draws the checkbox tree. The check state model is in [`crate::tree`].
 
-use egui_widgets::glass::Checkbox;
+use egui_widgets::glass::{Checkbox, Icon, MenuItem, frost};
 use fast_hash::{HashMap, HashSet};
+use gui_shared::i18n::{I18nKey, I18nMap};
 use serde_hkx_for_gui::{DirEntry, status::Status};
 
 use crate::tree::{TreeView, for_each_dir, for_each_file, toggle, visible_rows};
 
 impl TreeView {
     /// Draws the tree. `status_of` returns the conversion status for a file path.
-    pub(crate) fn ui(&mut self, ui: &mut egui::Ui, status_of: &dyn Fn(&str) -> Option<Status>) {
+    pub(crate) fn ui(&mut self, ui: &mut egui::Ui, i18n: &I18nMap, status_of: &dyn Fn(&str) -> Option<Status>) {
         self.counts(); // computed now, so that the rows can read them while editing `checked`
         let Self { roots, checked, expanded, counts, .. } = self;
         let Some(counts) = counts.as_ref() else { return };
-        let mut state = NodeState { checked, expanded, status_of, counts, checks_changed: false };
+        let mut state = NodeState { i18n, checked, expanded, status_of, counts, checks_changed: false };
         // Only the rows on screen are laid out: a tree may have thousands of files.
         let rows = visible_rows(roots, state.expanded);
         let row_height = ui.spacing().interact_size.y + 2.0;
@@ -29,6 +30,7 @@ impl TreeView {
 
 /// Mutable pieces needed while drawing nodes recursively.
 struct NodeState<'a> {
+    i18n: &'a I18nMap,
     checked: &'a mut HashSet<String>,
     expanded: &'a mut HashSet<String>,
     status_of: &'a dyn Fn(&str) -> Option<Status>,
@@ -77,9 +79,13 @@ fn directory_row(ui: &mut egui::Ui, entry: &DirEntry, state: &mut NodeState) {
         });
     }
     // Right click: open / close this directory and everything below it.
-    ui.label(&entry.name).context_menu(egui_widgets::glass::frost::menu_contents(|ui| {
-        for (open, label) in [(true, "⊞ Expand all below"), (false, "⊟ Collapse all below")] {
-            if ui.add(egui_widgets::glass::MenuItem::new(label)).clicked() {
+    ui.label(&entry.name).context_menu(frost::menu_contents(|ui| {
+        let items = [
+            (true, I18nKey::ExpandAllBelow, Icon::ChevronsUpDown),
+            (false, I18nKey::CollapseAllBelow, Icon::ChevronsDownUp),
+        ];
+        for (open, label, icon) in items {
+            if ui.add(MenuItem::new(state.i18n.t(label)).glyph(icon)).clicked() {
                 for_each_dir(entry, &mut |dir| {
                     if open {
                         state.expanded.insert(dir.path.clone());

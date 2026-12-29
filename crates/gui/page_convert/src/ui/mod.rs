@@ -155,7 +155,7 @@ impl ConvertPage {
                         .inner
                     });
                     ui.separator();
-                    self.tree.ui(ui, &|path| task.status_of(path));
+                    self.tree.ui(ui, ctx.i18n, &|path| task.status_of(path));
                 }
                 SelectionType::Files | SelectionType::Dir => {
                     egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {

@@ -1,18 +1,22 @@
-//! What is above the mod list: what is changed often, and the directories. The rest is in the popup of `Options`.
+//! What is above the mod list: what is changed often, and the directories. Below them are the options.
 //!
 //! ```text
 //!    Skyrim
-//! 📂 D:\mods\*   [Select] | Mode: (VFS) (Manual) | Output: [SE ▼]  [⚙ Options 6/7 ▼]
+//! 📂 D:\mods\*   [Select] | Mode: (VFS) (Manual) | Output: [SE ▼]
 //!    ──────────
 //!    Output
 //! 📂 D:\out                                                                 [Select]
 //!    ────────────────────────────────────────────────────────────────────
+//! ([Expand]|Collapse) | Parser: (Strict|Lenient) | ☑ FNIS.esp ☑ Arm fix .. | ☑ Auto run
 //! ```
+//! [`OptionsView::Collapsed`]: they are in the popup of a button after `Output`, from top to bottom.
 //! ```text
-//! ┌ options ────────┐
-//! │ (Strict|Lenient)│
-//! │ ☑ FNIS.esp      │
-//! └─────────────────┘
+//!       [⚙ Options 6/7 ▼]
+//! ┌─────────────────────┐
+//! │ (Expand|[Collapse]) │
+//! │ (Strict|Lenient)    │
+//! │ ☑ FNIS.esp ..       │
+//! └─────────────────────┘
 //! ```
 //! In a narrow window the Skyrim directory has a row of its own, and the choices are below the directories.
 
@@ -25,7 +29,10 @@ use gui_shared::{
     i18n::I18nKey,
     settings::{
         DataMode,
-        pages::patch::behavior::{BehaviorSettings, ParserMode},
+        pages::patch::{
+            OptionsView,
+            behavior::{BehaviorSettings, ParserMode},
+        },
     },
 };
 
@@ -79,6 +86,11 @@ impl PatchView<'_> {
                 })
             };
 
+            if self.ctx.settings.options_view == OptionsView::Expanded {
+                ui.add_space(3.0);
+                self.ui_options_row(ui);
+            }
+
             if last_width != Some(width.inner) {
                 ui.data_mut(|data| data.insert_temp(width_id, width.inner));
                 ui.ctx().request_discard("the width of the choices above the mod list changed");
@@ -87,14 +99,18 @@ impl PatchView<'_> {
     }
 
     /// `Mode: (VFS) (Manual)  Output: [SE ▼]  [⚙ Options 6/7 ▼]`. Returns the width.
+    ///
+    /// Without the button while the options are in [`Self::ui_options_row`].
     fn ui_choices(&mut self, ui: &mut egui::Ui) -> f32 {
         let left = ui.cursor().left();
         self.ui_execution_mode(ui);
         ui.separator();
         self.ui_target_runtime_box(ui);
 
-        let options = self.options_button();
-        self.ui_options(ui, options).rect.right() - left
+        if self.ctx.settings.options_view == OptionsView::Collapsed {
+            self.ui_options_popup(ui);
+        }
+        ui.cursor().left() - ui.spacing().item_spacing.x - left
     }
 
     /// At the first frame: finds the Skyrim directory of the VFS mode if there is none, and reads the mod list.
@@ -126,15 +142,39 @@ impl PatchView<'_> {
         .min_size(PathRow::BUTTON_SIZE.into())
     }
 
-    fn ui_options(&mut self, ui: &mut egui::Ui, button: Button) -> egui::Response {
+    fn ui_options_popup(&mut self, ui: &mut egui::Ui) {
+        let button = self.options_button();
         let button = ui.add(button);
         let mut is_open = self.page.popups.options;
-        popups::below(&button, &mut is_open, |ui| {
-            self.ui_parser_mode(ui);
-            self.ui_behavior_options(ui);
+        popups::below(&button, &mut is_open, |ui| self.ui_options(ui));
+        // Once they are in the row, the popup is not to be open when they come back from it.
+        self.page.popups.options = is_open && self.ctx.settings.options_view == OptionsView::Collapsed;
+    }
+
+    /// The options in as many lines as they need.
+    fn ui_options_row(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal_wrapped(|ui| {
+            ui.set_row_height(PathRow::BUTTON_SIZE[1]);
+            self.ui_options(ui);
         });
-        self.page.popups.options = is_open;
-        button
+    }
+
+    /// The same in the popup, from top to bottom, and in the row, from left to right.
+    fn ui_options(&mut self, ui: &mut egui::Ui) {
+        self.ui_options_view(ui);
+        ui.separator();
+        self.ui_parser_mode(ui);
+        self.ui_behavior_options(ui);
+    }
+
+    /// `([Expand]|Collapse)`. The first one, so that it stays in its place however the row is wrapped.
+    fn ui_options_view(&mut self, ui: &mut egui::Ui) {
+        let i18n = self.ctx.i18n;
+        let views = [
+            (OptionsView::Expanded, i18n.t(I18nKey::ExpandButton)),
+            (OptionsView::Collapsed, i18n.t(I18nKey::CollapseButton)),
+        ];
+        tabs(ui, &mut self.ctx.settings.options_view, views);
     }
 
     fn ui_execution_mode(&mut self, ui: &mut egui::Ui) {
@@ -209,7 +249,7 @@ impl PatchView<'_> {
         for group in option_groups(&mut self.ctx.settings.behavior) {
             ui.separator();
             for (value, label, hover) in group {
-                ui.add(Checkbox::new(value, self.ctx.i18n.t(label))).on_hover_markdown(self.ctx.i18n.t(hover));
+                checkbox(ui, value, self.ctx.i18n.t(label)).on_hover_markdown(self.ctx.i18n.t(hover));
             }
         }
     }
@@ -247,6 +287,21 @@ impl PatchView<'_> {
             self.ctx.notify.error(err);
         }
     }
+}
+
+/// In a wrapped row: on the next line if this one has no room for it.
+///
+/// [`Checkbox`] draws in a [`egui::Ui`] of its own, which egui does not move to the next line: its text would be broken.
+fn checkbox(ui: &mut egui::Ui, value: &mut bool, label: &str) -> egui::Response {
+    if ui.layout().is_horizontal() {
+        let text = egui::WidgetText::from(label);
+        let text = text.into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Button);
+        let width = ui.spacing().icon_width + ui.spacing().icon_spacing + text.size().x;
+        if width > ui.available_size_before_wrap().x {
+            ui.end_row();
+        }
+    }
+    ui.add(Checkbox::new(value, label))
 }
 
 /// A check box: its value, its label and its hover.

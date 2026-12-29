@@ -64,8 +64,7 @@ pub(in crate::patch) fn ref_mods_row(
 
     ui.horizontal(|ui| {
         let count = listed.len();
-        let chevron = if open { Icon::ChevronDown } else { Icon::ChevronRight };
-        if count > 0 && ui.add(Button::new("").glyph(chevron).small()).clicked() {
+        if count > 0 && super::top_bar::fold_button(ui, i18n, open).clicked() {
             open = !open;
             ui.data_mut(|data| data.insert_persisted(id, open));
         }

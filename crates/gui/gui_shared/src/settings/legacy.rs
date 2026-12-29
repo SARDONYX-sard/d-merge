@@ -8,7 +8,7 @@ use crate::{
         pages::{
             convert::ConvertSettings,
             hkanno::HkannoSettings,
-            patch::{PatchSettings, behavior::ParserMode, mod_item::ModItem, mod_list::SortColumn},
+            patch::{OptionsView, PatchSettings, behavior::ParserMode, mod_item::ModItem, mod_list::SortColumn},
             patch_editor::PatchEditorSettings,
         },
         ui::{
@@ -201,6 +201,7 @@ impl From<v2::Settings> for Settings {
                 patch: PatchSettings {
                     behavior: old.behavior,
                     view_state: old.ui.mod_list,
+                    options_view: OptionsView::default(),
                     pandora: PandoraSupportSettings::default(),
                     vfs: old.vfs,
                     manual: old.manual,

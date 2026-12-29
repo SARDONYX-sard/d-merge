@@ -304,7 +304,7 @@ fn details_panel(
     if *folded {
         let strip = egui::Panel::right("graph_details_folded").resizable(false).exact_size(28.0);
         strip.show(ui, |ui| {
-            if icon_button(ui, Icon::ChevronLeft).on_hover_text(i18n.t(I18nKey::GraphDetailsShowHover)).clicked() {
+            if icon_button(ui, Icon::ChevronLeft).on_hover_text(i18n.t(I18nKey::ExpandButton)).clicked() {
                 *folded = false;
             }
         });
@@ -321,19 +321,17 @@ fn details_panel(
                 ui.horizontal(|ui| {
                     ui.strong(i18n.t(I18nKey::GraphDetailsLabel));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if icon_button(ui, Icon::ChevronRight)
-                            .on_hover_text(i18n.t(I18nKey::GraphDetailsHideHover))
-                            .clicked()
+                        if icon_button(ui, Icon::ChevronRight).on_hover_text(i18n.t(I18nKey::CollapseButton)).clicked()
                         {
                             *folded = true;
                         }
                         ui.separator();
                         let collapse = icon_button(ui, Icon::ChevronsDownUp);
-                        if collapse.on_hover_text(i18n.t(I18nKey::GraphDetailsCollapseHover)).clicked() {
+                        if collapse.on_hover_text(i18n.t(I18nKey::CollapseAllButton)).clicked() {
                             open_all = Some(false);
                         }
                         if icon_button(ui, Icon::ChevronsUpDown)
-                            .on_hover_text(i18n.t(I18nKey::GraphDetailsExpandHover))
+                            .on_hover_text(i18n.t(I18nKey::ExpandAllButton))
                             .clicked()
                         {
                             open_all = Some(true);

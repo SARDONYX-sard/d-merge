@@ -366,6 +366,9 @@ pub enum I18nKey {
     /// Collapse all
     CollapseAllButton,
 
+    /// Collapse
+    CollapseButton,
+
     /// ID
     ColumnId,
 
@@ -708,6 +711,9 @@ pub enum I18nKey {
     /// Expand all
     ExpandAllButton,
 
+    /// Expand
+    ExpandButton,
+
     /// Focus Object Tree
     ExplorerFocusTree,
 
@@ -867,20 +873,8 @@ pub enum I18nKey {
     /// How many layers right of the open object are shown
     GraphDepthHover,
 
-    /// Collapse all
-    GraphDetailsCollapseHover,
-
-    /// Expand all
-    GraphDetailsExpandHover,
-
-    /// Hide the details
-    GraphDetailsHideHover,
-
     /// Details
     GraphDetailsLabel,
-
-    /// Show the details
-    GraphDetailsShowHover,
 
     /// Disconnect
     GraphDisconnectLabel,

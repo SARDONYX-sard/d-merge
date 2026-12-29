@@ -15,12 +15,26 @@ pub struct PatchSettings {
     /// Mod-list filter and sort state.
     pub view_state: mod_list::ViewState,
 
+    /// Where the options are.
+    pub options_view: OptionsView,
+
     pub pandora: crate::settings::PandoraSupportSettings,
 
     /// VFS-mode paths and mod list.
     pub vfs: mod_list::ModListSettings,
     /// Manual-mode paths and mod list.
     pub manual: mod_list::ModListSettings,
+}
+
+/// Where the options of the patch page are.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OptionsView {
+    /// Always in view, above the mod list.
+    #[default]
+    Expanded,
+    /// In the popup of a button, so that the mod list is larger.
+    Collapsed,
 }
 
 impl PatchSettings {

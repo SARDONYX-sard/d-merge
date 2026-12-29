@@ -46,7 +46,10 @@ impl PatchPage {
 #[cfg(test)]
 mod tests {
     use egui::{Rect, pos2, vec2};
-    use gui_shared::{i18n::I18nMap, settings::pages::patch::PatchSettings};
+    use gui_shared::{
+        i18n::I18nMap,
+        settings::pages::patch::{OptionsView, PatchSettings},
+    };
 
     use super::*;
 
@@ -71,6 +74,13 @@ mod tests {
             *settings.current_output_dir_mut() = r"D:\output".to_owned();
             let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
             Self { ctx, runtime, page, settings, size }
+        }
+
+        /// With the options in the popup of their button.
+        fn collapsed(size: egui::Vec2) -> Self {
+            let mut page = Self::new(size);
+            page.settings.options_view = OptionsView::Collapsed;
+            page
         }
 
         /// The texts drawn after `events`, each with where it is seen.
@@ -119,7 +129,7 @@ mod tests {
     #[test]
     fn all_buttons_are_on_screen_and_apart() {
         for size in [vec2(1437.0, 900.0), vec2(1000.0, 700.0), vec2(800.0, 600.0)] {
-            let mut page = Shown::new(size);
+            let mut page = Shown::collapsed(size);
             let texts = page.texts();
             let names = ["Skyrim Data dir", "Output dir", "Options", "Log", "More", "Clear", "Patch"];
             let rects = names.map(|name| find(&texts, name).unwrap_or_else(|| panic!("{name}: {texts:?}")));
@@ -133,7 +143,7 @@ mod tests {
 
     #[test]
     fn a_usual_window_has_one_row_above_the_list() {
-        let mut page = Shown::new(vec2(1437.0, 900.0));
+        let mut page = Shown::collapsed(vec2(1437.0, 900.0));
         let texts = page.texts();
         let middle = |name| find(&texts, name).unwrap_or_else(|| panic!("{name}: {texts:?}")).center().y;
         let row = middle("Execution mode");
@@ -147,7 +157,7 @@ mod tests {
 
     #[test]
     fn options_open_below_their_button_until_a_click_beside_them() {
-        let mut page = Shown::new(vec2(1437.0, 900.0));
+        let mut page = Shown::collapsed(vec2(1437.0, 900.0));
         let button = find(&page.texts(), "Options").unwrap();
         page.click(button.center());
 
@@ -163,6 +173,53 @@ mod tests {
         assert!(find(&page.texts(), "Auto run").is_some(), "open after a choice");
         page.click(pos2(300.0, 600.0)); // In the mod list.
         assert!(find(&page.texts(), "Auto run").is_none());
+    }
+
+    #[test]
+    fn options_are_above_the_list_until_they_are_collapsed() {
+        for size in [vec2(1437.0, 900.0), vec2(800.0, 600.0)] {
+            let mut page = Shown::new(size);
+            let texts = page.texts();
+            assert!(find(&texts, "Options").is_none(), "{size}: {texts:?}");
+            let option = |name| find(&texts, name).unwrap_or_else(|| panic!("{size}: {name}: {texts:?}"));
+            let names = [
+                "Output dir",
+                "Expand",
+                "Collapse",
+                "Parser",
+                "Strict",
+                "Lenient",
+                "Gen FNIS.esp",
+                "Arm fix",
+                "Apply User Patch",
+                "Auto remove meshes",
+                "Debug output",
+                "Health Check",
+                "Auto run",
+            ];
+            let rects = names.map(option);
+            for (index, rect) in rects.iter().enumerate() {
+                assert!(Rect::from_min_size(pos2(0.0, 0.0), size).contains_rect(*rect), "{size}: {}", names[index]);
+                assert!(rects[..index].iter().all(|other| !other.intersects(*rect)), "{size}: {}", names[index]);
+                assert!(rect.height() < 15.0, "{size}: {} is on one line: {rect}", names[index]);
+            }
+            assert!(option("Output dir").bottom() < option("Expand").top());
+            assert!(option("Auto run").bottom() < option("Priority").top(), "the list is below them");
+
+            page.click(option("Auto run").center());
+            assert!(page.settings.behavior.auto_run);
+
+            page.click(option("Collapse").center());
+            let texts = page.texts();
+            assert!(find(&texts, "Auto run").is_none(), "{texts:?}");
+
+            let button = find(&texts, "Options").unwrap();
+            page.click(button.center());
+            let expanded = find(&page.texts(), "Expand").unwrap();
+            page.click(expanded.center());
+            let texts = page.texts();
+            assert!(find(&texts, "Options").is_none() && find(&texts, "Auto run").is_some(), "{texts:?}");
+        }
     }
 
     #[test]
