@@ -1143,6 +1143,43 @@ mod work_tests {
         assert_eq!(name, "first");
     }
 
+    /// Neither the work that was open before nor an empty one takes its place.
+    #[test]
+    fn a_work_that_cannot_be_read_is_not_opened_and_stays_as_it_is() {
+        let dir = std::env::temp_dir().join(format!("d_merge_unreadable_work_{}", std::process::id()));
+        let (mut notify, i18n) = (Notification::default(), I18nMap::new());
+        let mut tool = tool_in(&dir);
+        tool.work.create_work("aaaa".to_owned(), "D:/mods/a".to_owned(), workspace::TemplateScope::Nemesis);
+        sync(&mut tool, &mut notify, &i18n);
+        tool.work.workspace.info.name = "first".to_owned();
+
+        let root = workspace::cache_root_of(&dir.display().to_string());
+        let behavior = Workspace::cache_dir(&root, "bbbb").join("meshes~x.bin");
+        std::fs::create_dir_all(&behavior).unwrap();
+        std::fs::write(behavior.join("template.path"), dir.join("gone/meshes/x.hkx").display().to_string()).unwrap();
+        std::fs::write(behavior.join("#0083.xml"), "edited").unwrap();
+
+        let shown = tool.editor.shown(&tool.sel);
+        tool.work.switch_work(shown, ("bbbb", "D:/mods/b", ""), &mut notify, &i18n);
+        sync(&mut tool, &mut notify, &i18n);
+        let place = &tool.work.place;
+        let (loaded_for, code) = (place.loaded_for.clone(), place.mod_code.clone());
+        let recent = tool.work.recent.first().map(|work| (work.mod_code.clone(), work.output.clone()));
+        let name = tool.work.workspace.info.name.clone();
+
+        tool.work.mark_dirty();
+        save(&mut tool, &mut notify, &i18n);
+        sync(&mut tool, &mut notify, &i18n);
+        let kept = std::fs::read_to_string(behavior.join("#0083.xml"));
+        let first = Workspace::exists(&root, "aaaa");
+        std::fs::remove_dir_all(&dir).unwrap();
+
+        assert_eq!((loaded_for, code.as_str(), name.as_str()), (None, "", ""), "the start screen");
+        assert_eq!(recent, Some(("bbbb".to_owned(), "D:/mods/b".to_owned())), "to try again");
+        assert_eq!(kept.unwrap(), "edited");
+        assert!(first, "the one before was saved");
+    }
+
     /// What is open is saved where it belongs when the output directory changes.
     #[test]
     fn another_output_directory_has_other_works() {

@@ -151,13 +151,23 @@ impl Work {
                 self.user_patch_error = Some(message);
                 return Reshow::Nothing;
             }
-            Err(err) => notify.error(format!("{}: {err}", i18n.t(I18nKey::LoadFailedMessage))),
+            Err(err) => {
+                notify.error(format!("{}: {err}", i18n.t(I18nKey::LoadFailedMessage)));
+                self.remember(code); // to try again
+                self.forget_work();
+                return Reshow::Nothing;
+            }
         }
 
-        let output = self.place.output.trim().to_owned();
-        remember_recent(&mut self.recent, RecentWork { output, mod_code: code.clone() });
+        self.remember(code.clone());
         self.place.loaded_for = Some(code);
         Reshow::Session(std::mem::take(&mut self.workspace.session))
+    }
+
+    /// The work of `code`, exported to the output of now, is the first of the recent ones.
+    fn remember(&mut self, mod_code: String) {
+        let output = self.place.output.trim().to_owned();
+        remember_recent(&mut self.recent, RecentWork { output, mod_code });
     }
 
     /// Saves the work now, with what is `shown`, if there is something to save.
@@ -202,9 +212,7 @@ impl Work {
             notify.error(format!("{}: {err}", i18n.t(I18nKey::WorkSaveFailed)));
         }
 
-        // The output may have changed.
-        let output = self.place.output.trim().to_owned();
-        remember_recent(&mut self.recent, RecentWork { output, mod_code: code });
+        self.remember(code); // The output may have changed.
     }
 
     /// Back to what `session` had open: its tabs into `tabs`, and where the work was read from and
@@ -274,6 +282,14 @@ impl Work {
         i18n: &I18nMap,
     ) -> Reshow {
         self.save_now(shown, notify, i18n);
+        self.forget_work();
+        Reshow::Nothing
+    }
+
+    /// No work is open any more, and nothing of what is in memory is saved: after a failed load that is not the work of
+    /// the code, and a save would replace the one on the disk.
+    fn forget_work(&mut self) {
+        self.autosave.take();
         self.workspace = Workspace::default();
         self.reset_names();
 
@@ -281,7 +297,6 @@ impl Work {
         self.place.mod_code.clear();
         self.place.output.clear();
         self.place.mod_dir.clear();
-        Reshow::Nothing
     }
 
     /// `New` of the start screen: the work's first save makes it exist.
