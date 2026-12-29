@@ -202,6 +202,19 @@ mod tests {
     }
 
     #[test]
+    fn only_the_default_template_dir_of_2_x_is_moved() {
+        let template_dir = |json| Settings::from_json(json).unwrap().pages.patch.behavior.template_dir;
+        let default = pages::patch::behavior::DEFAULT_TEMPLATE_DIR;
+        assert_eq!(template_dir(include_str!("fixtures/2.8.0.json")), default);
+        assert_eq!(template_dir("{}"), default, "before 1.8.0");
+        assert_eq!(template_dir(r#"{"app_version":"2.8.0","behavior":{"template_dir":"D:/mine"}}"#), "D:/mine");
+
+        // The templates of a 3.0 beta are there already.
+        let beta = r#"{"app_version":"3.0.0","pages":{"patch":{"behavior":{"template_dir":"./assets/templates"}}}}"#;
+        assert_eq!(template_dir(beta), "./assets/templates");
+    }
+
+    #[test]
     fn migrates_v2_paths_and_view_state() {
         let settings = Settings::from_json(
             r#"{

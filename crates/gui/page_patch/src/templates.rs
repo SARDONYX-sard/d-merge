@@ -30,7 +30,7 @@ use skyrim_data_dir::Runtime;
 pub(crate) struct Templates {
     /// `template_dir` of the settings that `state` is of.
     dir: String,
-    /// `dir`, as the page shows it. e.g. `./assets/templates` -> `D:\\d_merge\\assets\\templates`
+    /// `dir`, as the page shows it. e.g. `./.d_merge/templates` -> `D:\\d_merge\\.d_merge\\templates`
     shown_dir: String,
     state: State,
     /// They are made without asking: `dir` is that of the first start, not one that the user chose later.
@@ -55,7 +55,7 @@ enum State {
 #[derive(Debug, Default)]
 pub(crate) struct Window {
     pub(crate) is_open: bool,
-    /// Being typed: it is that of the settings after [`Self::apply_template_dir`]. e.g. `./assets/templates`
+    /// Being typed: it is that of the settings after [`Self::apply_template_dir`]. e.g. `./.d_merge/templates`
     pub(crate) template_dir: String,
     /// The `Data` directory to make them from. e.g. `D:\Steam\steamapps\common\Skyrim Special Edition\Data`
     pub(crate) data_dir: String,
@@ -90,6 +90,12 @@ enum Wanted {
 }
 
 impl Templates {
+    /// As if they were there: nothing is looked for or made.
+    #[cfg(test)]
+    pub(crate) fn ready() -> Self {
+        Self { state: State::Ready, ..Self::default() }
+    }
+
     /// Call once per frame. Returns whether the merge that waited can start now.
     pub(crate) fn poll(
         &mut self,

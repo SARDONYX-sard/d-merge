@@ -8,7 +8,12 @@ use crate::{
         pages::{
             convert::ConvertSettings,
             hkanno::HkannoSettings,
-            patch::{OptionsView, PatchSettings, behavior::ParserMode, mod_item::ModItem, mod_list::SortColumn},
+            patch::{
+                OptionsView, PatchSettings,
+                behavior::{DEFAULT_TEMPLATE_DIR, ParserMode},
+                mod_item::ModItem,
+                mod_list::SortColumn,
+            },
             patch_editor::PatchEditorSettings,
         },
         ui::{
@@ -17,6 +22,15 @@ use crate::{
         },
     },
 };
+
+/// The default until 2.x, which came with templates of its own there. See [`migrated_template_dir`].
+const OLD_TEMPLATE_DIR: &str = "./assets/templates";
+
+/// The default of 2.x becomes that of now, where the templates are made from the user's game. A directory that the user
+/// chose is kept.
+fn migrated_template_dir(old: Cow<'static, str>) -> Cow<'static, str> {
+    if old == OLD_TEMPLATE_DIR { DEFAULT_TEMPLATE_DIR.into() } else { old }
+}
 
 /// Legacy settings schema for loading pre-versioned JSON without a `app_version` field.
 pub(crate) mod v1 {
@@ -70,7 +84,7 @@ pub(crate) mod v1 {
                 sort_asc: true,
                 sort_column: SortColumn::Priority,
                 target_runtime: skyrim_data_dir::Runtime::Se,
-                template_dir: "./assets/templates".into(),
+                template_dir: OLD_TEMPLATE_DIR.into(),
                 transparent: false, // For white theme, visibility becomes poor, so the default is off.
                 window_width: 900.0,
                 window_height: 900.0,
@@ -199,7 +213,10 @@ impl From<v2::Settings> for Settings {
             log: old.log,
             pages: PagesSettings {
                 patch: PatchSettings {
-                    behavior: old.behavior,
+                    behavior: BehaviorSettings {
+                        template_dir: migrated_template_dir(old.behavior.template_dir),
+                        ..old.behavior
+                    },
                     view_state: old.ui.mod_list,
                     options_view: OptionsView::default(),
                     pandora: PandoraSupportSettings::default(),

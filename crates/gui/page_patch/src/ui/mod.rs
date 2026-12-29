@@ -223,6 +223,22 @@ mod tests {
     }
 
     #[test]
+    fn the_templates_window_goes_from_the_game_to_the_output_to_the_button() {
+        let mut page = Shown::new(vec2(1437.0, 900.0));
+        page.page.templates = crate::templates::Templates::ready();
+        page.page.templates.window.is_open = true;
+
+        let texts = page.texts();
+        // The page has the same labels: those of the window are drawn after them.
+        let top = |name: &str| {
+            let text = texts.iter().rfind(|(text, _)| text.starts_with(name));
+            text.unwrap_or_else(|| panic!("{name}: {texts:?}")).1.top()
+        };
+        assert!(texts.iter().filter(|(text, _)| text.starts_with("Output dir")).count() == 2, "{texts:?}");
+        assert!(top("Skyrim Data dir") < top("Output dir") && top("Output dir") < top("Make"), "{texts:?}");
+    }
+
+    #[test]
     fn the_log_menu_opens_above_its_button_and_closes_by_a_click_beside_it() {
         let mut page = Shown::new(vec2(1437.0, 900.0));
         let button = find(&page.texts(), "Log").unwrap();

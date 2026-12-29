@@ -8,6 +8,9 @@ use std::borrow::Cow;
 
 use skyrim_data_dir::Runtime;
 
+/// Where the templates are made at the first start: beside the other files that the app makes.
+pub const DEFAULT_TEMPLATE_DIR: &str = "./.d_merge/templates";
+
 /// Options that control patch-generation behavior.
 ///
 /// # JSON key
@@ -87,7 +90,7 @@ pub struct BehaviorSettings {
 
     /// Directory containing the HKX template files to patch.
     ///
-    /// Typically `./assets/templates`.  The actual merge target is the
+    /// By default [`DEFAULT_TEMPLATE_DIR`].  The actual merge target is the
     /// `meshes/` subdirectory within this directory.
     pub template_dir: Cow<'static, str>,
 }
@@ -110,7 +113,7 @@ impl Default for BehaviorSettings {
             apply_user_patch: apply_user_patch_default(),
             health_check: false,
             parser_mode: ParserMode::Strict,
-            template_dir: "./assets/templates".into(),
+            template_dir: DEFAULT_TEMPLATE_DIR.into(),
         }
     }
 }

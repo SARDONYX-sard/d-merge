@@ -49,8 +49,8 @@ By utilizing this behavior as follows, settings will be automatically loaded and
 D:/MO2/mods/
 ├── d_merge_windows_egui/
 │       ├── .d_merge/
-│       │     └── locales/                 <- translations: `<language>.json` (that of the OS is used)
-│       ├── assets/                        <- templates files dir (those of the game are made at the first start)
+│       │     ├── locales/                 <- translations: `<language>.json` (that of the OS is used)
+│       │     └── templates/               <- templates files dir (those of the game are made at the first start)
 │       ├── interface/                     <- dummy dir
 │       └── d_merge.exe               <- main exe
 │

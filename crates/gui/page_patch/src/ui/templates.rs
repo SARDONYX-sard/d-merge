@@ -5,7 +5,7 @@ use egui_widgets::{
     PathRow,
     glass::{Button, GlassWindow, Icon},
 };
-use gui_shared::i18n::I18nKey;
+use gui_shared::{i18n::I18nKey, settings::pages::patch::behavior::DEFAULT_TEMPLATE_DIR};
 
 use super::{
     PatchView,
@@ -20,8 +20,8 @@ impl PatchView<'_> {
     ///
     /// ```text
     /// The templates are made from the behaviors of the game ..
-    /// 📂 [ Templates:  ./assets/templates         ] [Select]
     /// 📂 [ Skyrim Dir: D:\Steam\..\Data   ] [Auto] [Select]
+    /// 📂 [ Output dir: ./.d_merge/templates       ] [Select]
     /// This is not the `Data` directory of Skyrim ..               <- why it failed
     /// [Make]
     /// ```
@@ -44,9 +44,9 @@ impl PatchView<'_> {
         let i18n = self.ctx.i18n;
         ui.label(i18n.t(I18nKey::TemplatesSelectHint));
         ui.add_space(8.0);
-        self.template_dir_row(ui);
-        ui.add_space(3.0);
         self.game_dir_row(ui);
+        ui.add_space(3.0);
+        self.template_dir_row(ui);
         ui.add_space(8.0);
 
         let window = &self.page.templates.window;
@@ -59,23 +59,6 @@ impl PatchView<'_> {
         let is_read = self.page.run.is_running() || self.page.conflicts.is_scanning();
         let button = Button::new(i18n.t(I18nKey::TemplatesMakeButton)).glyph(Icon::Layers).primary();
         ui.add_enabled(!is_read && !window.data_dir.trim().is_empty(), button).clicked()
-    }
-
-    /// Where they are. A directory being typed is used after `Enter`, or to make them.
-    fn template_dir_row(&mut self, ui: &mut egui::Ui) {
-        let i18n = self.ctx.i18n;
-        let window = &mut self.page.templates.window;
-        let row = PathRow::new(i18n.t(I18nKey::TemplatesDirLabel), i18n.t(I18nKey::SelectButton), PATH_ACTIONS)
-            .open_hover(i18n.t(I18nKey::OpenSelectedPathHover))
-            .hint(Some("./assets/templates"))
-            .show(ui, &mut window.template_dir);
-
-        if let Some(error) = row.open_error {
-            self.ctx.notify.error(error);
-        }
-        if row.picked || row.submitted {
-            window.apply_template_dir(self.ctx.settings);
-        }
     }
 
     /// The Skyrim to make them from. To choose one makes nothing yet.
@@ -92,6 +75,23 @@ impl PatchView<'_> {
         }
         if auto && !window.detect(self.ctx.settings) {
             self.ctx.notify.error(i18n.t(I18nKey::NotifyErrWindowsRegistryNotFound).to_owned());
+        }
+    }
+
+    /// Where they are. A directory being typed is used after `Enter`, or to make them.
+    fn template_dir_row(&mut self, ui: &mut egui::Ui) {
+        let i18n = self.ctx.i18n;
+        let window = &mut self.page.templates.window;
+        let row = PathRow::new(i18n.t(I18nKey::OutputDirLabel), i18n.t(I18nKey::SelectButton), PATH_ACTIONS)
+            .open_hover(i18n.t(I18nKey::OpenSelectedPathHover))
+            .hint(Some(DEFAULT_TEMPLATE_DIR))
+            .show(ui, &mut window.template_dir);
+
+        if let Some(error) = row.open_error {
+            self.ctx.notify.error(error);
+        }
+        if row.picked || row.submitted {
+            window.apply_template_dir(self.ctx.settings);
         }
     }
 }
