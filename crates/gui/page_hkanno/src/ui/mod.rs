@@ -20,7 +20,7 @@ use crate::{
     HkannoPage, HkannoPageCtx,
     language::HkannoLanguage,
     split_dropped,
-    tab::{self, HkannoTab, replace_columns},
+    tab::{HkannoTab, replace_columns},
 };
 
 /// What this page's editor acts on: see [`HkannoPage::apply_command`].
@@ -214,9 +214,8 @@ impl HkannoPage {
         let error_title = ctx.i18n.t(I18nKey::PreviewError);
         let Some(tab) = self.tabs.get_mut(self.active) else { return };
 
-        // Split borrows: the closure reads the document while `preview` is mutated.
         let HkannoTab { preview, text, original, bytes, settings, .. } = tab;
-        preview.poll(ui.ctx(), || tab::document(original, text).into_static(), bytes, &settings.input_path, text);
+        preview.poll(ui.ctx(), original, bytes, &settings.input_path, text);
 
         egui::Panel::right("hkanno_preview").resizable(true).default_size(520.0).show(ui, |ui| {
             match &preview.error {

@@ -25,6 +25,7 @@
 //!
 //! The page never touches the rest of the app; everything it needs comes in [`ConvertPageCtx`].
 
+mod dir_entry;
 mod task;
 mod tree;
 mod ui;
@@ -37,7 +38,10 @@ use gui_shared::{
     settings::pages::convert::{ConvertSettings, SelectionType},
 };
 
-use self::{task::ConvertTask, tree::TreeView};
+use self::{
+    task::{ConvertTask, Job},
+    tree::TreeView,
+};
 
 /// Extensions the converter accepts as input.
 const INPUT_EXTENSIONS: [&str; 2] = ["hkx", "xml"];
@@ -90,7 +94,7 @@ impl ConvertPage {
         }
     }
 
-    /// `Clear`: forget the inputs of the current mode and the statuses (not the output).
+    /// `Clear`: forget the inputs of the current mode and their progress (not the output).
     fn clear_inputs(&mut self, settings: &mut ConvertSettings) {
         match settings.selection_type {
             SelectionType::Files | SelectionType::Dir => settings.selected_files.clear(),
@@ -99,14 +103,14 @@ impl ConvertPage {
                 self.tree.clear();
             }
         }
-        self.task.clear_statuses();
+        self.task.clear_progress();
     }
 
     fn start_convert(&mut self, egui_ctx: &egui::Context, ctx: &mut ConvertPageCtx<'_>) {
         let settings = &*ctx.settings;
         let (inputs, roots) = match settings.selection_type {
-            SelectionType::Files | SelectionType::Dir => (settings.selected_files.clone(), None),
-            SelectionType::Tree => (self.tree.checked_files(), Some(settings.tree_roots.clone())),
+            SelectionType::Files | SelectionType::Dir => (settings.selected_files.clone(), Vec::new()),
+            SelectionType::Tree => (self.tree.checked_files(), settings.tree_roots.clone()),
         };
 
         if inputs.is_empty() {
@@ -114,7 +118,8 @@ impl ConvertPage {
             return;
         }
 
-        self.task.start(ctx.runtime, egui_ctx, inputs, settings.output.clone(), settings.format, roots);
+        let job = Job { inputs, output: settings.output.clone(), roots, format: settings.format };
+        self.task.start(ctx.runtime, egui_ctx, job);
     }
 }
 

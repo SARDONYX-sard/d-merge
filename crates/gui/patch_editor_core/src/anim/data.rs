@@ -26,6 +26,7 @@
 
 use std::{collections::BTreeSet, path::Path};
 
+use hkx_io::hkanno::Hkanno;
 use skyrim_anim_data::{anim_data::AnimDataFile, packed::Packed};
 
 use crate::{
@@ -60,7 +61,7 @@ pub struct HkxInfo {
     pub duration: f32,
     /// Annotations as `(time, text)`, e.g. `(0.03, "AnimObjDraw")`.
     pub triggers: Vec<(f32, String)>,
-    /// The root motion, see [`serde_hkx_for_gui::hkanno::parse_root_motion`].
+    /// The root motion, see [`hkx_io::root_motion()`].
     motion: Vec<[f32; 4]>,
     /// The mod has no hkx at the clip's path, only DAR / OAR ones standing in for it: the one read,
     /// relative to the mod's root. See [`super::replacer::stand_ins`].
@@ -189,15 +190,16 @@ pub fn read_hkx(mod_root: &Path, clip: &ClipSource) -> Result<HkxInfo, String> {
     }
     let error = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
     let bytes = std::fs::read(&path).map_err(|e| error(&e))?;
-    let hkanno = serde_hkx_for_gui::hkanno::parse_as_hkanno(&bytes, &path).map_err(|e| error(&e))?;
-    let triggers = hkanno
-        .annotation_tracks
-        .iter()
-        .flat_map(|track| &track.annotations)
-        .filter_map(|annotation| Some((annotation.time, annotation.text.as_ref()?.to_string())))
-        .collect();
-    let motion = serde_hkx_for_gui::hkanno::parse_root_motion(&bytes, &path).map_err(|e| error(&e))?;
-    Ok(HkxInfo { duration: hkanno.duration, triggers, motion, stand_in })
+    let info = hkx_io::with_document(&bytes, &path, |document| info_of(&document, stand_in));
+    info.map_err(|e| error(&e))?.map_err(|e| error(&e))
+}
+
+fn info_of(document: &hkx_io::Document<'_>, stand_in: Option<String>) -> Result<HkxInfo, hkx_io::hkanno::Error> {
+    let hkanno = Hkanno::from_document(document)?;
+    let annotations = hkanno.annotation_tracks.into_iter().flat_map(|track| track.annotations);
+    let triggers =
+        annotations.filter_map(|annotation| Some((annotation.time, annotation.text?.into_owned()))).collect();
+    Ok(HkxInfo { duration: hkanno.duration, triggers, motion: hkx_io::root_motion(document), stand_in })
 }
 
 /// The clip's block: name, id, speed, crop start, crop end, then the triggers.

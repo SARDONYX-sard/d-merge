@@ -1,22 +1,35 @@
 //! Reads and writes havok files by their format.
 //!
-//! | Function          | From / to                                          |
-//! | ----------------- | -------------------------------------------------- |
-//! | [`with_document`] | hkx or XML bytes -> [`Document`]                   |
-//! | [`to_bytes`]      | [`Document`] -> bytes of a [`Format`]              |
-//! | [`template_xml`]  | hkx template -> the XML that Nemesis patches use   |
-//! | [`convert`]       | a file or directory -> another format              |
+//! | Item              | From / to                                                |
+//! | ----------------- | -------------------------------------------------------- |
+//! | [`with_document`] | hkx or XML bytes -> [`Document`]                         |
+//! | [`to_bytes`]      | [`Document`] -> bytes of a [`Format`]                    |
+//! | [`template_xml`]  | hkx template -> the XML that Nemesis patches use         |
+//! | [`convert()`]     | a file or directory -> another format                    |
+//! | [`convert_all`]   | the same for several of them, telling the progress       |
+//! | [`hkanno`]        | annotations (events) of an animation <-> text            |
+//! | [`root_motion()`] | animation -> how it moves the character                  |
 #![deny(clippy::arithmetic_side_effects, clippy::as_conversions, clippy::indexing_slicing)]
 #![cfg_attr(test, allow(clippy::indexing_slicing))]
 
+mod convert;
+pub mod hkanno;
+mod root_motion;
+#[cfg(test)]
+mod test_files;
+
 use std::{
-    fs, io,
+    io,
     path::{Path, PathBuf},
 };
 
 pub use hkx::{Document, ObjId, Object, Value, schema};
 use hkx::{Header, IdMaps, read_bytes, read_xml, write_bytes, write_xml};
-use rayon::prelude::*;
+
+pub use self::{
+    convert::{OutputDir, Progress, convert, convert_all},
+    root_motion::root_motion,
+};
 
 pub type Result<T, E = Error> = core::result::Result<T, E>;
 
@@ -176,65 +189,16 @@ fn without_comments(xml: String) -> String {
     String::from_utf8(bytes).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
 }
 
-/// Converts a file, or all `.hkx` and `.xml` files of a directory.
-///
-/// `output`: a file or a directory, as `input` is. `None`: next to the input.
-///
-/// # Errors
-/// The first error of a file, or all errors of a directory. The other files of the directory are converted.
-pub fn convert(input: &Path, output: Option<&Path>, format: Format) -> Result<()> {
-    if !input.is_dir() {
-        return convert_file(input, output, format);
-    }
-    let files: Vec<PathBuf> = jwalk::WalkDir::new(input)
-        .into_iter()
-        .filter_map(|entry| Some(entry.ok()?.path()))
-        .filter(|path| (has_extension(path, "hkx") || has_extension(path, "xml")) && path.is_file())
-        .collect();
-    let errors: Vec<Error> = files
-        .par_iter()
-        .filter_map(|file| {
-            let output = match (output, file.strip_prefix(input)) {
-                (Some(output), Ok(inner)) => Some(output.join(inner).with_extension(format.as_extension())),
-                _ => None,
-            };
-            convert_file(file, output.as_deref(), format).err()
-        })
-        .collect();
-    if errors.is_empty() { Ok(()) } else { Err(Error::Directory { total: files.len(), errors }) }
-}
-
-fn convert_file(input: &Path, output: Option<&Path>, format: Format) -> Result<()> {
-    let bytes = fs::read(input).map_err(|source| Error::Io { path: input.to_path_buf(), source })?;
-    let converted = with_document(&bytes, input, |mut document| {
-        // Objects of hkx have no names. The ones of hkxcmd are those that the patches of mods use.
-        // A file that hkxcmd cannot number keeps the numbers of the file order.
-        let is_hkx = Content::of(&bytes) == Some(Content::Hkx);
-        if format == Format::Xml && is_hkx && hkxcmd_ids::assign_ids(&mut document).is_ok() {
-            return Ok(to_xml(&document, input)?.into_bytes());
-        }
-        to_bytes(&mut document, format, input)
-    })??;
-
-    let output = match output {
-        Some(output) => output.to_path_buf(),
-        None => input.with_extension(format.as_extension()),
-    };
-    if let Some(parent) = output.parent() {
-        fs::create_dir_all(parent).map_err(|source| Error::Io { path: parent.to_path_buf(), source })?;
-    }
-    fs::write(&output, converted).map_err(|source| Error::Io { path: output, source })
-}
-
 fn has_extension(path: &Path, extension: &str) -> bool {
     path.extension().is_some_and(|actual| actual.eq_ignore_ascii_case(extension))
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use std::{collections::BTreeMap, fs};
 
     use super::*;
+    use crate::test_files::PROJECT as XML;
 
     #[test]
     fn comment_lines_are_taken_out() {
@@ -242,46 +206,6 @@ mod tests {
         assert_eq!(without("<a>\n\n\t<!-- x -->\n\t\u{e9}\n<!-- y -->\n<!-- z -->"), "<a>\n\n\t\u{e9}\n");
         assert_eq!(without("<a>0|<!-- UNKNOWN BITS -->0x1</a>"), "<a>0|<!-- UNKNOWN BITS -->0x1</a>");
         assert_eq!(without(""), "");
-    }
-
-    const XML: &str = r##"<?xml version="1.0" encoding="ascii"?>
-<hkpackfile classversion="8" contentsversion="hk_2010.2.0-r1" toplevelobject="#0010">
-<hksection name="__data__">
-<hkobject name="#0010" class="hkRootLevelContainer" signature="0x2772c11e">
-    <hkparam name="namedVariants" numelements="1">
-        <hkobject>
-            <hkparam name="name">strings</hkparam>
-            <hkparam name="className">hkbProjectStringData</hkparam>
-            <hkparam name="variant">#0011</hkparam>
-        </hkobject>
-    </hkparam>
-</hkobject>
-<hkobject name="#0011" class="hkbProjectStringData" signature="0x76ad60a">
-    <hkparam name="animationPath">Animations</hkparam>
-</hkobject>
-</hksection>
-</hkpackfile>"##;
-
-    #[test]
-    fn a_directory_is_converted_and_its_errors_are_told() {
-        let dir = std::env::temp_dir().join(format!("hkx_io_{}", std::process::id()));
-        let (xml, hkx, back) = (dir.join("xml"), dir.join("hkx"), dir.join("back"));
-        fs::create_dir_all(xml.join("inner")).unwrap();
-        fs::write(xml.join("inner/a.xml"), XML).unwrap();
-        fs::write(xml.join("notes.txt"), "not converted").unwrap();
-
-        convert(&xml, Some(&hkx), Format::Win32).unwrap();
-        assert_eq!(fs::read(hkx.join("inner/a.hkx")).unwrap()[16], 4, "pointer size");
-        convert(&hkx, Some(&back), Format::Xml).unwrap();
-        let text = fs::read_to_string(back.join("inner/a.xml")).unwrap();
-        assert!(text.contains("<hkparam name=\"animationPath\">Animations</hkparam>"), "{text}");
-
-        fs::write(xml.join("broken.xml"), "<hkpackfile>").unwrap();
-        let error = convert(&xml, Some(&hkx), Format::Amd64).unwrap_err();
-        assert!(matches!(&error, Error::Directory { total: 2, errors } if errors.len() == 1), "{error}");
-        assert!(error.to_string().contains("broken.xml"), "{error}");
-        assert_eq!(fs::read(hkx.join("inner/a.hkx")).unwrap()[16], 8, "the other file is converted");
-        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

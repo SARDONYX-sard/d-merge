@@ -13,7 +13,7 @@ use gui_shared::{
     i18n::{I18nKey, I18nMap},
     settings::pages::convert::{OutputFormat, SelectionType},
 };
-use serde_hkx_for_gui::status::Status;
+use hkx_io::Progress;
 
 use crate::{
     ConvertPage, ConvertPageCtx, INPUT_EXTENSIONS, add_dropped, add_paths, migrate_dir_mode, task::ConvertTask,
@@ -63,8 +63,8 @@ impl ConvertPage {
                         && *current != kind
                     {
                         *current = kind;
-                        // Statuses are keyed by path; clear them so modes do not mix.
-                        self.task.clear_statuses();
+                        // The progress is kept by path; clear it so modes do not mix.
+                        self.task.clear_progress();
                     }
                 }
             });
@@ -155,7 +155,7 @@ impl ConvertPage {
                         .inner
                     });
                     ui.separator();
-                    self.tree.ui(ui, ctx.i18n, &|path| task.status_of(path));
+                    self.tree.ui(ui, ctx.i18n, &|path| task.progress_of(path));
                 }
                 SelectionType::Files | SelectionType::Dir => {
                     egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
@@ -232,7 +232,7 @@ fn output_row(ui: &mut egui::Ui, ctx: &mut ConvertPageCtx<'_>) {
     ui.end_row();
 }
 
-/// `📄 path   (status)  ✖` -> `false` when removed.
+/// `📄 path   (progress)  ✖` -> `false` when removed.
 fn path_row(ui: &mut egui::Ui, path: &str, task: &ConvertTask) -> bool {
     ui.horizontal(|ui| {
         let is_dir = Path::new(path).is_dir();
@@ -240,7 +240,7 @@ fn path_row(ui: &mut egui::Ui, path: &str, task: &ConvertTask) -> bool {
         ui.label(path);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let remove = remove_button(ui);
-            status_icon(ui, task.status_of(path));
+            progress_icon(ui, task.progress_of(path));
             !remove
         })
         .inner
@@ -291,17 +291,17 @@ fn dialog(paths: &[String]) -> gui_shared::rfd::FileDialog {
 }
 
 /// The state of a file in a list or tree: spinning, `✔` or `✖`.
-pub(crate) fn status_icon(ui: &mut egui::Ui, status: Option<Status>) {
-    match status {
-        Some(Status::Processing) => {
+pub(crate) fn progress_icon(ui: &mut egui::Ui, progress: Option<Progress>) {
+    match progress {
+        Some(Progress::Started) => {
             ui.add(egui::Spinner::new().size(14.0));
         }
-        Some(Status::Done) => {
+        Some(Progress::Done) => {
             ui.colored_label(egui::Color32::from_rgb(100, 200, 120), "✔");
         }
-        Some(Status::Error) => {
+        Some(Progress::Failed) => {
             ui.colored_label(ui.visuals().error_fg_color, "✖");
         }
-        Some(Status::Pending) | None => {}
+        None => {}
     }
 }

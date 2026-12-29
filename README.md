@@ -151,18 +151,15 @@ d_merge (GPL-3.0-or-later)                          <- crates/gui
 ├── keybinding (MIT)                                <- crates/gui
 ├── page_convert (GPL-3.0-or-later)                 <- crates/gui
 │   ├── gui_shared (MIT OR Apache-2.0) (*)
-│   └── serde_hkx_for_gui (MIT OR Apache-2.0)
-│       ├── hkx_io (GPL-3.0-or-later)
-│       └── node_expr (MIT OR Apache-2.0)
+│   └── hkx_io (GPL-3.0-or-later)
 ├── page_hkanno (GPL-3.0-or-later)                  <- crates/gui
 │   ├── gui_shared (MIT OR Apache-2.0) (*)
 │   ├── hkanno_lsp (MIT OR Apache-2.0)
-│   ├── keybinding (MIT)
-│   └── serde_hkx_for_gui (MIT OR Apache-2.0) (*)
+│   ├── hkx_io (GPL-3.0-or-later)
+│   └── keybinding (MIT)
 ├── page_patch (GPL-3.0-or-later)                   <- crates/gui
 │   ├── array_patch (MIT OR Apache-2.0)
-│   ├── behavior_merge (GPL-3.0-or-later)
-│   │   ├── array_patch (MIT OR Apache-2.0)
+│   ├── behavior_health (GPL-3.0-or-later)
 │   │   ├── behavior_merge_types (GPL-3.0-or-later)
 │   │   │   ├── array_patch (MIT OR Apache-2.0)
 │   │   │   ├── hkx_patch (GPL-3.0-or-later)
@@ -170,6 +167,11 @@ d_merge (GPL-3.0-or-later)                          <- crates/gui
 │   │   │   └── skyrim_anim_data (GPL-3.0-or-later)
 │   │   │       ├── array_patch (MIT OR Apache-2.0)
 │   │   │       └── skyrim_crc (MIT OR Apache-2.0)
+│   │   ├── hkx_io (GPL-3.0-or-later)
+│   │   └── jwalk_glob (MIT OR Apache-2.0)
+│   ├── behavior_merge (GPL-3.0-or-later)
+│   │   ├── array_patch (MIT OR Apache-2.0)
+│   │   ├── behavior_merge_types (GPL-3.0-or-later) (*)
 │   │   ├── fnis_patch_gen (GPL-3.0-or-later)
 │   │   │   ├── array_patch (MIT OR Apache-2.0)
 │   │   │   ├── behavior_merge_types (GPL-3.0-or-later) (*)
@@ -211,10 +213,8 @@ d_merge (GPL-3.0-or-later)                          <- crates/gui
 │   │   ├── mod_info (MIT OR Apache-2.0) (*)
 │   │   ├── nemesis_diff (MIT OR Apache-2.0) (*)
 │   │   ├── pandora_patch (MIT OR Apache-2.0)
-│   │   ├── serde_hkx_for_gui (MIT OR Apache-2.0) (*)
 │   │   ├── skyrim_anim_data (GPL-3.0-or-later) (*)
 │   │   └── skyrim_crc (MIT OR Apache-2.0)
-│   ├── serde_hkx_for_gui (MIT OR Apache-2.0) (*)
 │   ├── skyrim_anim_data (GPL-3.0-or-later) (*)
 │   └── skyrim_crc (MIT OR Apache-2.0)
 └── tracing_rotation (MIT OR Apache-2.0)            <- crates/gui
@@ -241,7 +241,7 @@ d_merge (GPL-3.0-or-later)                          <- crates/gui
 - **`d_merge`** and the GUI crates without a license of their own (`gui_shared`, `page_*`):
   As the GUI that depends on `behavior_merge`, they inherit **GPL-3.0-or-later** through transitive dependency.
 
-Other utility crates (e.g., `mod_info`, `node_expr`, `array_patch`, `egui_code_editor`, etc.) are licensed under **MIT OR Apache-2.0** (or **MIT**), but the presence of GPL-licensed dependencies requires that the final binary (`d_merge`) must be distributed under **GPL-3.0-or-later**.
+Other utility crates (e.g., `mod_info`, `array_patch`, `egui_code_editor`, etc.) are licensed under **MIT OR Apache-2.0** (or **MIT**), but the presence of GPL-licensed dependencies requires that the final binary (`d_merge`) must be distributed under **GPL-3.0-or-later**.
 
 Please ensure that your usage and redistribution of this software complies with the [**GPL-3.0-or-later**](./LICENSE) license terms.
 

@@ -33,7 +33,6 @@ mod_info             = { workspace = true } # `deps` of `info.ini`
 nemesis_diff         = { workspace = true }
 hkx                  = { workspace = true } # its errors: see `editor::parser_error`
 pandora_patch        = { workspace = true }
-serde_hkx_for_gui    = { workspace = true }
 skyrim_anim_data     = { workspace = true }
 skyrim_crc           = { workspace = true }
 winnow               = { workspace = true }

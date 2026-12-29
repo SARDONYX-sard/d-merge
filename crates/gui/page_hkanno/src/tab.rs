@@ -5,7 +5,7 @@ use std::{path::Path, sync::Arc};
 use egui_code_editor::CodeEditorState;
 use gui_shared::settings::pages::{convert::OutputFormat, hkanno::HkannoTabSettings};
 use hkanno_lsp::features::diagnostics::{Diagnostic, diagnostics};
-use serde_hkx_for_gui::hkanno::{Format, Hkanno, annotation_tracks_from_text, parse_as_hkanno};
+use hkx_io::{Format, hkanno::Hkanno};
 
 use crate::{language::to_editor_diagnostics, preview::Preview};
 
@@ -49,8 +49,7 @@ impl HkannoTab {
     /// Unreadable file, or no/multiple `hkaAnimation` in it.
     pub(crate) fn open(input_path: &str) -> Result<Self, String> {
         let bytes = std::fs::read(input_path).map_err(|e| format!("{input_path}: {e}"))?;
-        let original =
-            parse_as_hkanno(&bytes, Path::new(input_path)).map_err(|e| format!("{input_path}: {e}"))?.into_static();
+        let original = Hkanno::read(&bytes, Path::new(input_path)).map_err(|e| format!("{input_path}: {e}"))?;
 
         let format = infer_format(input_path);
         let mut tab = Self {
@@ -86,7 +85,7 @@ impl HkannoTab {
                 ..Default::default()
             },
             text: String::new(),
-            original: Hkanno { ptr: "".into(), num_original_frames: 0, duration: 0.0, annotation_tracks: Vec::new() },
+            original: Hkanno::default(),
             bytes: Arc::default(),
             dirty: false,
             diagnostics: Vec::new(),
@@ -123,11 +122,6 @@ impl HkannoTab {
         self.preview.request();
     }
 
-    /// The edited annotations as data. See [`document`].
-    pub(crate) fn to_hkanno(&self) -> Hkanno<'_> {
-        document(&self.original, &self.text)
-    }
-
     /// Writes the edited annotations to `output_path` in `format`. `backup`: the file there is kept
     /// first (see [`back_up`]).
     ///
@@ -135,11 +129,8 @@ impl HkannoTab {
     /// Serialization or file write failure, or the backup's.
     pub(crate) fn save(&mut self, backup: bool) -> Result<(), String> {
         let input = Path::new(&self.settings.input_path);
-        let hkanno = self.to_hkanno();
-        let bytes = hkanno
-            .clone()
-            .update_hkx_bytes(&self.bytes, to_format(self.settings.format), input)
-            .map_err(|e| e.to_string())?;
+        let hkanno = self.original.with_text(&self.text);
+        let bytes = hkanno.apply_to(&self.bytes, to_format(self.settings.format), input).map_err(|e| e.to_string())?;
 
         let output = Path::new(&self.settings.output_path);
         if let Some(parent) = output.parent().filter(|p| !p.as_os_str().is_empty()) {
@@ -150,13 +141,13 @@ impl HkannoTab {
         }
         std::fs::write(output, bytes).map_err(|e| format!("{}: {e}", output.display()))?;
 
-        self.original = hkanno.into_static();
+        self.original = hkanno.into_owned();
         self.dirty = false;
         Ok(())
     }
 
     /// Replaces the annotation text with the contents of a `.txt` file (hkanno text format).
-    /// The header values still come from the opened file (see [`document`]).
+    /// The header values still come from the opened file (see [`Hkanno::with_text`]).
     ///
     /// # Errors
     /// The file cannot be read.
@@ -244,19 +235,6 @@ fn back_up(output: &Path) -> Result<(), String> {
 fn txt_to_text(bytes: &[u8]) -> String {
     let text = String::from_utf8_lossy(bytes);
     text.strip_prefix('\u{feff}').unwrap_or(&text).replace("\r\n", "\n")
-}
-
-/// Builds the annotation data for `text`: tracks from the text, header values
-/// (`ptr`, `numOriginalFrames`, `duration`) from the `original` file (they are not editable).
-///
-/// A free function (not a method) so it can be called while other tab fields are borrowed mutably.
-pub(crate) fn document<'a>(original: &'a Hkanno<'static>, text: &'a str) -> Hkanno<'a> {
-    Hkanno {
-        ptr: std::borrow::Cow::Borrowed(&original.ptr),
-        num_original_frames: original.num_original_frames,
-        duration: original.duration,
-        annotation_tracks: annotation_tracks_from_text(text),
-    }
 }
 
 #[cfg(test)]
