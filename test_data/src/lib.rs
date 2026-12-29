@@ -3,7 +3,6 @@
 //! ```text
 //! test_data/
 //! ├── game/              git submodule
-//! │   ├── assets/templates/  the behaviors of the game (.hkx). Not in git: `cargo xtask gen templates`
 //! │   └── xml/templates/     the templates of Pandora (.xml), and the animation data of the game (.txt)
 //! └── local/             only on the computer of a developer: the one directory that git ignores
 //!     ├── mods/fnis/         mods with animations for FNIS, one directory each
@@ -12,6 +11,8 @@
 //!     ├── misc/              anything else to keep. Nothing reads it
 //!     └── output/            what tests and xtask write. It can always be deleted
 //! ```
+//! The templates of the game are not here: see [`TEMPLATES`].
+//!
 //! Only as a dev-dependency, or of `xtask`: the app must not read these files.
 
 use std::{
@@ -26,8 +27,11 @@ macro_rules! path {
     };
 }
 
-/// The template directory of d-merge. See [`template`] for a file of it.
-pub const TEMPLATES: &str = path!("game/assets/templates");
+/// The templates of the game (`.hkx`, `.bin`), where the app built with `--profile release-no-lto` has its own: made by
+/// the app, or by `cargo xtask gen templates`. See [`template`] for a file of it.
+///
+/// They are not there on CI: a test that needs them is ignored, or does nothing without them.
+pub const TEMPLATES: &str = path!("../target/release-no-lto/.d_merge/templates");
 
 /// A glob of the mods for FNIS, as MO2's `mods/*`.
 pub const FNIS_MODS_GLOB: &str = path!("local/mods/fnis/*");

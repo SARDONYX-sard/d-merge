@@ -1,4 +1,4 @@
-//! `cargo xtask gen templates`: the archives of Skyrim SE -> `test_data/game/assets/templates`, for tests and for running
+//! `cargo xtask gen templates`: the archives of Skyrim SE -> [`test_data::TEMPLATES`], for tests and for running
 //! d-merge from the repository: the behaviors (`.hkx`) and the animation data (`.bin`). The app does it for its users.
 //! See [`game_templates`].
 //!

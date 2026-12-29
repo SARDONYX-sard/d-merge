@@ -47,7 +47,7 @@ fn run(args: &[String]) -> Result {
     }
 }
 
-/// Reads a behavior or character of `test_data/game/assets/templates`, with the object ids of hkxcmd.
+/// Reads a behavior or character of [`test_data::TEMPLATES`], with the object ids of hkxcmd.
 fn read_template<T>(path: &std::path::Path, f: impl FnOnce(&hkx_io::Document<'_>) -> T) -> Result<T, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     hkx_io::with_document(&bytes, path, |mut document| match hkxcmd_ids::assign_ids(&mut document) {
