@@ -94,7 +94,7 @@ Generates code from the resources (builds the heavy crates on first use).
   behaviors [<json>]              behaviors table json -> fnis_patch_gen generated_behaviors.rs
                                   (default: test_data/local/fnis_output/behaviors_table.json)
   nemesis-indexes                 3rd person template indexes -> test_data/local/output/extracted_indexes.json
-  templates [--check] [<Data>]    the .bsa of Skyrim SE -> target/release-no-lto/.d_merge/templates
+  templates [--check] [<Data>]    the .bsa of Skyrim SE -> test_data/local/templates
                                   (names: crates/core/game_templates/src/names.rs; default: the installed
                                   Skyrim SE)
                                   --check: writes nothing, fails if a template differs from the game";
