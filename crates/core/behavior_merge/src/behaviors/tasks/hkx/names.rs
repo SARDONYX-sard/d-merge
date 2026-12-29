@@ -2,7 +2,8 @@
 use std::borrow::Cow;
 
 use fast_hash::HashMap;
-use hkx::{IdMaps, NameIndex, Object, Value};
+use havok_document::NameIndex;
+use hkx::{IdMaps, Object, Value};
 use hkx_patch::Patcher;
 use stdx::text::lowercase;
 
@@ -194,7 +195,7 @@ fn len(object: &Object<'_>, field: &str) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use hkx::read_xml;
+    use hkx::from_xml;
 
     use super::*;
 
@@ -213,7 +214,7 @@ mod tests {
 <hkobject name="#3" class="hkbVariableValueSet" signature="0x27812d8d"></hkobject>
 </hksection>"##
         );
-        Patcher::new(read_xml(xml.leak()).unwrap_or_else(|err| panic!("{err}")))
+        Patcher::new(from_xml(xml.leak()).unwrap_or_else(|err| panic!("{err}")))
     }
 
     #[test]

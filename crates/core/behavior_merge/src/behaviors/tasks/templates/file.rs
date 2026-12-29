@@ -1,7 +1,7 @@
 //! A template file, and the behavior in it.
 use std::path::Path;
 
-use hkx::{read_bytes, read_xml};
+use hkx::{from_bytes, from_xml};
 use hkx_patch::Patcher;
 use hkxcmd_ids::assign_ids;
 use snafu::ResultExt as _;
@@ -57,11 +57,11 @@ impl TemplateFile {
         let path = key.as_meshes_inner_path();
         let document = match self {
             Self::Hkx(bytes) => {
-                let mut document = read_bytes(bytes).with_context(|_| TemplateSnafu { path })?;
+                let mut document = from_bytes(bytes).with_context(|_| TemplateSnafu { path })?;
                 assign_ids(&mut document).with_context(|_| TemplateIdSnafu { path })?;
                 document
             }
-            Self::Xml(xml) => read_xml(xml).with_context(|_| TemplateXmlSnafu { path })?,
+            Self::Xml(xml) => from_xml(xml).with_context(|_| TemplateXmlSnafu { path })?,
         };
         Ok(Patcher::new(document))
     }

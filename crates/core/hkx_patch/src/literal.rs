@@ -1,8 +1,9 @@
 //! [`hkx_value!`](crate::hkx_value): values of Havok classes, written like JSON.
 use std::borrow::Cow;
 
+use havok_document::f32_to_half;
 use hkx::{
-    Object, Value, f32_to_half, parse_names,
+    Object, Value, parse_names,
     schema::{Class, Field, HK2010, Kind, Shape},
     xml::values::{Limits, integer},
 };

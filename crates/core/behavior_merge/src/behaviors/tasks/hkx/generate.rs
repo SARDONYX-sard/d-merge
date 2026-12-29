@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use hkx::{Document, Header, IdMaps, write_bytes, write_xml};
+use hkx::{Document, Header, IdMaps, to_bytes, to_xml};
 use hkx_patch::Patcher;
 use snafu::ResultExt;
 
@@ -58,7 +58,7 @@ pub(crate) fn write_behavior(
             OutPutTarget::SkyrimLe => Header::skyrim_le(),
             OutPutTarget::SkyrimSe => Header::skyrim_se(),
         };
-        write_bytes(&document, &header, &ids).with_context(|_| HkxWriteSnafu { path: output_path.clone() })?
+        to_bytes(&document, &header, &ids).with_context(|_| HkxWriteSnafu { path: output_path.clone() })?
     };
 
     output_path.set_extension("hkx");
@@ -104,7 +104,7 @@ where
 fn write_patched_xml(output_path: &Path, document: &Document<'_>) -> Result<()> {
     let mut document = document.clone();
     document.sort_for_xml();
-    let xml = write_xml(&document).with_context(|_| HkxWriteSnafu { path: output_path })?;
+    let xml = to_xml(&document).with_context(|_| HkxWriteSnafu { path: output_path })?;
 
     let mut xml_path = output_path.to_path_buf();
     xml_path.set_extension("xml");

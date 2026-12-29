@@ -28,6 +28,7 @@ winnow_ext = { workspace = true }
 
 # workspace members
 array_patch          = { workspace = true }
+havok_document       = { workspace = true }
 hkx                  = { workspace = true }
 hkx_patch            = { workspace = true }
 hkxcmd_ids           = { workspace = true }

@@ -13,10 +13,12 @@ repository.workspace   = true
 rust-version.workspace = true
 
 [dependencies]
-array_patch = { workspace = true }
-fast_hash   = { workspace = true }
-hkx         = { workspace = true }
-snafu       = { workspace = true }
+array_patch    = { workspace = true }
+fast_hash      = { workspace = true }
+havok_document = { workspace = true }
+hkx            = { workspace = true }
+hkx_stdx       = { workspace = true } # its lib is named `stdx`
+snafu          = { workspace = true }
 
 [lints]
 workspace = true

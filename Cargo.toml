@@ -62,11 +62,13 @@ winresource        = { version = "0.1.34", default-features = false }
 
 # Manual url
 ## serde-hkx-enhanced
-auto_charset = { git = "https://github.com/SARDONYX-sard/serde-hkx-enhanced", rev = "c62a6ec8d14c242c91571318dc129529465d7cd9", default-features = false }
-bsa          = { git = "https://github.com/SARDONYX-sard/serde-hkx-enhanced", rev = "c62a6ec8d14c242c91571318dc129529465d7cd9" }
-winnow_ext   = { git = "https://github.com/SARDONYX-sard/serde-hkx-enhanced", rev = "c62a6ec8d14c242c91571318dc129529465d7cd9" }
-hkx          = { git = "https://github.com/SARDONYX-sard/serde-hkx-enhanced", rev = "c62a6ec8d14c242c91571318dc129529465d7cd9" }
-hkxcmd_ids   = { git = "https://github.com/SARDONYX-sard/serde-hkx-enhanced", rev = "c62a6ec8d14c242c91571318dc129529465d7cd9", default-features = false }
+auto_charset   = { git = "https://github.com/SARDONYX-sard/serde-hkx-enhanced", rev = "b95e902", default-features = false }
+bsa            = { git = "https://github.com/SARDONYX-sard/serde-hkx-enhanced", rev = "b95e902" }
+havok_document = { git = "https://github.com/SARDONYX-sard/serde-hkx-enhanced", rev = "b95e902" }
+winnow_ext     = { git = "https://github.com/SARDONYX-sard/serde-hkx-enhanced", rev = "b95e902" }
+hkx            = { git = "https://github.com/SARDONYX-sard/serde-hkx-enhanced", rev = "b95e902" }
+hkxcmd_ids     = { git = "https://github.com/SARDONYX-sard/serde-hkx-enhanced", rev = "b95e902", default-features = false }
+hkx_stdx       = { git = "https://github.com/SARDONYX-sard/serde-hkx-enhanced", rev = "b95e902" }
 
 ## egui_widgets
 egui_code_editor = { git = "https://github.com/SARDONYX-sard/egui_widgets", rev = "85d4575dbf3226d63c94ce10f5bbbaf47621f386", features = ["vim"] }

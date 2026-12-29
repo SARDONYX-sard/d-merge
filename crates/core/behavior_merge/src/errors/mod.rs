@@ -93,7 +93,7 @@ pub enum Error {
 
     /// An XML template cannot be read.
     #[snafu(display("[hkx template Read Error(XML)] {}:\n{source}", path.display()))]
-    TemplateXmlError { path: PathBuf, source: hkx::xml::read::ReadError },
+    TemplateXmlError { path: PathBuf, source: hkx::ReadError },
 
     /// The objects of a template cannot be numbered.
     #[snafu(display("[hkx template Id Error] {}:\n{source}", path.display()))]

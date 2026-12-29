@@ -445,7 +445,7 @@ dependencies = [
 [[package]]
 name = "auto_charset"
 version = "0.0.0"
-source = "git+https://github.com/SARDONYX-sard/serde-hkx-enhanced?rev=c62a6ec8d14c242c91571318dc129529465d7cd9#c62a6ec8d14c242c91571318dc129529465d7cd9"
+source = "git+https://github.com/SARDONYX-sard/serde-hkx-enhanced?rev=b95e902#b95e9024e0642b329c21a21d081fb42d4a88f85a"
 dependencies = [
  "chardetng",
  "encoding_rs",
@@ -480,6 +480,7 @@ dependencies = [
  "behavior_merge_types",
  "fast_hash",
  "fnis_patch_gen",
+ "havok_document",
  "hkx",
  "hkx_patch",
  "hkxcmd_ids",
@@ -593,7 +594,7 @@ dependencies = [
 [[package]]
 name = "bsa"
 version = "0.0.0"
-source = "git+https://github.com/SARDONYX-sard/serde-hkx-enhanced?rev=c62a6ec8d14c242c91571318dc129529465d7cd9#c62a6ec8d14c242c91571318dc129529465d7cd9"
+source = "git+https://github.com/SARDONYX-sard/serde-hkx-enhanced?rev=b95e902#b95e9024e0642b329c21a21d081fb42d4a88f85a"
 dependencies = [
  "hkx_stdx",
  "lz4_flex",
@@ -2045,6 +2046,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "havok_document"
+version = "0.0.0"
+source = "git+https://github.com/SARDONYX-sard/serde-hkx-enhanced?rev=b95e902#b95e9024e0642b329c21a21d081fb42d4a88f85a"
+dependencies = [
+ "hkx_schema",
+ "hkx_stdx",
+ "winnow_ext",
+]
+
+[[package]]
 name = "heck"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2083,11 +2094,11 @@ dependencies = [
 [[package]]
 name = "hkx"
 version = "0.0.0"
-source = "git+https://github.com/SARDONYX-sard/serde-hkx-enhanced?rev=c62a6ec8d14c242c91571318dc129529465d7cd9#c62a6ec8d14c242c91571318dc129529465d7cd9"
+source = "git+https://github.com/SARDONYX-sard/serde-hkx-enhanced?rev=b95e902#b95e9024e0642b329c21a21d081fb42d4a88f85a"
 dependencies = [
+ "havok_document",
  "hkx_schema",
  "hkx_stdx",
- "winnow_ext",
 ]
 
 [[package]]
@@ -2109,26 +2120,28 @@ version = "0.0.0"
 dependencies = [
  "array_patch",
  "fast_hash",
+ "havok_document",
  "hkx",
+ "hkx_stdx",
  "snafu",
 ]
 
 [[package]]
 name = "hkx_schema"
 version = "0.0.0"
-source = "git+https://github.com/SARDONYX-sard/serde-hkx-enhanced?rev=c62a6ec8d14c242c91571318dc129529465d7cd9#c62a6ec8d14c242c91571318dc129529465d7cd9"
+source = "git+https://github.com/SARDONYX-sard/serde-hkx-enhanced?rev=b95e902#b95e9024e0642b329c21a21d081fb42d4a88f85a"
 
 [[package]]
 name = "hkx_stdx"
 version = "0.0.0"
-source = "git+https://github.com/SARDONYX-sard/serde-hkx-enhanced?rev=c62a6ec8d14c242c91571318dc129529465d7cd9#c62a6ec8d14c242c91571318dc129529465d7cd9"
+source = "git+https://github.com/SARDONYX-sard/serde-hkx-enhanced?rev=b95e902#b95e9024e0642b329c21a21d081fb42d4a88f85a"
 
 [[package]]
 name = "hkxcmd_ids"
 version = "0.0.0"
-source = "git+https://github.com/SARDONYX-sard/serde-hkx-enhanced?rev=c62a6ec8d14c242c91571318dc129529465d7cd9#c62a6ec8d14c242c91571318dc129529465d7cd9"
+source = "git+https://github.com/SARDONYX-sard/serde-hkx-enhanced?rev=b95e902#b95e9024e0642b329c21a21d081fb42d4a88f85a"
 dependencies = [
- "hkx",
+ "havok_document",
 ]
 
 [[package]]
@@ -6115,7 +6128,7 @@ dependencies = [
 [[package]]
 name = "winnow_ext"
 version = "0.0.0"
-source = "git+https://github.com/SARDONYX-sard/serde-hkx-enhanced?rev=c62a6ec8d14c242c91571318dc129529465d7cd9#c62a6ec8d14c242c91571318dc129529465d7cd9"
+source = "git+https://github.com/SARDONYX-sard/serde-hkx-enhanced?rev=b95e902#b95e9024e0642b329c21a21d081fb42d4a88f85a"
 dependencies = [
  "annotate-snippets",
  "winnow",

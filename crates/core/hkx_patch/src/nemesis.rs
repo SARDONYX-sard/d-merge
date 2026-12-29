@@ -36,11 +36,13 @@ use hkx::{
     Object, ReadError, Value, parse_names,
     schema::{Class, EnumRef, Field, HK2010, Kind, Shape},
     xml::{
-        entity::decode,
         math_rows,
-        scan::{Failure, Result, Scanner, error_at},
         values::{Dialect, Limits, ValueReader, parse_integer},
     },
+};
+use stdx::{
+    failure::{Failure, Result, error_at},
+    xml::{entity::decode, scan::Scanner},
 };
 
 use crate::{Edit, Place};
@@ -75,7 +77,7 @@ pub fn parse_nemesis(text: &str) -> std::result::Result<NemesisPatch<'_>, ReadEr
     };
     match no_condition(text).and_then(|()| reader.object()) {
         Ok((object, class)) => Ok(NemesisPatch { object, class, edits: reader.edits }),
-        Err(failure) => Err(failure.show(text)),
+        Err(failure) => Err(ReadError::new(failure, text)),
     }
 }
 

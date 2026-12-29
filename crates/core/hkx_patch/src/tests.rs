@@ -1,4 +1,4 @@
-use hkx::{read_xml, write_xml};
+use hkx::{from_xml, to_xml};
 
 use super::*;
 
@@ -39,7 +39,7 @@ const XML: &str = r##"
 </hkpackfile>"##;
 
 fn patcher() -> Patcher<'static> {
-    Patcher::new(read_xml(XML).unwrap())
+    Patcher::new(from_xml(XML).unwrap())
 }
 
 /// Applies all edits of a Nemesis patch, as one mod.
@@ -65,7 +65,7 @@ fn apply<'a>(patcher: &mut Patcher<'a>, patch: &'a str) -> Vec<PatchError> {
 
 /// The lines of an object in the XML, without the ignored fields.
 fn object_xml(patcher: Patcher<'_>, name: &str) -> String {
-    let xml = write_xml(&patcher.into_document()).unwrap();
+    let xml = to_xml(&patcher.into_document()).unwrap();
     let start = xml.find(&format!("<hkobject name=\"{name}\"")).unwrap();
     let end = xml[start..].find("\n\t\t</hkobject>").unwrap();
     xml[start..start + end].to_owned()
@@ -147,7 +147,7 @@ fn numbers_of_vectors_and_arrays() {
     </hkobject>"##;
     assert_eq!(apply(&mut patcher, vector), []);
     assert_eq!(apply(&mut patcher, weights), []);
-    let xml = write_xml(&patcher.into_document()).unwrap();
+    let xml = to_xml(&patcher.into_document()).unwrap();
     assert!(xml.contains("(1.000000 2.000000 9.000000 4.000000)"), "{xml}");
     assert!(xml.contains("0.500000 2.000000 7.000000"), "{xml}");
 }
@@ -176,7 +176,7 @@ fn errors_say_what_is_wrong() {
 
 #[test]
 fn objects_of_hkx_are_found_by_number() {
-    let mut document = read_xml(XML).unwrap();
+    let mut document = from_xml(XML).unwrap();
     let ids: Vec<_> = document.objects().map(|(id, _)| id).collect();
     for (id, number) in ids.iter().zip([106, 90, 12_345]) {
         document.rename(*id, Name::Number(number));

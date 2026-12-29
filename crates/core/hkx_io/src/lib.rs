@@ -24,7 +24,7 @@ use std::{
 };
 
 pub use hkx::{Document, ObjId, Object, Value, schema};
-use hkx::{Header, IdMaps, read_bytes, read_xml, write_bytes, write_xml};
+use hkx::{Header, IdMaps, from_bytes, from_xml};
 
 pub use self::{
     convert::{OutputDir, Progress, convert, convert_all},
@@ -93,11 +93,11 @@ pub fn with_document<T>(bytes: &[u8], path: &Path, f: impl FnOnce(Document<'_>) 
     let kind = Content::of(bytes).or_else(|| Content::of_extension(path));
     let kind = kind.ok_or_else(|| Error::UnknownFormat { path: path.to_path_buf() })?;
     if kind == Content::Hkx {
-        let document = read_bytes(bytes).map_err(|error| read_error(error.to_string()))?;
+        let document = from_bytes(bytes).map_err(|error| read_error(error.to_string()))?;
         return Ok(f(document));
     }
     let text = auto_charset::decode_str_to_utf8(bytes).map_err(|error| read_error(error.to_string()))?;
-    let document = read_xml(&text).map_err(|error| read_error(error.to_string()))?;
+    let document = from_xml(&text).map_err(|error| read_error(error.to_string()))?;
     Ok(f(document))
 }
 
@@ -147,12 +147,12 @@ pub fn to_bytes(document: &mut Document<'_>, format: Format, path: &Path) -> Res
         }
     };
     document.sort_for_bytes();
-    write_bytes(document, &header, &IdMaps::default())
+    hkx::to_bytes(document, &header, &IdMaps::default())
         .map_err(|error| Error::Write { path: path.to_path_buf(), message: error.to_string() })
 }
 
 fn to_xml(document: &Document<'_>, path: &Path) -> Result<String> {
-    write_xml(document).map_err(|error| Error::Write { path: path.to_path_buf(), message: error.to_string() })
+    hkx::to_xml(document).map_err(|error| Error::Write { path: path.to_path_buf(), message: error.to_string() })
 }
 
 /// hkx template -> XML with the object ids of hkxcmd (`#0106`), which the patches of Nemesis use.
@@ -163,7 +163,7 @@ fn to_xml(document: &Document<'_>, path: &Path) -> Result<String> {
 /// Not an hkx, or it has no root object.
 pub fn template_xml(bytes: &[u8], path: &Path) -> Result<String> {
     let read_error = |message| Error::Read { path: path.to_path_buf(), message };
-    let mut document = read_bytes(bytes).map_err(|error| read_error(error.to_string()))?;
+    let mut document = from_bytes(bytes).map_err(|error| read_error(error.to_string()))?;
     hkxcmd_ids::assign_ids(&mut document).map_err(|error| read_error(error.to_string()))?;
     to_xml(&document, path).map(without_comments)
 }
