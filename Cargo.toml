@@ -197,6 +197,7 @@ option_if_let_else           = "allow"
 pub_with_shorthand           = "allow"
 redundant_pub_crate          = "allow"
 result_large_err             = "allow"
+too_long_first_doc_paragraph = "allow"
 
 # custom deny list
 arithmetic_side_effects            = "deny"
