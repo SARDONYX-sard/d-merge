@@ -3,7 +3,7 @@
 //! What they are is in [`HiddenPatches`].
 //!
 //! ```json
-//! [ { "mod_code": "para", "target": "meshes/actors/character/behaviors/0_master.bin",
+//! [ { "mod_code": "para", "target": "meshes/actors/character/behaviors/0_master.hkx",
 //!     "path": "#0106/hkbModifierList/enable" } ]
 //! ```
 

@@ -12,7 +12,7 @@ pub type PatchInspectorFn = Option<Box<dyn Fn(CollectedPatches<'_>) + Send + Syn
 pub enum CollectedPatches<'a> {
     /// The patches of one behavior, what lost to a higher priority among them.
     Behavior {
-        /// e.g. `meshes/actors/character/behaviors/0_master.bin`
+        /// e.g. `meshes/actors/character/behaviors/0_master.hkx`
         target: &'a str,
         patches: &'a HkxPatchMaps<'a>,
     },
@@ -40,7 +40,7 @@ pub type OutputInspectorFn = Option<Box<dyn Fn(Output<'_>) + Send + Sync>>;
 pub enum Output<'a> {
     /// A behavior or a character with the patches of all mods.
     Hkx {
-        /// The path of its template. e.g. `meshes/actors/character/behaviors/0_master.bin`
+        /// The path of its template. e.g. `meshes/actors/character/behaviors/0_master.hkx`
         path: &'a Path,
         document: &'a hkx::Document<'a>,
     },

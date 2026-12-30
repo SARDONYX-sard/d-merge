@@ -34,6 +34,7 @@
 //!   `FalmerPairedKill_State` to a copy of its own, and what was added to that of the game is never reached.
 use std::borrow::Cow;
 
+use behavior_table::Behavior;
 use fnis_list::patterns::pair_and_kill::{FNISPairedAndKillAnimation, FNISPairedType};
 use hkx_patch::{Literal, hkx_value};
 
@@ -113,35 +114,13 @@ pub(crate) struct KillMoveHost {
     pub enter_events: &'static [&'static str],
     pub exit_events: &'static [&'static str],
     /// If it is not in the master behavior.
-    pub behavior: Option<&'static NestedBehavior>,
+    pub behavior: Option<&'static Behavior>,
 }
 
-/// A behavior that the master behavior of a creature refers to.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) struct NestedBehavior {
-    /// e.g. `meshes/actors/bear/behaviors/quadrupedbehavior.bin`
-    pub template: &'static str,
-    /// `hkbBehaviorGraphStringData`
-    pub string_data_index: &'static str,
-    /// `hkbBehaviorGraphData`
-    pub behavior_graph_index: &'static str,
-}
-
-static BEAR: NestedBehavior = NestedBehavior {
-    template: "meshes/actors/bear/behaviors/quadrupedbehavior.bin",
-    string_data_index: "#0078",
-    behavior_graph_index: "#0080",
-};
-static SABRECAT: NestedBehavior = NestedBehavior {
-    template: "meshes/actors/sabrecat/behaviors/quadrupedbehavior.bin",
-    string_data_index: "#0078",
-    behavior_graph_index: "#0080",
-};
-static WOLF: NestedBehavior = NestedBehavior {
-    template: "meshes/actors/canine/behaviors wolf/quadrupedbehavior.bin",
-    string_data_index: "#0079",
-    behavior_graph_index: "#0081",
-};
+/// The behaviors that the master behaviors of these refer to.
+const BEAR: &Behavior = Behavior::known("meshes/actors/bear/behaviors/quadrupedbehavior.hkx");
+const SABRECAT: &Behavior = Behavior::known("meshes/actors/sabrecat/behaviors/quadrupedbehavior.hkx");
+const WOLF: &Behavior = Behavior::known("meshes/actors/canine/behaviors wolf/quadrupedbehavior.hkx");
 
 /// Of a creature, by the name of its behavior object. Read from the behaviors of the game:
 ///
@@ -162,7 +141,7 @@ pub(crate) const fn creature_kill_moves(behavior_object: &str) -> Option<Creatur
         exit_state_id: i32,
         enter_events: &'static [&'static str],
         exit_events: &'static [&'static str],
-        behavior: Option<&'static NestedBehavior>,
+        behavior: Option<&'static Behavior>,
     ) -> KillMovePlace {
         KillMovePlace::Host(KillMoveHost { state_machine, exit_state_id, enter_events, exit_events, behavior })
     }
@@ -186,9 +165,9 @@ pub(crate) const fn creature_kill_moves(behavior_object: &str) -> Option<Creatur
         b"boarriekling" => ("defaultSet.txt", host("#0548", 0, &[], PAIR_END, None)),
         b"dwarvenballistacenturion" => ("base.txt", host("#0475", 0, &[], PAIR_END, None)),
         b"vampirebrute" => (FULL, host("#0487", 0, &[], PAIR_END, None)),
-        b"bear" => (FULL, host("#0511", 0, RAGDOLL, PAIR_END, Some(&BEAR))),
-        b"sabrecat" => (FULL, host("#0607", 0, RAGDOLL, PAIR_END, Some(&SABRECAT))),
-        b"wolf" => (FULL, host("#0739", 0, RAGDOLL, PAIR_END, Some(&WOLF))),
+        b"bear" => (FULL, host("#0511", 0, RAGDOLL, PAIR_END, Some(BEAR))),
+        b"sabrecat" => (FULL, host("#0607", 0, RAGDOLL, PAIR_END, Some(SABRECAT))),
+        b"wolf" => (FULL, host("#0739", 0, RAGDOLL, PAIR_END, Some(WOLF))),
         _ => return None,
     };
     Some(CreatureKillMoves { anim_set, place })
@@ -226,12 +205,9 @@ fn new_creature_paired_patches<'a>(
         events.extend([KILL_MOVE_START, KILL_MOVE_END[0], KILL_MOVE_END[1]].map(Cow::Borrowed));
     }
     events.extend(animation.flag_set.triggers.iter().map(|trigger| Cow::Borrowed(trigger.event)));
-    let entry = owned_data.behavior_entry;
-    let (string_data, behavior_graph) = match place {
-        KillMovePlace::Host(KillMoveHost { behavior: Some(nested), .. }) => {
-            (nested.string_data_index, nested.behavior_graph_index)
-        }
-        _ => (entry.master_string_data_index, entry.master_behavior_graph_index),
+    let Behavior { string_data, graph_data, .. } = match place {
+        KillMovePlace::Host(KillMoveHost { behavior: Some(nested), .. }) => nested,
+        _ => owned_data.behavior_entry.master,
     };
     match place {
         KillMovePlace::Machine(machine) => {
@@ -260,7 +236,7 @@ fn new_creature_paired_patches<'a>(
             ));
         }
     }
-    seq_patches.extend(new_push_events_seq_patch(events, string_data, behavior_graph, priority));
+    seq_patches.extend(new_push_events_seq_patch(events, string_data, graph_data, priority));
 
     one_patches.push(
         StateInfo {

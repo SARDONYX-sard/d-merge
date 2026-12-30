@@ -128,6 +128,12 @@ pub(crate) fn anim_template_path(template_root: &Path, stem: &str) -> PathBuf {
     joined(template_root, &["meshes", stem]).with_extension("bin")
 }
 
+/// The id of a template in the editor: its path from `meshes`, lowercase, and always as a `.bin`.
+///
+/// Templates are `.hkx`, but this is also the directory that patches are written to
+/// (`Nemesis_EngineExt/mod/<code>/meshes/.../x.bin/`), whose name must stay as it is: published patches have it.
+///
+/// e.g. `D:/templates/meshes/actors/cow/behaviors/H-CowBehavior.hkx` -> `meshes/actors/cow/behaviors/h-cowbehavior.bin`
 pub(crate) fn meshes_path(template: &Path) -> String {
     let parts: Vec<String> = template.components().map(|c| c.as_os_str().to_string_lossy().to_lowercase()).collect();
     let from = parts.iter().rposition(|p| p == "meshes").unwrap_or_else(|| parts.len().saturating_sub(1));
@@ -136,21 +142,14 @@ pub(crate) fn meshes_path(template: &Path) -> String {
 }
 
 /// The Nemesis folder `(name, 1st person)` of a template, if Nemesis supports it.
-pub fn nemesis_folder(meshes_path: &str) -> Option<(String, bool)> {
-    use behavior_merge_types::template_key::{NEMESIS_1ST_PERSON_MAP, NEMESIS_3RD_PERSON_MAP};
-    let find = |map: &phf::Map<&'static str, &'static str>| {
-        map.entries().find(|(_, path)| path.eq_ignore_ascii_case(meshes_path)).map(|(name, _)| (*name).to_string())
-    };
-    find(&NEMESIS_3RD_PERSON_MAP)
-        .map(|name| (name, false))
-        .or_else(|| find(&NEMESIS_1ST_PERSON_MAP).map(|name| (name, true)))
+pub fn nemesis_folder(meshes_path: &str) -> Option<(&'static str, bool)> {
+    behavior_table::nemesis::directory(meshes_path)
 }
 
 /// A patch folder (relative to the mod dir, `/` separated) -> its template's meshes path.
 ///
 /// `0_master` / `_1stperson/0_master` by Nemesis' table, `meshes/.../x.bin` as is.
 pub(super) fn meshes_path_of_folder(relative: &str) -> Option<String> {
-    use behavior_merge_types::template_key::TemplateKey;
     if relative.to_ascii_lowercase().starts_with("meshes/") {
         return Some(relative.to_lowercase());
     }
@@ -158,7 +157,7 @@ pub(super) fn meshes_path_of_folder(relative: &str) -> Option<String> {
         Some((prefix, name)) if prefix.eq_ignore_ascii_case("_1stperson") => (name, true),
         _ => (relative, false),
     };
-    TemplateKey::from_nemesis_file(name, first_person).map(|key| key.as_str().to_lowercase())
+    behavior_table::nemesis::template(name, first_person).map(|template| meshes_path(Path::new(template.path)))
 }
 
 /// Folders (anywhere under `mod_dir`) that directly hold `#*.txt` patch files.

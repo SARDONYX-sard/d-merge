@@ -1,6 +1,8 @@
 use std::borrow::Cow;
 
-use crate::behaviors::tasks::templates::key::{MasterIndex, TemplateKey};
+use behavior_table::{Behavior, nemesis};
+
+use crate::behaviors::tasks::templates::key::TemplateKey;
 
 pub(super) mod collect;
 pub(super) mod parse;
@@ -39,7 +41,7 @@ impl<'a> NemesisPath<'a> {
         }
     }
 
-    /// Returns the indexes (e.g. `#0100`) of `hkbBehaviorGraphStringData` & `hkbBehaviorGraphData` used to replace
+    /// The behavior, with the ids (e.g. `#0100`) of `hkbBehaviorGraphStringData` & `hkbBehaviorGraphData` used to replace
     /// Nemesis variables(e.g., `$variableID[variableName]$`).
     ///
     /// This value is only defined for [`NemesisPath::Normal`] paths.
@@ -53,10 +55,10 @@ impl<'a> NemesisPath<'a> {
     ///
     /// This distinction is intentional and reflects the semantic difference
     /// between template-based Nemesis patches and free-form EngineExt patches.
-    pub(super) fn get_master_index(&self) -> Option<&'static MasterIndex> {
+    pub(super) fn known_behavior(&self) -> Option<&'static Behavior> {
         match self {
             NemesisPath::Normal { template_name, is_1st_person } => {
-                MasterIndex::from_nemesis_file(template_name, *is_1st_person)
+                nemesis::template(template_name, *is_1st_person)?.behavior
             }
             NemesisPath::EngineExt { .. } => None,
         }

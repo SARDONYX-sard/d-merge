@@ -1,0 +1,26 @@
+[package]
+name        = "behavior_table"
+version     = "0.0.0"
+description = "D merge core: paths and object ids of the behaviors of the game, by their names in Nemesis and FNIS"
+
+authors.workspace      = true
+categories             = ["development-tools"]
+edition.workspace      = true
+keywords               = ["skyrim", "fnis", "nemesis"]
+license                = "GPL-3.0-or-later"
+readme                 = "../../../README.md"
+repository.workspace   = true
+rust-version.workspace = true
+
+[dependencies]
+phf = { workspace = true, features = ["macros"] }
+
+[dev-dependencies]
+hkxcmd_ids = { workspace = true }
+
+# workspace members
+hkx_io    = { workspace = true }
+test_data = { workspace = true }
+
+[lints]
+workspace = true

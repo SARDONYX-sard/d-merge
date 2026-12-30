@@ -4,8 +4,8 @@
 //!
 //! | `target`                                     | `path`                           | Left out                  |
 //! | -------------------------------------------- | -------------------------------- | ------------------------- |
-//! | `meshes/actors/.../0_master.bin`             | `#0106/hkbModifierList/enable`   | that field's change       |
-//! | `meshes/actors/.../0_master.bin`             | `#0106/hkbModifierList/items/[1:3]` | what it writes to these elements |
+//! | `meshes/actors/.../0_master.hkx`             | `#0106/hkbModifierList/enable`   | that field's change       |
+//! | `meshes/actors/.../0_master.hkx`             | `#0106/hkbModifierList/items/[1:3]` | what it writes to these elements |
 //! | `meshes/animationdatasinglefile.bin`         | `DefaultMale~1/Idle~348/..`      | the mod's whole file      |
 //! | `meshes/animationsetdatasinglefile.bin`      | `DData~D/_MTSolo.txt/..`         | the mod's whole file      |
 //!
@@ -17,12 +17,14 @@ use std::{collections::BTreeSet, ops::Range};
 use fast_hash::{HashMap, HashSet};
 use hkx_patch::{Edit, Place};
 
+use crate::template_key::hkx_name;
+
 /// One hidden operation.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub struct HiddenPatch {
     /// e.g. `para`: the folder in `Nemesis_Engine/mod/`
     pub mod_code: String,
-    /// e.g. `meshes/actors/character/behaviors/0_master.bin`
+    /// e.g. `meshes/actors/character/behaviors/0_master.hkx`
     pub target: String,
     /// See the module docs.
     pub path: String,
@@ -89,8 +91,9 @@ fn place_of<'a>(target: &str, path: &'a str) -> &'a str {
     path.match_indices('/').nth(1).map_or(path, |(at, _)| &path[..at])
 }
 
+/// The `target` of what was hidden before 3.0.0 is a `.bin`, so its extension must not matter: see [`hkx_name`].
 fn rules_key(mod_code: &str, target: &str) -> String {
-    let mut key = format!("{mod_code}/{target}");
+    let mut key = format!("{mod_code}/{}", hkx_name(target));
     key.make_ascii_lowercase();
     if key.contains('\\') { key.replace('\\', "/") } else { key }
 }
@@ -175,7 +178,7 @@ mod tests {
 
     use super::*;
 
-    const MASTER: &str = "meshes/actors/character/behaviors/0_master.bin";
+    const MASTER: &str = "meshes/actors/character/behaviors/0_master.hkx";
     const ANIM_DATA_PATH: &str = "meshes/animationdatasinglefile.bin";
 
     fn field(name: &str) -> Place<'static> {
@@ -256,5 +259,21 @@ mod tests {
         hidden.toggle("amco", ANIM_DATA_PATH, "D~1/Idle~348/name");
         let again = HiddenPatches::new(hidden.iter().cloned());
         assert_eq!(again, hidden);
+    }
+
+    /// A `hidden_patches.json` of an older version still works, and shows again what it hid.
+    #[test]
+    fn what_was_hidden_as_a_bin_is_hidden() {
+        const ENABLE: &str = "#1/hkbModifierList/enable";
+        let old = HiddenPatch {
+            mod_code: "para".to_owned(),
+            target: MASTER.replace(".hkx", ".bin"),
+            path: ENABLE.to_owned(),
+        };
+        let mut hidden = HiddenPatches::new([old]);
+        assert!(hidden.contains("para", MASTER, ENABLE));
+
+        hidden.toggle("para", MASTER, ENABLE);
+        assert!(hidden.is_empty());
     }
 }

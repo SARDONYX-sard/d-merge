@@ -1,4 +1,4 @@
-# template meshes/actors/troll/behaviors/trollbehavior.bin
+# template meshes/actors/troll/behaviors/trollbehavior.hkx
 one #0271/hkbStateMachineTransitionInfoArray/transitions/[4]/flags
   priority=0 FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION
 one #Sample$1
@@ -92,11 +92,11 @@ seq #0724/hkbStateMachine/states
   priority=7 push [
     #Sample$6
   ]
-# template meshes/actors/troll/characters/troll.bin
+# template meshes/actors/troll/characters/troll.hkx
 seq #0029/hkbCharacterStringData/animationNames
   priority=7 push [
     Animations\Sample\sample_pair.hkx
   ]
-# index meshes/actors/troll/behaviors/trollbehavior.bin BehaviorIndexes { string_data: "#0089", behavior_graph: Some("#0091") }
+# index meshes/actors/troll/behaviors/trollbehavior.hkx BehaviorIndexes { string_data: "#0089", behavior_graph: Some("#0091") }
 # anim_set AnimSetPatch { target: "TrollProjectData~TrollProject", id: "Sample", priority: 7, patch: EditSet { file_name: "FullCharacter.txt", patch: SetPatch { triggers: ListPatch { fields: [], entries: [] }, conditions: ListPatch { fields: [], entries: [] }, attacks: ListPatch { fields: [], entries: [] }, clip_names: {}, anim_infos: ListPatch { fields: [], entries: [Ranked { priority: 7, value: Push { values: [AnimInfo { hashed_path: 967053393, hashed_file_name: 3739979208, ascii_extension: 7891816 }] } }] } } } }
 # next class #Sample$7

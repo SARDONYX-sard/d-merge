@@ -290,15 +290,16 @@ pub(crate) fn prepare_behavior_conversion_job(owned_data: &OwnedFnisInjection, c
 
 #[cfg(test)]
 mod tests {
+    use behavior_table::fnis::BehaviorEntry;
+
     use super::*;
-    use crate::generated_behaviors::HUMANOID;
 
     #[test]
     fn a_converted_animation_replaces_the_one_of_the_mod() {
         let inner = Path::new("meshes/actors/character/animations/FNISFlyer");
         let owned_data = OwnedFnisInjection::new(
             Path::new("mods/FNIS Flyer").join(inner),
-            HUMANOID.get("character").unwrap(),
+            BehaviorEntry::get("character").unwrap(),
             "FNISFlyer".to_string(),
             0,
             String::new(),

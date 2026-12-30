@@ -43,6 +43,7 @@ use behavior_merge::{CollectedPatches, HiddenPatches};
 use behavior_merge_types::{
     anim_data, anim_set,
     patches::{HkxPatchMaps, edit_text},
+    template_key::hkx_name,
 };
 use fast_hash::HashMap;
 use gui_shared::{
@@ -93,7 +94,7 @@ pub(crate) struct Value {
 /// A place several mods put different values.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Point {
-    /// What is patched, e.g. `meshes/actors/character/behaviors/0_master.bin`
+    /// What is patched, e.g. `meshes/actors/character/behaviors/0_master.hkx`
     pub(crate) target: Box<str>,
     /// e.g. `#0106/hkbModifierList/enable`, `DefaultMale~1/Idle~348/play_back_speed`
     pub(crate) path: Box<str>,
@@ -376,7 +377,7 @@ impl Conflicts {
 /// The behavior patch files of the user patch at `dir` (NemesisExt), with their template.
 ///
 /// e.g. `<dir>/meshes/actors/character/behaviors/0_master.bin/#0106.txt` ->
-/// `(meshes/actors/character/behaviors/0_master.bin, <that file>)`
+/// `(meshes/actors/character/behaviors/0_master.hkx, <that file>)`
 fn user_patch_files(dir: &Path) -> Vec<(Box<str>, PathBuf)> {
     let mut files = Vec::new();
     let mut folders = vec![dir.join("meshes")];
@@ -390,7 +391,8 @@ fn user_patch_files(dir: &Path) -> Vec<(Box<str>, PathBuf)> {
             let is_patch = path.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.starts_with('#'));
             let target = path.parent().and_then(|parent| parent.strip_prefix(dir).ok());
             if let (true, Some(target)) = (is_patch, target) {
-                files.push((target.to_string_lossy().replace('\\', "/").into(), path));
+                let target = target.to_string_lossy().replace('\\', "/");
+                files.push((hkx_name(&target).into(), path));
             }
         }
     }
@@ -1083,7 +1085,7 @@ mod tests {
     /// As MO2's colors: the later mod replaces the other where they put other values.
     #[test]
     fn a_picked_mod_overrides_the_earlier_and_is_overridden_by_the_later() {
-        let found = read(&behavior(false, true), "meshes/m.bin");
+        let found = read(&behavior(false, true), "meshes/m.hkx");
         let in_order = |id: &str| match id {
             "low" => Some(1),
             "high" => Some(2),
@@ -1108,7 +1110,7 @@ mod tests {
         let mut patches = HkxPatchMaps::default();
         patches.insert(enable(), bool_edit(true), 4);
         patches.insert(enable(), bool_edit(false), 3);
-        let mut found = read(&patches, "meshes/m.bin");
+        let mut found = read(&patches, "meshes/m.hkx");
 
         let dir = std::env::temp_dir().join(format!("d_merge_read_user_patch_{}", std::process::id()));
         let patch = "<hkobject name=\"#0100\" class=\"hkbModifierList\" signature=\"0xa4180ca1\">\n<!-- MOD_CODE ~upatch~ OPEN -->\n\t<hkparam name=\"enable\">false</hkparam>\n<!-- ORIGINAL -->\n\t<hkparam name=\"enable\">true</hkparam>\n<!-- CLOSE -->\n</hkobject>\n";
@@ -1149,7 +1151,7 @@ mod tests {
         patches.insert(modifier_list("userData"), user_data(2), 3);
         let found = {
             let collector = Collector::new(&mods);
-            collector.inspect(CollectedPatches::Behavior { target: "meshes/m.bin", patches: &patches });
+            collector.inspect(CollectedPatches::Behavior { target: "meshes/m.hkx", patches: &patches });
             collector.finish(mods)
         };
         let in_order = |id: &str| match id {
@@ -1184,7 +1186,7 @@ mod tests {
             dir: Some("D:/out/user_patch".to_owned()),
         });
         let value = |owner, hash| Value { owner, hash, preview: Box::from("") };
-        let point = |path: &str, values| Point { target: Box::from("meshes/m.bin"), path: Box::from(path), values };
+        let point = |path: &str, values| Point { target: Box::from("meshes/m.hkx"), path: Box::from(path), values };
         let found = Conflicts {
             mods,
             points: vec![
@@ -1236,7 +1238,7 @@ mod tests {
             dead.sort();
             dead
         };
-        let found = read(&behavior(false, true), "meshes/m.bin");
+        let found = read(&behavior(false, true), "meshes/m.hkx");
         assert_eq!(dead(&found), ["low"]);
 
         // The load order changes who does nothing.
@@ -1247,19 +1249,19 @@ mod tests {
         // It also changes a field nobody else does: it is of use.
         let mut more = behavior(false, true);
         more.insert(modifier_list("userData"), user_data(7), 3);
-        assert!(dead(&read(&more, "meshes/m.bin")).is_empty());
+        assert!(dead(&read(&more, "meshes/m.hkx")).is_empty());
 
         // It pushes to an array: a merge keeps that.
         let mut pushes = behavior(false, true);
         pushes.merge(seq([(3, ArrayEdit::Push { values: pointers(&["#a"]) })]));
-        assert!(dead(&read(&pushes, "meshes/m.bin")).is_empty());
+        assert!(dead(&read(&pushes, "meshes/m.hkx")).is_empty());
     }
 
     /// Hiding the winner's operation: the conflict is gone from the flags, and the mod that lost keeps
     /// the place, with no new scan. Only that mod's only there.
     #[test]
     fn a_hidden_operation_is_no_conflict() {
-        let found = read(&behavior(false, true), "meshes/m.bin");
+        let found = read(&behavior(false, true), "meshes/m.hkx");
         let priority = |id: &str| match id {
             "low" => Some(1),
             "high" => Some(2),
@@ -1271,17 +1273,17 @@ mod tests {
         assert_eq!(before["high"], Mark { wins: 1, loses: 0, resolved: 0 });
         assert_eq!(before["low"], Mark { wins: 0, loses: 1, resolved: 0 });
 
-        hidden.toggle("high", "meshes/m.bin", "#1/hkbModifierList/enable");
+        hidden.toggle("high", "meshes/m.hkx", "#1/hkbModifierList/enable");
         assert!(found.marks(priority, Some(&hidden)).is_empty());
         assert!(found.marks(priority, None).contains_key("high"), "`apply_user_patch` is off");
 
-        hidden.toggle("high", "meshes/m.bin", "#1/hkbModifierList/enable");
+        hidden.toggle("high", "meshes/m.hkx", "#1/hkbModifierList/enable");
         assert_eq!(found.marks(priority, Some(&hidden))["high"], Mark { wins: 1, loses: 0, resolved: 0 });
     }
 
     #[test]
     fn the_winner_and_the_flags_follow_what_is_hidden() {
-        let found = Arc::new(read(&behavior(false, true), "meshes/m.bin"));
+        let found = Arc::new(read(&behavior(false, true), "meshes/m.hkx"));
         let item = |id: &str, priority| ModItem { id: id.into(), enabled: true, priority, ..Default::default() };
         let list = [item("low", 1), item("high", 2)];
         let mut scan = ConflictScan::with_hidden(HiddenPatches::default());
@@ -1339,7 +1341,7 @@ mod tests {
 
     #[test]
     fn overridden_values_are_conflicts() {
-        let found = read(&behavior(true, false), "meshes/x.bin");
+        let found = read(&behavior(true, false), "meshes/x.hkx");
         assert_eq!(found.points.len(), 1);
         assert_eq!(&*found.points[0].path, "#1/hkbModifierList/enable");
         assert_eq!(found.points[0].values.len(), 2);

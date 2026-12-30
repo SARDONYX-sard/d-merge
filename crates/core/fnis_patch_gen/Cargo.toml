@@ -20,7 +20,6 @@ rayon      = { workspace = true }
 serde      = { workspace = true }
 snafu      = { workspace = true }
 sonic-rs   = { workspace = true }
-tokio      = { workspace = true, features = ["sync"] }
 tracing    = { workspace = true, optional = true }
 winnow_ext = { workspace = true }
 
@@ -32,15 +31,13 @@ array_patch          = { workspace = true }
 hkx_patch            = { workspace = true }
 jwalk_glob           = { workspace = true }
 behavior_merge_types = { workspace = true }
+behavior_table       = { workspace = true }
 skyrim_anim_data     = { workspace = true }
 skyrim_crc           = { workspace = true }
 skyrim_esp           = { workspace = true }
 stdx                 = { workspace = true }
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["rt", "macros"] }
-
-# workspace members
 test_data = { workspace = true }
 
 [lints]

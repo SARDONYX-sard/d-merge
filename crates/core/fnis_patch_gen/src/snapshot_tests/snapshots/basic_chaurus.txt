@@ -1,4 +1,4 @@
-# template meshes/actors/chaurus/behaviors/chaurusbehavior.bin
+# template meshes/actors/chaurus/behaviors/chaurusbehavior.hkx
 one #Sample$1
   priority=7 hkbBehaviorReferenceGenerator {
     variableBindingSet: null
@@ -41,10 +41,10 @@ seq #0509/hkbStateMachine/states
   priority=7 push [
     #Sample$2
   ]
-# template meshes/actors/chaurus/characters/chaurus.bin
+# template meshes/actors/chaurus/characters/chaurus.hkx
 seq #0024/hkbCharacterStringData/animationNames
   priority=7 push [
     Animations\Sample\sample_idle.hkx
   ]
-# index meshes/actors/chaurus/behaviors/chaurusbehavior.bin BehaviorIndexes { string_data: "#0091", behavior_graph: Some("#0093") }
+# index meshes/actors/chaurus/behaviors/chaurusbehavior.hkx BehaviorIndexes { string_data: "#0091", behavior_graph: Some("#0093") }
 # next class #Sample$3

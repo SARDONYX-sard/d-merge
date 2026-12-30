@@ -1,15 +1,16 @@
 //! Makes the game know a mod: its behavior, and its animations.
+use behavior_table::fnis::Character;
 use hkx_patch::hkx_value;
 
 use crate::{
     collect::owned::OwnedFnisInjection,
-    generated_behaviors::{BehaviorEntry, DEFAULT_FEMALE, DRAUGR_SKELETON},
     havok::{
         Patch, array_of,
         classes::{StateInfo, calculate_hash},
         new_class_patch, new_seq_push,
     },
     patches::BehaviorPatchesMap,
+    template_key::TemplateKey,
 };
 
 /// Register a mod's root behavior (`behaviors\FNIS_<namespace>_Behavior.hkx`)
@@ -24,7 +25,7 @@ pub(crate) fn new_injectable_mod_root_behavior<'a>(owned_data: &'a OwnedFnisInje
     let behavior_path = owned_data.behavior_path.as_str();
     let new_generator_index = owned_data.next_class_name_attribute();
     let new_root_state_info_index = owned_data.next_class_name_attribute();
-    let master_index = owned_data.behavior_entry.master_behavior_index;
+    let master_index = owned_data.behavior_entry.master_root;
 
     let root_state_name = format!("FNIS_State{new_root_state_info_index}");
 
@@ -67,16 +68,9 @@ pub(crate) fn add_animation_paths<'a>(
     owned_data: &'a OwnedFnisInjection,
     patches: &mut BehaviorPatchesMap<'a>,
 ) {
-    new_push_anim_seq_patch(animations, owned_data, owned_data.behavior_entry, patches);
-
     // NOTE: Since `events` shares the master file, there's no need to add it.
-    match owned_data.behavior_entry.behavior_object {
-        // NOTE: The sync between `defaultmale` and `defaultfemale` must be performed.
-        "character" => new_push_anim_seq_patch(animations, owned_data, &DEFAULT_FEMALE, patches),
-        // NOTE: Adding animation only to `draugr` will cause `draugrskeleton` to assume the A pose.
-        //       Therefore, we must add it in the same manner.
-        "draugr" => new_push_anim_seq_patch(animations, owned_data, &DRAUGR_SKELETON, patches),
-        _ => {}
+    for character in owned_data.behavior_entry.characters {
+        new_push_anim_seq_patch(animations, owned_data, character, patches);
     }
 }
 
@@ -101,15 +95,15 @@ pub(crate) fn add_animation_paths<'a>(
 fn new_push_anim_seq_patch<'a>(
     animations: &[&'a str],
     owned_data: &'a OwnedFnisInjection,
-    behavior_entry: &'static BehaviorEntry,
+    character: &'static Character,
     patches: &mut BehaviorPatchesMap<'a>,
 ) {
     let namespace = &owned_data.namespace;
     let priority = owned_data.priority;
-    let behavior_key = behavior_entry.to_default_behavior_template_key();
+    let behavior_key = TemplateKey::from_static(character.path);
 
     let (json_path, patch) = {
-        let index = behavior_entry.default_behavior_index;
+        let index = character.string_data;
 
         let animations: Vec<String> =
             animations.iter().map(|anim_file| format!("Animations\\{namespace}\\{anim_file}")).collect();

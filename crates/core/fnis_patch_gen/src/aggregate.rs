@@ -1,6 +1,7 @@
 //! Puts the patches of each list to those of the other lists, by the template that they are for.
 use std::borrow::Cow;
 
+use behavior_table::{Behavior, MT_BEHAVIOR};
 use fast_hash::HashSet;
 use stdx::text::cmp_ignore_case;
 
@@ -12,11 +13,10 @@ use crate::{
     havok::{Patches, graph_data::new_push_events_seq_patch},
     list::{
         OneListPatch,
-        paired::creature::NestedBehavior,
         register::{add_animation_paths, new_injectable_mod_root_behavior},
     },
     output::{AnimIoJob, hkx},
-    patches::{BehaviorIndexMap, BehaviorIndexes, BehaviorPatchesMap},
+    patches::{BehaviorIndexMap, BehaviorPatchesMap},
     template_key::{THREAD_PERSON_MT_BEHAVIOR_KEY, TemplateKey},
 };
 
@@ -117,11 +117,7 @@ fn unique_files(mut files: Vec<&str>) -> Vec<&str> {
 fn add_mt_behavior_patches<'a>(acc: &mut LocalAgg<'a>, one: Patches<'a>, seq: Patches<'a>) {
     let entry = acc.borrowed_patches.0.entry(THREAD_PERSON_MT_BEHAVIOR_KEY).or_default();
 
-    // Indexes of `meshes/actors/character/behaviors/mt_behavior.bin`
-    acc.behavior_index_map.0.entry(THREAD_PERSON_MT_BEHAVIOR_KEY).or_insert(BehaviorIndexes {
-        string_data: Cow::Borrowed("#0083"),
-        behavior_graph: Some(Cow::Borrowed("#0085")),
-    });
+    acc.behavior_index_map.0.entry(THREAD_PERSON_MT_BEHAVIOR_KEY).or_insert_with(|| MT_BEHAVIOR.into());
 
     entry.extend(one);
     entry.extend(seq);
@@ -130,16 +126,12 @@ fn add_mt_behavior_patches<'a>(acc: &mut LocalAgg<'a>, one: Patches<'a>, seq: Pa
 /// Adds patches to a behavior that the master behavior refers to, e.g. `quadrupedbehavior.xml` of the bear.
 fn add_nested_behavior_patches<'a>(
     acc: &mut LocalAgg<'a>,
-    behavior: &'static NestedBehavior,
+    behavior: &'static Behavior,
     one: Patches<'a>,
     seq: Patches<'a>,
 ) {
-    // Safety: the path of a template of the game.
-    let key = unsafe { TemplateKey::new_unchecked(Cow::Borrowed(behavior.template)) };
-    acc.behavior_index_map.0.entry(key.clone()).or_insert(BehaviorIndexes {
-        string_data: Cow::Borrowed(behavior.string_data_index),
-        behavior_graph: Some(Cow::Borrowed(behavior.behavior_graph_index)),
-    });
+    let key = TemplateKey::of(behavior);
+    acc.behavior_index_map.0.entry(key.clone()).or_insert_with(|| behavior.into());
     let entry = acc.borrowed_patches.0.entry(key).or_default();
     entry.one.extend_unique(one);
     entry.extend(seq);
@@ -153,22 +145,12 @@ fn add_master_patches<'a>(
     seq: Patches<'a>,
     events: HashSet<Cow<'a, str>>,
 ) {
-    let entry_of_behavior = owned_data.behavior_entry;
-    let master_template_key = entry_of_behavior.to_master_behavior_template_key();
-
-    // NOTE: By using `contains` instead of `.entry`, we avoid unnecessary cloning.
-    if !acc.behavior_index_map.0.contains_key(&master_template_key) {
-        acc.behavior_index_map.0.insert(
-            master_template_key.clone(),
-            BehaviorIndexes {
-                string_data: Cow::Borrowed(entry_of_behavior.master_string_data_index),
-                behavior_graph: Some(Cow::Borrowed(entry_of_behavior.master_behavior_graph_index)),
-            },
-        );
-    }
+    let master = owned_data.behavior_entry.master;
+    let key = TemplateKey::of(master);
+    acc.behavior_index_map.0.entry(key.clone()).or_insert_with(|| master.into());
 
     // Push Mod Root behavior to master xml
-    let entry = acc.borrowed_patches.0.entry(master_template_key).or_default();
+    let entry = acc.borrowed_patches.0.entry(key).or_default();
     entry.extend(new_injectable_mod_root_behavior(owned_data));
 
     // Insert patches for FNIS_*_List.txt
@@ -179,12 +161,7 @@ fn add_master_patches<'a>(
     if !events.is_empty() {
         let mut events: Vec<_> = events.into_iter().collect();
         events.sort_unstable();
-        let patches = new_push_events_seq_patch(
-            events,
-            entry_of_behavior.master_string_data_index,
-            entry_of_behavior.master_behavior_graph_index,
-            owned_data.priority,
-        );
+        let patches = new_push_events_seq_patch(events, master.string_data, master.graph_data, owned_data.priority);
         entry.extend(patches);
     }
 }

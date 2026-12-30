@@ -189,7 +189,7 @@ pub enum UserPatchAsk {
 /// A conflict's value to keep, from the patch page to the Patch Editor.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolveRequest {
-    /// What is patched, e.g. `meshes/actors/character/behaviors/0_master.bin`
+    /// What is patched, e.g. `meshes/actors/character/behaviors/0_master.hkx`
     pub target: String,
     /// The change, e.g. `#0106/hkbModifierList/enable`
     pub path: String,
@@ -249,12 +249,12 @@ impl BulkKind {
 
 /// A template as Nemesis names it. The 1st person's has the same file name as the 3rd person's.
 ///
-/// e.g. `meshes/actors/character/behaviors/0_master.bin` -> `0_master`,
-/// `meshes/actors/character/_1stperson/behaviors/0_master.bin` -> `_1stperson/0_master`
+/// e.g. `meshes/actors/character/behaviors/0_master.hkx` -> `0_master`,
+/// `meshes/actors/character/_1stperson/behaviors/0_master.hkx` -> `_1stperson/0_master`
 #[must_use]
 pub fn template_name(target: &str) -> String {
     let file = target.rsplit('/').next().unwrap_or(target);
-    let name = file.strip_suffix(".bin").unwrap_or(file);
+    let name = file.rsplit_once('.').map_or(file, |(name, _)| name);
     if target.contains("/_1stperson/") { format!("_1stperson/{name}") } else { name.to_owned() }
 }
 

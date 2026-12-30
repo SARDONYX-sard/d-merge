@@ -388,7 +388,7 @@ mod tests {
         let value = |owner, text: &str, hash| Value { owner, hash, preview: text.into() };
         let points: Vec<Point> = (0..count)
             .map(|at| Point {
-                target: "meshes/x/0_master.bin".into(),
+                target: "meshes/x/0_master.hkx".into(),
                 path: format!("#{at:04}/hkbModifierList/enable").into(),
                 values: vec![value(0, "true", 1), value(1, "false", 2)],
             })
@@ -463,8 +463,8 @@ mod tests {
 
     #[test]
     fn a_template_is_shown_by_its_name() {
-        assert_eq!(template_name("meshes/actors/character/behaviors/0_master.bin"), "0_master");
-        assert_eq!(template_name("meshes/actors/character/_1stperson/behaviors/0_master.bin"), "_1stperson/0_master");
+        assert_eq!(template_name("meshes/actors/character/behaviors/0_master.hkx"), "0_master");
+        assert_eq!(template_name("meshes/actors/character/_1stperson/behaviors/0_master.hkx"), "_1stperson/0_master");
         assert_eq!(template_name("x"), "x");
     }
 

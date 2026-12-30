@@ -1,4 +1,4 @@
-# template meshes/actors/draugr/behaviors/draugrbehavior.bin
+# template meshes/actors/draugr/behaviors/draugrbehavior.hkx
 one #Sample$1
   priority=7 hkbBehaviorReferenceGenerator {
     variableBindingSet: null
@@ -31,15 +31,15 @@ seq #2026/hkbStateMachine/states
   priority=7 push [
     #Sample$2
   ]
-# template meshes/actors/draugr/characters/draugr.bin
+# template meshes/actors/draugr/characters/draugr.hkx
 seq #0024/hkbCharacterStringData/animationNames
   priority=7 push [
     Animations\Sample\sample_idle.hkx
   ]
-# template meshes/actors/draugr/characterskeleton/draugr_skeleton.bin
+# template meshes/actors/draugr/characterskeleton/draugr_skeleton.hkx
 seq #0024/hkbCharacterStringData/animationNames
   priority=7 push [
     Animations\Sample\sample_idle.hkx
   ]
-# index meshes/actors/draugr/behaviors/draugrbehavior.bin BehaviorIndexes { string_data: "#0092", behavior_graph: Some("#0094") }
+# index meshes/actors/draugr/behaviors/draugrbehavior.hkx BehaviorIndexes { string_data: "#0092", behavior_graph: Some("#0094") }
 # next class #Sample$3

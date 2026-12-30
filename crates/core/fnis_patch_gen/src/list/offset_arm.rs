@@ -1,6 +1,7 @@
 //! Offset arm animations: `ofa` of a list, into `mt_behavior.xml`.
 //!
 //! From `mt_behavior_TEMPLATE.txt` of FNIS. How to read it: see [`crate::list`].
+use behavior_table::MT_BEHAVIOR;
 use fnis_list::line::{flags::FNISAnimFlags, fnis_animation::FNISAnimation};
 use hkx_patch::hkx_value;
 
@@ -76,7 +77,12 @@ fn new_offset_arm_patches<'a>(
     let right_offset_state_name = format!("FNIS_RightOffset{class_index_0_id}");
     let left_offset_state_name = format!("FNIS_LeftOffset{class_index_1_id}");
 
-    seq_patches.extend(new_push_events_seq_patch(vec![animation.anim_event.into()], "#0083", "#0085", priority));
+    seq_patches.extend(new_push_events_seq_patch(
+        vec![animation.anim_event.into()],
+        MT_BEHAVIOR.string_data,
+        MT_BEHAVIOR.graph_data,
+        priority,
+    ));
 
     let blend = new_blend_transition(animation.flag_set.blend_time, owned_data, &mut one_patches);
     for (arm, state) in [(RIGHT, class_indexes[0]), (LEFT, class_indexes[2])] {

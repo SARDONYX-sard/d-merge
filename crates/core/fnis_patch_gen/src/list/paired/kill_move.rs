@@ -53,8 +53,8 @@ pub(super) fn new_kill_patches<'a>(
 
     seq_patches.extend(new_push_events_seq_patch(
         vec![player_event.into(), npc_event.into()],
-        owned_data.behavior_entry.master_string_data_index,
-        owned_data.behavior_entry.master_behavior_graph_index,
+        owned_data.behavior_entry.master.string_data,
+        owned_data.behavior_entry.master.graph_data,
         priority,
     ));
     seq_patches.push(new_push_transitions_seq_patch(

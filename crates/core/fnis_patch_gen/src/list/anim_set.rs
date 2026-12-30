@@ -6,7 +6,6 @@ use skyrim_anim_data::anim_set::{AnimInfo, AnimSet, SetPatch};
 use crate::{
     anim_set::{AnimSetPatch, PatchKind},
     collect::owned::OwnedFnisInjection,
-    generated_behaviors::DRAUGR_SKELETON,
 };
 
 /// By examining the FNIS output using `git diff`, I discovered that executing
@@ -105,11 +104,10 @@ pub(super) fn new_creature_anim_set_patch<'a>(
     let anim_info = new_anim_info(owned_data, anim_file);
     let priority = owned_data.priority;
 
-    let entry = owned_data.behavior_entry;
-    let skeleton = entry.is_draugr().then_some(DRAUGR_SKELETON.anim_data_key);
-    core::iter::once(entry.anim_data_key)
-        .chain(skeleton)
-        .map(|key| {
+    let characters = owned_data.behavior_entry.characters.iter();
+    characters
+        .map(|character| {
+            let key = character.anim_data_key;
             // `TrollProject~1` -> `TrollProjectData~TrollProject`
             let project = key.split_once('~').map_or(key, |(project, _)| project);
             AnimSetPatch {

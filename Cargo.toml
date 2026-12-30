@@ -85,6 +85,7 @@ pretty_assertions = "1.4.1" # Color diff assertion
 behavior_health      = { path = "./crates/core/behavior_health" }
 behavior_merge       = { path = "./crates/core/behavior_merge" }
 behavior_merge_types = { path = "./crates/core/behavior_merge_types" }
+behavior_table       = { path = "./crates/core/behavior_table" }
 fast_hash            = { path = "./crates/core/fast_hash" }
 fnis_list            = { path = "./crates/core/fnis_list" }
 fnis_patch_gen       = { path = "./crates/core/fnis_patch_gen" }

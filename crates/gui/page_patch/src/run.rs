@@ -284,9 +284,10 @@ pub(crate) fn user_patch_priority(mods: &[ModItem]) -> usize {
 /// Converts the enabled mods into `behavior_merge`'s input.
 ///
 /// IDs become what `behavior_merge` expects:
-/// - Nemesis/FNIS (manual): e.g. `aaaa`
+/// - Nemesis (manual): the id, which is the path
 /// - Nemesis (vfs): e.g. `<skyrim data dir>/Nemesis_Engine/mod/aaaa`
-/// - FNIS: the id. e.g. `cccc` (vfs), `<data dir>/meshes/actors/character/animations/cccc` (manual)
+/// - FNIS (manual): the id. e.g. `<data dir>/meshes/actors/bear/animations/cccc`
+/// - FNIS (vfs): e.g. `<skyrim data dir>/meshes/actors/character/animations/cccc`
 fn to_patches(skyrim_data_dir: &str, is_vfs: bool, mod_infos: &[ModItem]) -> PatchMaps {
     let (nemesis_entries, fnis_entries) = mod_infos.par_iter().filter(|item| item.enabled).partition_map(|mod_item| {
         let ModItem { id, priority, mod_type, .. } = mod_item;
@@ -296,7 +297,7 @@ fn to_patches(skyrim_data_dir: &str, is_vfs: bool, mod_infos: &[ModItem]) -> Pat
             ModType::Nemesis | ModType::NemesisExt => {
                 Either::Left((nemesis_dir(skyrim_data_dir, is_vfs, mod_item), priority))
             }
-            ModType::Fnis => Either::Right((id.clone(), priority)),
+            ModType::Fnis => Either::Right((fnis_dir(skyrim_data_dir, is_vfs, id), priority)),
         }
     });
     PatchMaps { nemesis_entries, fnis_entries }
@@ -317,6 +318,11 @@ fn nemesis_dir(skyrim_data_dir: &str, is_vfs: bool, ModItem { id, mod_type, .. }
     }
     let engine = if matches!(mod_type, ModType::NemesisExt) { "Nemesis_EngineExt" } else { "Nemesis_Engine" };
     format!("{skyrim_data_dir}/{engine}/mod/{id}")
+}
+
+/// `character` is as good as any: only the data directory and the namespace count, see `PatchMaps::fnis_entries`.
+fn fnis_dir(skyrim_data_dir: &str, is_vfs: bool, id: &str) -> String {
+    if is_vfs { format!("{skyrim_data_dir}/meshes/actors/character/animations/{id}") } else { id.to_owned() }
 }
 
 /// The enabled mods as the health check wants them, to tell which refer to what is not there.
@@ -393,7 +399,7 @@ mod tests {
         assert!(vfs.contains("D:/Data/Nemesis_Engine/mod/aaaa"), "{vfs}");
         assert!(vfs.contains("D:/Data/Nemesis_EngineExt/mod/bbbb"), "{vfs}");
         assert!(!vfs.contains("off"), "{vfs}");
-        assert!(!vfs.contains("Data/Nemesis_Engine/mod/cccc"), "{vfs}"); // FNIS: the bare id
+        assert!(vfs.contains("D:/Data/meshes/actors/character/animations/cccc"), "{vfs}");
 
         let manual = format!("{:?}", to_patches("D:/Data", false, &mods));
         assert!(!manual.contains("D:/Data"), "{manual}");

@@ -12,9 +12,6 @@ pub enum Error {
     /// {msg}
     Custom { msg: String },
 
-    /// Applying the FNIS mod patch requires input for config.skyrim_data_dir_glob, but it is not provided.
-    MissingSkyrimDataDirGlob,
-
     /// FNIS patch generation (`fnis_patch_gen`) error.
     #[snafu(transparent)]
     Fnis { source: fnis_patch_gen::Error },

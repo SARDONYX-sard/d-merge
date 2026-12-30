@@ -23,8 +23,8 @@ use super::{
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
     /// `Nemesis_Engine/mod/<code>/[_1stperson/]<name>/`: only the templates Nemesis knows
-    /// (`NEMESIS_*_MAP` of `behavior_merge_types`).
-    Nemesis { name: String, first_person: bool },
+    /// ([`behavior_table::nemesis`]).
+    Nemesis { name: &'static str, first_person: bool },
     /// `Nemesis_EngineExt/mod/<code>/<meshes path>.bin/`: any template.
     Ext,
 }
@@ -38,7 +38,7 @@ pub struct Behavior {
     /// e.g. `meshes/actors/draugr/behaviors/draugrbehavior.bin` (what Nemesis / d-merge key on).
     pub meshes_path: String,
     /// The Nemesis folder, if Nemesis supports this template.
-    pub nemesis: Option<(String, bool)>,
+    pub nemesis: Option<(&'static str, bool)>,
     /// Shared by the works that have it open: see [`shared`].
     pub template: Arc<Template>,
     /// Edited template objects: id -> object text.
@@ -156,14 +156,14 @@ impl Behavior {
         if is_stem(ANIM_DATA) {
             let mut anim_data = Self::new(template_path, Arc::default());
             (anim_data.anim_data, anim_data.meshes_path) = (true, format!("meshes/{ANIM_DATA}.bin"));
-            (anim_data.name, anim_data.nemesis) = (ANIM_DATA.to_owned(), Some((ANIM_DATA.to_owned(), false)));
+            (anim_data.name, anim_data.nemesis) = (ANIM_DATA.to_owned(), Some((ANIM_DATA, false)));
             return Ok(anim_data);
         }
         if is_stem(ANIM_SET) {
             let mut anim_set =
                 Self::new(template_path, shared::template(template_path, || read_anim_sets(template_path))?);
             anim_set.anim_set = true;
-            (anim_set.name, anim_set.nemesis) = (ANIM_SET.to_owned(), Some((ANIM_SET.to_owned(), false)));
+            (anim_set.name, anim_set.nemesis) = (ANIM_SET.to_owned(), Some((ANIM_SET, false)));
             return Ok(anim_set);
         }
         Ok(Self::new(template_path, shared::template(template_path, || read_objects(template_path))?))
@@ -224,9 +224,9 @@ impl Behavior {
 
     /// `ext`: the work is exported as NemesisExt ([`super::ExportFormat::NemesisExt`]), so even the
     /// templates Nemesis knows go there.
-    pub fn target(&self, ext: bool) -> Target {
-        match &self.nemesis {
-            Some((name, first_person)) if !ext => Target::Nemesis { name: name.clone(), first_person: *first_person },
+    pub const fn target(&self, ext: bool) -> Target {
+        match self.nemesis {
+            Some((name, first_person)) if !ext => Target::Nemesis { name, first_person },
             _ => Target::Ext,
         }
     }
@@ -248,8 +248,8 @@ impl Behavior {
             return joined(anim_engine, &["mod", code, ANIM_DATA]);
         }
         match self.target(ext) {
-            Target::Nemesis { name, first_person: true } => joined(nemesis, &["mod", code, "_1stperson", &name]),
-            Target::Nemesis { name, first_person: false } => joined(nemesis, &["mod", code, &name]),
+            Target::Nemesis { name, first_person: true } => joined(nemesis, &["mod", code, "_1stperson", name]),
+            Target::Nemesis { name, first_person: false } => joined(nemesis, &["mod", code, name]),
             Target::Ext => joined(Path::new(nemesis_ext), &["mod", code, &self.meshes_path]),
         }
     }
@@ -314,8 +314,8 @@ impl Behavior {
     /// e.g. `<mod_dir>/_1stperson/0_master`, `<mod_dir>/meshes/actors/x/behaviors/x.bin`
     pub fn patch_folders_in(&self, mod_dir: &Path) -> Vec<PathBuf> {
         let mut folders = vec![mod_dir.join(&self.meshes_path)];
-        if let Some((name, first_person)) = &self.nemesis {
-            let folder = if *first_person { joined(mod_dir, &["_1stperson", name]) } else { mod_dir.join(name) };
+        if let Some((name, first_person)) = self.nemesis {
+            let folder = if first_person { joined(mod_dir, &["_1stperson", name]) } else { mod_dir.join(name) };
             folders.push(folder);
         }
         folders

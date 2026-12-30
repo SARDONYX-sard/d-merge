@@ -16,12 +16,12 @@ rust-version.workspace = true
 fast_hash = { workspace = true }
 hashbrown = { workspace = true } # `PriorityMap`
 hkx       = { workspace = true }
-phf       = { workspace = true, features = ["macros"] }
 rayon     = { workspace = true }
 serde     = { workspace = true }
 
 # workspace members
 array_patch      = { workspace = true }
+behavior_table   = { workspace = true }
 hkx_patch        = { workspace = true }
 skyrim_anim_data = { workspace = true }
 stdx             = { workspace = true }

@@ -97,7 +97,7 @@ mod tests {
 </hkpackfile>"##;
 
     fn key(name: &str) -> TemplateKey<'static> {
-        TemplateKey::new(format!("meshes/{name}.bin").into()).unwrap()
+        TemplateKey::new(format!("meshes/{name}.hkx").into()).unwrap()
     }
 
     fn added_object() -> HkxPatchMaps<'static> {

@@ -41,7 +41,7 @@ pub use ::mod_info::deps::VersionCheck;
 use gui_shared::settings::pages::patch_editor::WorkspaceView;
 use rayon::prelude::*;
 
-pub(crate) use self::locations::anim_template_path;
+pub(crate) use self::locations::{anim_template_path, meshes_path};
 pub use self::{
     behavior::{ANIM_DATA, ANIM_SET, Behavior, ObjectText, PANDORA_DOC, STRING_DATA, Target},
     catalog::{TemplateEntry, catalog},
@@ -569,6 +569,15 @@ impl Workspace {
         }
         self.behaviors.push(Behavior::open(template)?);
         Ok(self.behaviors.len().saturating_sub(1))
+    }
+
+    /// The position of the behavior that `target` of the merge is, opened if not yet there.
+    ///
+    /// e.g. `meshes/actors/cow/behaviors/h-cowbehavior.hkx`: here its id is a `.bin`, see [`meshes_path`].
+    pub(crate) fn open_target(&mut self, template_root: &Path, target: &str) -> Result<usize, String> {
+        let target = Path::new(target);
+        let template = template_in(template_root, target).unwrap_or_else(|| template_root.join(target));
+        self.open_behavior(&template, &meshes_path(target))
     }
 
     /// The animation data behavior with this file stem ([`ANIM_DATA`], [`ANIM_SET`]), opened if not yet there.

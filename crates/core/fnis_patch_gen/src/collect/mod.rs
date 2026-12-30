@@ -1,33 +1,20 @@
 pub mod owned;
 
-use std::{
-    path::{Path, PathBuf},
-    sync::LazyLock,
-};
+use std::path::{Path, PathBuf};
 
+use behavior_table::fnis::{self, BehaviorEntry};
 use fast_hash::{HashMap, HashSet};
+use rayon::{iter::Either, prelude::*};
 
 use crate::{
     PriorityMap,
-    collect::owned::{OwnedFnisInjection, collect_fnis_injection},
-    errors::Error,
-    generated_behaviors::{AUXBONES, BehaviorEntry, CREATURES, HUMANOID, PLANTS_ACTIVATORS, SKELETONS},
+    collect::owned::{OwnedFnisInjection, read_list},
+    errors::{Error, FnisError},
 };
-
-static ALL_ENTRIES: LazyLock<Vec<&'static BehaviorEntry>> = LazyLock::new(|| {
-    HUMANOID
-        .values()
-        .chain(CREATURES.values())
-        .chain(SKELETONS.values().filter(|e| e.behavior_object != "draugr"))
-        .chain(AUXBONES.values())
-        .chain(PLANTS_ACTIVATORS.values())
-        .collect()
-});
 
 /// Reads the lists of the mods in `fnis_entries`, in load order.
 ///
-/// - `skyrim_data_dir`: e.g. `D:/Skyrim/Data`, or `D:/MO2/mods/*`
-/// - `fnis_entries`: namespace or path -> priority, e.g. `XPMSE` -> `3`. See `PatchMaps::fnis_entries`.
+/// `fnis_entries`: e.g. `D:/MO2/mods/A/meshes/actors/character/animations/XPMSE` -> `3`. See `PatchMaps::fnis_entries`.
 ///
 /// # Same namespace
 /// `mods/*` can have a list more than once, e.g. of two versions of a mod. Only that of the highest priority is read (of
@@ -38,109 +25,31 @@ static ALL_ENTRIES: LazyLock<Vec<&'static BehaviorEntry>> = LazyLock::new(|| {
 /// 7: D:/MO2/mods/A/meshes/actors/character/animations/XPMSE/FNIS_XPMSE_List.txt    read
 /// 3: D:/MO2/mods/B/meshes/actors/character/animations/XPMSE/FNIS_XPMSE_List.txt    skipped
 /// ```
-pub async fn collect_all_fnis_injections(
-    skyrim_data_dir: &str,
-    fnis_entries: &PriorityMap,
-) -> (Vec<OwnedFnisInjection>, Vec<Error>) {
-    #[cfg(feature = "tracing")]
-    tracing::debug!(skyrim_data_dir, entry_count = ALL_ENTRIES.len(), "Starting FNIS injection collection");
-
-    // In manual mode, you need to search everything in the `MO2/mods/*` directory as if it were the meshes directory.
-    // That is why `data_dirs` is defined as a Vec.
-    let data_dirs = jwalk_glob::glob_dirs(skyrim_data_dir);
+///
+/// # Where it looks
+/// `mods/*` can have hundreds of mods, and most have nothing for FNIS. So only the data directories in the paths of
+/// `fnis_entries` are looked into, and there only the directories that FNIS knows, each once (see [`fnis::directories`]).
+#[must_use]
+pub fn collect_all_fnis_injections(fnis_entries: &PriorityMap) -> (Vec<OwnedFnisInjection>, Vec<Error>) {
+    let (mods, wrong_paths) = mods_by_data_dir(fnis_entries);
+    let directories: Vec<_> = fnis::directories().collect();
 
     #[cfg(feature = "tracing")]
-    tracing::debug!(count = data_dirs.len(), "Expanded skyrim_data_dir");
+    tracing::debug!(count = mods.len(), "Looking for FNIS lists in the data directories");
 
-    let priorities = Priorities::new(fnis_entries);
-    let mut lists = Vec::new();
+    let lists: Vec<_> = mods
+        .par_iter()
+        .flat_map(|(data_dir, mods)| directories.par_iter().map(move |entries| (data_dir, mods, *entries)))
+        .flat_map_iter(|(data_dir, mods, entries)| lists_in(data_dir, mods, entries))
+        .collect();
 
-    for data_dir in &data_dirs {
-        for entry in ALL_ENTRIES.iter() {
-            let animations_dir = data_dir.join("meshes").join(entry.base_dir).join("animations");
-
-            #[cfg(feature = "tracing")]
-            tracing::trace!(?animations_dir, "Scanning animations directory");
-
-            let read_dir = match std::fs::read_dir(&animations_dir) {
-                Ok(rd) => rd,
-                Err(_e) => {
-                    #[cfg(feature = "tracing")]
-                    tracing::trace!(
-                        ?animations_dir,
-                        error = %_e,
-                        "Skipping animations directory (not found or inaccessible)"
-                    );
-                    continue;
-                }
-            };
-
-            for dir_entry in read_dir.flatten() {
-                let Ok(file_type) = dir_entry.file_type() else {
-                    continue;
-                };
-                if !file_type.is_dir() {
-                    continue;
-                }
-
-                let ns_path = dir_entry.path();
-                let Some(namespace) = ns_path.file_name().and_then(|n| n.to_str()) else {
-                    #[cfg(feature = "tracing")]
-                    tracing::trace!(?ns_path, "Skipping namespace dir with non-UTF8 name");
-                    continue;
-                };
-                let Some((namespace, priority)) = priorities.get(data_dir, namespace) else {
-                    #[cfg(feature = "tracing")]
-                    tracing::trace!(namespace, "Skipping namespace not present in fnis_entries");
-                    continue;
-                };
-
-                #[cfg(feature = "tracing")]
-                tracing::debug!(namespace, priority, base_dir = entry.base_dir, "Found a FNIS mod");
-
-                // Creatures of one folder (`canine`: dog and wolf) share the folders of the mods. A mod may
-                // have the list of only one of them.
-                if is_list_of_another_creature(&ns_path, entry, namespace) {
-                    #[cfg(feature = "tracing")]
-                    tracing::trace!(namespace, entry.behavior_object, "Skipping a creature without a list");
-                    continue;
-                }
-
-                lists.push(FoundList { entry, namespace, priority, ns_path });
-            }
-        }
-    }
-
-    let mut handles = tokio::task::JoinSet::new();
-    for FoundList { entry, namespace, priority, ns_path } in without_overwritten(lists) {
-        let namespace = namespace.to_owned();
-        handles.spawn(async move { collect_fnis_injection(&ns_path, entry, &namespace, priority).await });
-    }
-
-    let mut oks = Vec::new();
-    let mut errs = Vec::new();
-    while let Some(result) = handles.join_next().await {
-        match result {
-            Ok(Ok(v)) => {
-                #[cfg(feature = "tracing")]
-                tracing::trace!(namespace = v.namespace, "FNIS injection collected");
-                oks.push(v);
-            }
-            Ok(Err(e)) => {
-                #[cfg(feature = "tracing")]
-                tracing::error!(error = %e, "FNIS injection task failed");
-                errs.push(Error::from(e));
-            }
-            Err(join_err) => {
-                #[cfg(feature = "tracing")]
-                tracing::error!(error = %join_err, "FNIS injection task panicked");
-                errs.push(Error::from(join_err));
-            }
-        }
-    }
-
-    // The tasks end in any order. The output must not depend on it.
+    let (mut oks, mut errs): (Vec<_>, Vec<_>) =
+        without_overwritten(lists).into_par_iter().partition_map(|found| match found.into_injection() {
+            Ok(injection) => Either::Left(injection),
+            Err(error) => Either::Right(Error::from(error)),
+        });
     oks.sort_unstable_by(|a, b| a.load_order().cmp(&b.load_order()));
+    errs.extend(wrong_paths.into_iter().map(Error::from));
 
     #[cfg(feature = "tracing")]
     tracing::debug!(succeeded = oks.len(), failed = errs.len(), "FNIS injection collection complete");
@@ -148,44 +57,96 @@ pub async fn collect_all_fnis_injections(
     (oks, errs)
 }
 
-/// What `PatchMaps::fnis_entries` says, by what is found on the disk: (the namespace, the priority).
-struct Priorities<'e> {
-    /// e.g. (`D:/MO2/mods/A`, `XPMSE`)
-    of_data_dir: HashMap<(&'e Path, &'e str), (&'e str, usize)>,
-    /// In any data directory. e.g. `XPMSE`
-    of_any: HashMap<&'e str, (&'e str, usize)>,
+/// The mods that are on in one data directory: namespace -> priority. e.g. `XPMSE` -> `3`
+type Mods<'e> = HashMap<&'e str, usize>;
+
+/// `D:/MO2/mods/A/meshes/actors/bear/animations/FNISZoo` -> `D:/MO2/mods/A`: `FNISZoo`
+///
+/// Which creature the path is of does not matter: a mod is on for all of them.
+fn mods_by_data_dir(fnis_entries: &PriorityMap) -> (HashMap<&Path, Mods<'_>>, Vec<FnisError>) {
+    let mut by_dir: HashMap<_, Mods<'_>> = HashMap::default();
+    let mut wrong_paths = Vec::new();
+    for (key, &priority) in fnis_entries {
+        let path = Path::new(key);
+        match (stdx::path::dir_with(path, "meshes"), path.file_name().and_then(|name| name.to_str())) {
+            (Some(data_dir), Some(namespace)) => {
+                // A mod can have a path for each of its creatures: the highest, whatever the order of the map.
+                let of_mod = by_dir.entry(data_dir).or_default().entry(namespace).or_insert(priority);
+                *of_mod = priority.max(*of_mod);
+            }
+            _ => wrong_paths.push(FnisError::NotInMeshes { path: path.to_path_buf() }),
+        }
+    }
+    (by_dir, wrong_paths)
 }
 
-impl<'e> Priorities<'e> {
-    fn new(fnis_entries: &'e PriorityMap) -> Self {
-        let (mut of_data_dir, mut of_any) = (HashMap::default(), HashMap::default());
-        for (key, &priority) in fnis_entries {
-            let path = Path::new(key);
-            match (stdx::path::dir_with(path, "meshes"), path.file_name().and_then(|name| name.to_str())) {
-                (Some(data_dir), Some(namespace)) => {
-                    of_data_dir.insert((data_dir, namespace), (namespace, priority));
-                }
-                _ => {
-                    of_any.insert(key.as_str(), (key.as_str(), priority));
-                }
+/// The lists of all mods that are on, in one directory of FNIS.
+///
+/// `entries`: all that are in that directory. e.g. `[dog, wolf]`: `<data_dir>/meshes/actors/canine/animations/*`
+fn lists_in<'e>(data_dir: &Path, mods: &Mods<'e>, entries: &'static [BehaviorEntry]) -> Vec<FoundList<'e>> {
+    let Some(first) = entries.first() else { return Vec::new() };
+    let animations_dir = stdx::path::joined(data_dir, &["meshes", first.base_dir, "animations"]);
+    // Most mods have only one or two of the directories.
+    let Ok(dirs) = std::fs::read_dir(&animations_dir) else { return Vec::new() };
+
+    let mut found = Vec::new();
+    for dir in dirs.flatten() {
+        let name = dir.file_name();
+        if let Some((&namespace, &priority)) = name.to_str().and_then(|name| mods.get_key_value(name)) {
+            let ns_path = dir.path();
+            // Not `DirEntry::file_type`: a link to a directory is one too.
+            if ns_path.is_dir() {
+                found.extend(lists_of_mod(&ns_path, entries, namespace, priority));
             }
         }
-        Self { of_data_dir, of_any }
     }
-
-    /// `None`: the mod is off.
-    fn get(&self, data_dir: &Path, namespace: &str) -> Option<(&'e str, usize)> {
-        self.of_data_dir.get(&(data_dir, namespace)).or_else(|| self.of_any.get(namespace)).copied()
-    }
+    found
 }
 
-/// A list of a mod that is on. Not read yet, and maybe not there: see [`is_list_of_another_creature`].
+/// The lists of one mod: one for each of `entries`, but a mod may have that of only one of them.
+///
+/// Without any list, all are returned: the missing list is an error then.
+fn lists_of_mod<'e>(
+    ns_path: &Path,
+    entries: &'static [BehaviorEntry],
+    namespace: &'e str,
+    priority: usize,
+) -> Vec<FoundList<'e>> {
+    let read = |entry| FoundList {
+        entry,
+        namespace,
+        priority,
+        ns_path: ns_path.to_path_buf(),
+        content: read_list(ns_path, entry, namespace),
+    };
+    let mut lists: Vec<_> = entries.iter().map(read).collect();
+    if lists.iter().any(FoundList::is_there) {
+        lists.retain(FoundList::is_there);
+    }
+    lists
+}
+
+/// A list of a mod that is on, or why it could not be read.
 struct FoundList<'e> {
     entry: &'static BehaviorEntry,
     namespace: &'e str,
     priority: usize,
     /// e.g. `D:/MO2/mods/A/meshes/actors/character/animations/XPMSE`
     ns_path: PathBuf,
+    content: Result<String, FnisError>,
+}
+
+impl FoundList<'_> {
+    /// A list that cannot be read is there too.
+    fn is_there(&self) -> bool {
+        !matches!(&self.content, Err(FnisError::FailedReadingListFile { source, .. })
+            if source.kind() == std::io::ErrorKind::NotFound)
+    }
+
+    fn into_injection(self) -> Result<OwnedFnisInjection, FnisError> {
+        let Self { entry, namespace, priority, ns_path, content } = self;
+        Ok(OwnedFnisInjection::of_list(ns_path, entry, namespace, priority, content?))
+    }
 }
 
 /// Leaves out the lists that are one file for the game with a list of a higher priority.
@@ -193,45 +154,28 @@ fn without_overwritten(mut lists: Vec<FoundList<'_>>) -> Vec<FoundList<'_>> {
     lists.sort_unstable_by(|a, b| (b.priority, &b.ns_path).cmp(&(a.priority, &a.ns_path)));
 
     let mut seen = HashSet::<_>::default();
-    lists.retain(|FoundList { entry, namespace, ns_path, .. }| {
+    lists.retain(|found| {
         // A directory with only animations must not hide the list of another mod.
-        let is_read =
-            !has_list(ns_path, entry, namespace) || seen.insert((entry.base_dir, entry.behavior_object, *namespace));
+        let is_read = !found.is_there() || seen.insert((found.entry.behavior_object, found.namespace));
 
         #[cfg(feature = "tracing")]
         if !is_read {
-            tracing::warn!("Skipped the FNIS list in `{}`: a mod of a higher priority has it too.", ns_path.display());
+            let path = found.ns_path.display();
+            tracing::warn!("Skipped the FNIS list in `{path}`: a mod of a higher priority has it too.");
         }
         is_read
     });
     lists
 }
 
-/// `entry` has no list in `ns_path`, but another behavior of the same folder has one.
-///
-/// Without any list, it is not skipped: the missing list is an error then.
-fn is_list_of_another_creature(ns_path: &Path, entry: &BehaviorEntry, namespace: &str) -> bool {
-    !has_list(ns_path, entry, namespace)
-        && ALL_ENTRIES.iter().any(|other| {
-            other.base_dir == entry.base_dir && !std::ptr::eq(*other, entry) && has_list(ns_path, other, namespace)
-        })
-}
-
-/// Is there a list of `entry` in `ns_path`? e.g. `D:/MO2/mods/A/meshes/actors/character/animations/XPMSE`
-fn has_list(ns_path: &Path, entry: &BehaviorEntry, namespace: &str) -> bool {
-    ns_path.join(owned::list_file_name(entry, namespace)).is_file()
-}
-
 #[cfg(test)]
 mod tests {
-    use rayon::prelude::*;
-
     use super::*;
 
     /// Reads `LISTS` of a temporary `mods/*`: (mod, behavior, namespace) of each list that is read, in load order.
     ///
-    /// `entries`: a key with a `/` is a path in the `mods` directory.
-    async fn read_lists(test_name: &str, entries: &[(&str, usize)]) -> Vec<(String, &'static str, String)> {
+    /// `entries`: paths in the `mods` directory.
+    fn read_lists(test_name: &str, entries: &[(&str, usize)]) -> Vec<(String, &'static str, String)> {
         const LISTS: [&str; 5] = [
             "A/meshes/actors/character/animations/XPMSE/FNIS_XPMSE_List.txt",
             "A/meshes/actors/canine/animations/XPMSE/FNIS_XPMSE_wolf_List.txt",
@@ -246,9 +190,9 @@ mod tests {
             std::fs::write(path, "").unwrap();
         }
 
-        let key = |key: &str| if key.contains('/') { mods.join(key).display().to_string() } else { key.to_owned() };
-        let priorities = entries.iter().map(|&(entry, priority)| (key(entry), priority)).collect();
-        let (lists, errors) = collect_all_fnis_injections(&format!("{}/*", mods.display()), &priorities).await;
+        let key = |path: &str| mods.join(path).display().to_string();
+        let entries = entries.iter().map(|&(path, priority)| (key(path), priority)).collect();
+        let (lists, errors) = collect_all_fnis_injections(&entries);
         std::fs::remove_dir_all(&mods).unwrap();
 
         assert!(errors.is_empty(), "{errors:?}");
@@ -267,38 +211,54 @@ mod tests {
 
     const XPMSE_OF_A: &str = "A/meshes/actors/canine/animations/XPMSE";
     const XPMSE_OF_C: &str = "C/meshes/actors/character/animations/XPMSE";
+    const FLYER_OF_B: &str = "B/meshes/actors/character/animations/FNISFlyer";
 
-    #[tokio::test]
-    async fn the_last_path_of_a_namespace_is_read() {
+    #[test]
+    fn the_last_path_of_a_namespace_is_read() {
         let expected = [
             list("A", "dog", "XPMSE"),
             list("A", "wolf", "XPMSE"),
             list("C", "character", "XPMSE"),
             list("B", "character", "FNISFlyer"),
         ];
-        assert_eq!(read_lists("namespace", &[("XPMSE", 0), ("FNISFlyer", 1)]).await, expected);
+        assert_eq!(read_lists("namespace", &[(XPMSE_OF_A, 0), (XPMSE_OF_C, 0), (FLYER_OF_B, 1)]), expected);
     }
 
-    #[tokio::test]
-    async fn the_highest_priority_is_read() {
+    #[test]
+    fn the_highest_priority_is_read() {
         let of_a = [list("A", "dog", "XPMSE"), list("A", "wolf", "XPMSE"), list("A", "character", "XPMSE")];
-        assert_eq!(read_lists("highest", &[(XPMSE_OF_A, 7), (XPMSE_OF_C, 3)]).await, of_a);
+        assert_eq!(read_lists("highest", &[(XPMSE_OF_A, 7), (XPMSE_OF_C, 3)]), of_a);
     }
 
-    #[tokio::test]
-    async fn a_mod_that_is_off_is_not_read() {
-        assert_eq!(read_lists("off", &[(XPMSE_OF_C, 3)]).await, [list("C", "character", "XPMSE")]);
+    #[test]
+    fn a_mod_that_is_off_is_not_read() {
+        assert_eq!(read_lists("off", &[(XPMSE_OF_C, 3)]), [list("C", "character", "XPMSE")]);
     }
 
-    #[tokio::test]
+    #[test]
+    fn a_path_without_meshes_is_an_error() {
+        let (lists, errors) = collect_all_fnis_injections(&std::iter::once(("XPMSE".to_owned(), 0)).collect());
+        assert!(lists.is_empty());
+        assert!(
+            matches!(errors.as_slice(), [Error::FnisError { source: FnisError::NotInMeshes { .. } }]),
+            "{errors:?}"
+        );
+    }
+
+    #[test]
     #[ignore = "local only"]
-    async fn test_parse_relative_path() {
+    fn test_parse_relative_path() {
+        let paths = |namespace| {
+            jwalk_glob::glob_dirs(&format!("{}/meshes/**/animations/{namespace}", test_data::FNIS_MODS_GLOB))
+        };
         let fnis_entries = ["BiS_WashMe", "FNISFlyer", "FNISZoo", "XPMSE", "TKDodge"]
-            .into_par_iter()
+            .into_iter()
             .enumerate()
-            .map(|(idx, namespace)| (namespace.to_string(), idx))
+            .flat_map(|(idx, namespace)| {
+                paths(namespace).into_iter().map(move |path| (path.display().to_string(), idx))
+            })
             .collect();
-        let res = collect_all_fnis_injections(test_data::FNIS_MODS_GLOB, &fnis_entries).await;
+        let res = collect_all_fnis_injections(&fnis_entries);
 
         test_data::write_output("collect_all_fnis_injections.log", format!("{res:#?}")).unwrap();
     }

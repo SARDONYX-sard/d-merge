@@ -20,11 +20,6 @@ use crate::{
 };
 
 /// Collect borrowed patches from multiple FNIS One Mods.
-///
-/// # Note
-/// Since this function uses I/O internally for operations like hkx conversion,
-/// do not call this function itself within `rayon::par_iter`.
-/// This is because semaphore locks in MO2 may potentially deadlock.
 pub fn collect_borrowed_patches<'a>(
     mods_patches: &'a [OwnedFnisInjection],
     config: &'a Config,

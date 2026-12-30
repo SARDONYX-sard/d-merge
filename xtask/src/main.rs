@@ -89,11 +89,6 @@ const GEN_USAGE: &str = "<what> [options]";
 const GEN_HELP: &str = "\
 Generates code from the resources (builds the heavy crates on first use).
   alt-groups                      xtask/data/Alternate_AnimationGroups.json -> fnis_patch_gen generated_group_table.rs
-  behavior-table                  test_data/local/fnis_output/fnis_table.json + templates
-                                  -> test_data/local/output/behaviors_table.json
-  behaviors [<json>]              behaviors table json -> fnis_patch_gen generated_behaviors.rs
-                                  (default: test_data/local/fnis_output/behaviors_table.json)
-  nemesis-indexes                 3rd person template indexes -> test_data/local/output/extracted_indexes.json
   templates [--check] [<Data>]    the .bsa of Skyrim SE -> test_data/local/templates
                                   (names: crates/core/game_templates/src/names.rs; default: the installed
                                   Skyrim SE)

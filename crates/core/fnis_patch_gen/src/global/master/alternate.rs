@@ -1,8 +1,8 @@
+use behavior_table::MASTER;
 use hkx_patch::{Literal, hkx_value};
 
 use crate::{
     alternate::generated_group_table::ALT_GROUPS,
-    generated_behaviors::{BehaviorEntry, DEFAULT_FEMALE},
     havok::{Patch, array_of, new_seq_push},
 };
 
@@ -14,12 +14,6 @@ use crate::{
 /// # Target template
 /// `0_master`
 pub(crate) fn new_push_alt_anim_values_seq_patch<'a>(priority: usize) -> [Patch<'a>; 3] {
-    let BehaviorEntry {
-        master_string_data_index: string_data_index,
-        master_behavior_graph_index: behavior_graph_index,
-        ..
-    } = DEFAULT_FEMALE;
-
     let mut groups: Vec<_> = ALT_GROUPS.into_iter().map(|(&key, group)| (group.id, key)).collect();
     groups.sort_unstable_by_key(|&(id, _)| id);
 
@@ -30,7 +24,7 @@ pub(crate) fn new_push_alt_anim_values_seq_patch<'a>(priority: usize) -> [Patch<
 
     [
         new_seq_push(
-            array_of("#0107", "hkbVariableValueSet", "wordVariableValues"),
+            array_of(MASTER.value_set, "hkbVariableValueSet", "wordVariableValues"),
             priority,
             hkx_value!(
                 keys.iter()
@@ -43,7 +37,7 @@ pub(crate) fn new_push_alt_anim_values_seq_patch<'a>(priority: usize) -> [Patch<
             ),
         ),
         new_seq_push(
-            array_of(behavior_graph_index, "hkbBehaviorGraphData", "variableInfos"),
+            array_of(MASTER.graph_data, "hkbBehaviorGraphData", "variableInfos"),
             priority,
             hkx_value!(
                 keys.iter()
@@ -59,6 +53,10 @@ pub(crate) fn new_push_alt_anim_values_seq_patch<'a>(priority: usize) -> [Patch<
                     .collect::<Vec<_>>()
             ),
         ),
-        new_seq_push(array_of(string_data_index, "hkbBehaviorGraphStringData", "variableNames"), priority, keys.into()),
+        new_seq_push(
+            array_of(MASTER.string_data, "hkbBehaviorGraphStringData", "variableNames"),
+            priority,
+            keys.into(),
+        ),
     ]
 }

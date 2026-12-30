@@ -15,7 +15,6 @@ rust-version.workspace = true
 [dependencies]
 stdx     = { workspace = true }
 egui     = { workspace = true }
-phf      = { workspace = true }
 jiff     = { workspace = true } # the time of a revision
 rayon    = { workspace = true }
 regex    = { workspace = true }
@@ -24,7 +23,6 @@ sonic-rs = { workspace = true }
 
 # workspace members
 fast_hash            = { workspace = true }
-behavior_merge_types = { workspace = true }
 egui_code_editor     = { workspace = true }
 egui_dock_area       = { workspace = true }
 egui_graph_view      = { workspace = true }

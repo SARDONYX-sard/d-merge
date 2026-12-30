@@ -39,6 +39,7 @@ pub(crate) mod register;
 
 use std::borrow::Cow;
 
+use behavior_table::Behavior;
 use fast_hash::HashSet;
 use fnis_list::{
     FNISList, SyntaxPattern,
@@ -47,7 +48,7 @@ use fnis_list::{
 
 use crate::{
     anim_data::AnimDataPatch, anim_set::AnimSetPatch, collect::owned::OwnedFnisInjection,
-    errors::FnisPatchGenerationError, havok::Patches, list::paired::creature::NestedBehavior, output::AnimIoJob,
+    errors::FnisPatchGenerationError, havok::Patches, output::AnimIoJob,
 };
 
 /// A patch with borrowed references to a single FNIS_*_List.txt file.
@@ -93,7 +94,7 @@ pub(super) struct OneListPatch<'a> {
 
     /// Add/Replace one field/class, then array field patches to a behavior that the master refers to
     /// (e.g. `quadrupedbehavior.xml` of the bear).
-    pub nested_behavior_patches: Vec<(&'static NestedBehavior, Patches<'a>, Patches<'a>)>,
+    pub nested_behavior_patches: Vec<(&'static Behavior, Patches<'a>, Patches<'a>)>,
 
     /// One group of furniture syntax must be pushed to the states of the Furniture root.
     /// Therefore, it is placed here to be pushed when the furniture root is generated.

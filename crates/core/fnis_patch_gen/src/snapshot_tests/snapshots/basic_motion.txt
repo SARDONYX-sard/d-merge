@@ -1,4 +1,4 @@
-# template meshes/actors/character/behaviors/0_master.bin
+# template meshes/actors/character/behaviors/0_master.hkx
 one #FNIS_aa_global_auto_gen2526
   priority=0 hkbStateMachineEventPropertyArray {
     events: [{id: 366, payload: null}]
@@ -67,7 +67,7 @@ seq #0340/hkbStateMachine/states
   priority=7 push [
     #Sample$2
   ]
-# template meshes/actors/character/behaviors/mt_behavior.bin
+# template meshes/actors/character/behaviors/mt_behavior.hkx
 one #FNIS_aa_global_auto_gen5218
   priority=0 hkbStateMachineEventPropertyArray {
     events: [{id: 18, payload: null}]
@@ -275,18 +275,18 @@ seq #5195/hkbStateMachine/states
   priority=0 push [
     #FNIS_fu_global_auto_gen5200
   ]
-# template meshes/actors/character/characters female/defaultfemale.bin
+# template meshes/actors/character/characters female/defaultfemale.hkx
 seq #0029/hkbCharacterStringData/animationNames
   priority=7 push [
     Animations\Sample\sample_walk.hkx
   ]
-# template meshes/actors/character/characters/defaultmale.bin
+# template meshes/actors/character/characters/defaultmale.hkx
 seq #0029/hkbCharacterStringData/animationNames
   priority=7 push [
     Animations\Sample\sample_walk.hkx
   ]
-# index meshes/actors/character/behaviors/0_master.bin BehaviorIndexes { string_data: "#0106", behavior_graph: Some("#0108") }
-# index meshes/actors/character/behaviors/mt_behavior.bin BehaviorIndexes { string_data: "#0083", behavior_graph: Some("#0085") }
+# index meshes/actors/character/behaviors/0_master.hkx BehaviorIndexes { string_data: "#0106", behavior_graph: Some("#0108") }
+# index meshes/actors/character/behaviors/mt_behavior.hkx BehaviorIndexes { string_data: "#0083", behavior_graph: Some("#0085") }
 # anim_data AnimDataPatch { target: "DefaultMale~1", id: "Sample", priority: 7, patch: AddClip(Clip { name: "Sample_sample_walk", clip_id: "#FNIS_Sample$1", play_back_speed: "1", crop_start_local_time: "0", crop_end_local_time: "0", trigger_names: [] }) }
 # anim_data AnimDataPatch { target: "DefaultMale~1", id: "Sample", priority: 7, patch: AddMotion(Motion { clip_id: "#FNIS_Sample$1", duration: "3.5", translations: [Key { time: "2.9333", text: "0 0 30" }, Key { time: "3.5", text: "1 2 40" }], rotations: [Key { time: "2.9333", text: "0 0 0.000000 1.000000" }, Key { time: "3.5", text: "0 0 0.7 0.7" }] }) }
 # anim_data AnimDataPatch { target: "DefaultFemale~1", id: "Sample", priority: 7, patch: AddClip(Clip { name: "Sample_sample_walk", clip_id: "#FNIS_Sample$1", play_back_speed: "1", crop_start_local_time: "0", crop_end_local_time: "0", trigger_names: [] }) }

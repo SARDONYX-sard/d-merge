@@ -1,4 +1,4 @@
-# template meshes/actors/character/behaviors/0_master.bin
+# template meshes/actors/character/behaviors/0_master.hkx
 one #FNIS_aa_global_auto_gen2526
   priority=0 hkbStateMachineEventPropertyArray {
     events: [{id: 366, payload: null}]
@@ -59,7 +59,7 @@ seq #0340/hkbStateMachine/states
   priority=7 push [
     #Sample$8
   ]
-# template meshes/actors/character/behaviors/mt_behavior.bin
+# template meshes/actors/character/behaviors/mt_behavior.hkx
 one #FNIS_aa_global_auto_gen5218
   priority=0 hkbStateMachineEventPropertyArray {
     events: [{id: 18, payload: null}]
@@ -359,16 +359,16 @@ seq #5195/hkbStateMachine/states
   priority=0 push [
     #FNIS_fu_global_auto_gen5200
   ]
-# template meshes/actors/character/characters female/defaultfemale.bin
+# template meshes/actors/character/characters female/defaultfemale.hkx
 seq #0029/hkbCharacterStringData/animationNames
   priority=7 push [
     Animations\Sample\sample_drink.hkx
   ]
-# template meshes/actors/character/characters/defaultmale.bin
+# template meshes/actors/character/characters/defaultmale.hkx
 seq #0029/hkbCharacterStringData/animationNames
   priority=7 push [
     Animations\Sample\sample_drink.hkx
   ]
-# index meshes/actors/character/behaviors/0_master.bin BehaviorIndexes { string_data: "#0106", behavior_graph: Some("#0108") }
-# index meshes/actors/character/behaviors/mt_behavior.bin BehaviorIndexes { string_data: "#0083", behavior_graph: Some("#0085") }
+# index meshes/actors/character/behaviors/0_master.hkx BehaviorIndexes { string_data: "#0106", behavior_graph: Some("#0108") }
+# index meshes/actors/character/behaviors/mt_behavior.hkx BehaviorIndexes { string_data: "#0083", behavior_graph: Some("#0085") }
 # next class #Sample$9

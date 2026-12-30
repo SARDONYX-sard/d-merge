@@ -67,9 +67,6 @@ pub enum Error {
     /// (De)Serialize json error
     #[snafu(display("[Json serde error] {}:\n {source}", path.display()))]
     JsonError { path: PathBuf, source: sonic_rs::Error },
-
-    #[snafu(transparent)]
-    JoinError { source: tokio::task::JoinError },
 }
 #[derive(Debug, snafu::Snafu)]
 #[snafu(visibility(pub))]
@@ -82,14 +79,14 @@ pub enum FnisError {
     #[snafu(display("Expected list file at {expected}, but couldn't read this path.: {source}"))]
     FailedReadingListFile { expected: String, source: io::Error },
 
+    /// A key of `PatchMaps::fnis_entries` is wrong.
+    #[snafu(display("Expected a path such as `<Data>/meshes/actors/character/animations/<mod>`, but got `{}`", path.display()))]
+    NotInMeshes { path: PathBuf },
+
     /// Failed to get the parent directory of the animations mod directory.
     /// This indicates that the provided `animations_mod_dir` is too shallow in the filesystem hierarchy.
     #[snafu(display("Failed to get parent directory for `{animations_mod_dir:?}`"))]
     BehaviorParentMissing { animations_mod_dir: PathBuf },
-
-    /// Not found Parent of Mod root behavior registered target template path (e.g. behaviors/0_master.bin)
-    #[snafu(display("Not found this sub dir parent: {}", sub_dir.display()))]
-    BehaviorNotFoundSubDirParent { sub_dir: PathBuf },
 
     /// No behavior files found.
     /// For example: `FNIS_<namespace>_Behavior.hkx` or `FNIS_<namespace>_<suffix>_Behavior.hkx`.

@@ -18,16 +18,12 @@ use std::{fmt::Write as _, path::Path};
 
 use array_patch::{ArrayEdit, Ranked};
 use behavior_merge_types::patches::{array_edit_text, edit_text};
+use behavior_table::fnis::{BehaviorEntry, ENTRIES};
 use hkx_patch::{Edit, Place, Value, field_text};
 
 use crate::{
-    anim_data::AnimDataPatch,
-    anim_set::AnimSetPatch,
-    collect::owned::OwnedFnisInjection,
-    config::Config,
-    generate::collect_borrowed_patches,
-    generated_behaviors::{CREATURES, HUMANOID, SKELETONS},
-    patches::PatchCollection,
+    anim_data::AnimDataPatch, anim_set::AnimSetPatch, collect::owned::OwnedFnisInjection, config::Config,
+    generate::collect_borrowed_patches, patches::PatchCollection,
 };
 
 fn write_patch(out: &mut String, place: &Place<'_>, Ranked { priority, value }: &Ranked<Edit<'_>>) {
@@ -107,11 +103,8 @@ pub(super) fn dump(
 }
 
 fn injection(list_content: &str, behavior_object: &str, namespace: &str) -> OwnedFnisInjection {
-    let behavior_entry = HUMANOID
-        .get(behavior_object)
-        .or_else(|| CREATURES.get(behavior_object))
-        .or_else(|| SKELETONS.get(behavior_object))
-        .unwrap_or_else(|| panic!("unknown behavior object: {behavior_object}"));
+    let behavior_entry =
+        BehaviorEntry::get(behavior_object).unwrap_or_else(|| panic!("unknown behavior object: {behavior_object}"));
     OwnedFnisInjection::new(
         Path::new("meshes/actors/character/animations").join(namespace),
         behavior_entry,
@@ -544,7 +537,7 @@ mod as_fnis {
         let list = "AnimVar Sample INT32 7\nfu -a sample_enter sample_enter.hkx\n+ -AVSample sample_loop sample_loop.hkx\n\
 + -a sample_exit sample_exit.hkx\n";
         let dump = generated(list, "character");
-        let (master, mt_behavior) = dump.split_once("behaviors/mt_behavior.bin").unwrap();
+        let (master, mt_behavior) = dump.split_once("behaviors/mt_behavior.hkx").unwrap();
 
         assert!(!master.contains("/variableNames"), "{master}");
         assert!(mt_behavior.contains("/variableNames\n  priority=7 push [\n    Sample\n  ]"), "{mt_behavior}");
@@ -557,18 +550,20 @@ mod as_fnis {
 #[test]
 fn the_animation_data_of_a_behavior_is_of_a_project_in_its_folder() {
     let projects = skyrim_anim_data::projects::vanilla_projects();
-    for entry in HUMANOID.values().chain(CREATURES.values()).chain(SKELETONS.values()) {
+    // The rest (`tail`, `caveworm`..) are no actors: the animation data of the game has no project of them.
+    for entry in ENTRIES.iter().filter(|entry| entry.base_dir.starts_with("actors/")) {
         let dir = entry.base_dir.replace('/', "\\");
         let of_folder: Vec<String> = projects
             .iter()
             .filter(|project| project.behavior_path.rsplit_once('\\').is_some_and(|(parent, _)| parent == dir))
             .map(|project| format!("{}~1", project.name))
             .collect();
-        assert!(
-            of_folder.iter().any(|key| key == entry.anim_data_key),
-            "{}: {} is not one of {of_folder:?}",
-            entry.behavior_object,
-            entry.anim_data_key
-        );
+        for key in entry.characters.iter().map(|character| character.anim_data_key) {
+            assert!(
+                of_folder.iter().any(|known| known == key),
+                "{}: {key} is not one of {of_folder:?}",
+                entry.behavior_object
+            );
+        }
     }
 }

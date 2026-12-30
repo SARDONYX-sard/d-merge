@@ -9,6 +9,7 @@ mod priority_map;
 
 use std::borrow::Cow;
 
+use behavior_table::Behavior;
 use fast_hash::HashMap;
 
 pub use self::{
@@ -32,7 +33,7 @@ pub struct PatchCollection<'a> {
 }
 /// A patch containing references to parsed strings.
 ///
-/// - key: template name (e.g., `"meshes/actors/character/behavior/0_master.bin"`)
+/// - key: template name (e.g., `"meshes/actors/character/behavior/0_master.hkx"`)
 /// - value: the patches of that template, see [`HkxPatchMaps`]
 ///
 /// Not concurrent: it has one writer at a time. `fnis_patch_gen` gives each worker a map of its own
@@ -44,13 +45,13 @@ pub struct PatchCollection<'a> {
 ///
 /// # Intended image
 /// ```json
-/// "meshes/.../0_master.bin": {
+/// "meshes/.../0_master.hkx": {
 ///     ["#0001", "hkbProjectData", "variable"]: OneField { op, patch, priority },
 ///     ["#0001", "hkbProjectData", "variableNames"]: Seq {
 ///         [{ op, patch, priority }, { op, patch, priority }]
 ///     }
 /// },
-/// "meshes/.../_1stperson/0_master.bin": {
+/// "meshes/.../_1stperson/0_master.hkx": {
 ///     ["#0001", "hkbProjectData", "variable"]: { op, patch, priority }
 /// }
 /// ```
@@ -80,6 +81,16 @@ pub struct BehaviorIndexes {
     ///
     /// Known from the template table or FNIS, but not from the Nemesis patch xml.
     pub behavior_graph: Option<Cow<'static, str>>,
+}
+
+impl From<&'static Behavior> for BehaviorIndexes {
+    #[inline]
+    fn from(behavior: &'static Behavior) -> Self {
+        Self {
+            string_data: Cow::Borrowed(behavior.string_data),
+            behavior_graph: Some(Cow::Borrowed(behavior.graph_data)),
+        }
+    }
 }
 
 /// A map from a template key (e.g., a file name like `0_master.xml`)

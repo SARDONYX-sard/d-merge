@@ -47,12 +47,7 @@ pub async fn behavior_gen(patches: PatchMaps, config: Config) -> Result<()> {
         });
     }
 
-    let (owned_fnis_patches, mut fnis_errors) = if fnis_entries.is_empty() {
-        (vec![], vec![])
-    } else {
-        let skyrim_data_dir_glob = config.skyrim_data_dir_glob.as_ref().ok_or(Error::MissingSkyrimDataDirGlob)?;
-        fnis_patch_gen::collect::collect_all_fnis_injections(skyrim_data_dir_glob, fnis_entries).await
-    };
+    let (owned_fnis_patches, mut fnis_errors) = fnis_patch_gen::collect::collect_all_fnis_injections(fnis_entries);
 
     let (fnis_hkx_patches, fnis_anim_data_patches, fnis_anim_set_patches, io_job_runner) = {
         let (fnis_hkx_patches, fnis_anim_data_patches, fnis_anim_set_patches, io_job_runner, errors) =

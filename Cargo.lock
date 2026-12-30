@@ -478,6 +478,7 @@ version = "0.0.0"
 dependencies = [
  "array_patch",
  "behavior_merge_types",
+ "behavior_table",
  "fast_hash",
  "fnis_patch_gen",
  "havok_document",
@@ -507,15 +508,25 @@ name = "behavior_merge_types"
 version = "0.0.0"
 dependencies = [
  "array_patch",
+ "behavior_table",
  "fast_hash",
  "hashbrown 0.17.2",
  "hkx",
  "hkx_patch",
- "phf 0.14.0",
  "rayon",
  "serde",
  "skyrim_anim_data",
  "stdx",
+]
+
+[[package]]
+name = "behavior_table"
+version = "0.0.0"
+dependencies = [
+ "hkx_io",
+ "hkxcmd_ids",
+ "phf 0.14.0",
+ "test_data",
 ]
 
 [[package]]
@@ -1579,6 +1590,7 @@ dependencies = [
  "array_patch",
  "auto_charset",
  "behavior_merge_types",
+ "behavior_table",
  "fast_hash",
  "fnis_list",
  "hkx_io",
@@ -1595,7 +1607,6 @@ dependencies = [
  "sonic-rs",
  "stdx",
  "test_data",
- "tokio",
  "tracing",
  "winnow_ext",
 ]
@@ -3446,7 +3457,6 @@ dependencies = [
 name = "page_patch_editor"
 version = "0.0.0"
 dependencies = [
- "behavior_merge_types",
  "egui",
  "egui_code_editor",
  "egui_dock_area",
@@ -3461,7 +3471,6 @@ dependencies = [
  "nemesis_diff",
  "pandora_patch",
  "patch_editor_core",
- "phf 0.14.0",
  "rayon",
  "regex",
  "serde",
@@ -3544,7 +3553,7 @@ checksum = "2ee67f1008b1ba2321834326597b8e186293b049a023cdef258527550b9935b4"
 name = "patch_editor_core"
 version = "0.0.0"
 dependencies = [
- "behavior_merge_types",
+ "behavior_table",
  "egui",
  "egui_code_editor",
  "egui_tree",
@@ -3557,7 +3566,6 @@ dependencies = [
  "mod_info",
  "nemesis_diff",
  "pandora_patch",
- "phf 0.14.0",
  "rayon",
  "serde",
  "skyrim_anim_data",
@@ -6243,10 +6251,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 name = "xtask"
 version = "0.0.0"
 dependencies = [
- "behavior_merge_types",
  "game_templates",
- "hkx_io",
- "hkxcmd_ids",
  "rayon",
  "serde",
  "serde_json",

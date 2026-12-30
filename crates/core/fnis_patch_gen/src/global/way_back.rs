@@ -7,10 +7,10 @@
 //!
 //! The templates of FNIS (`FNIS Creature Pack`, `*_TEMPLATE.txt`) differ from the game in this: they have the flag
 //! `FLAG_IS_GLOBAL_WILDCARD`, and for two creatures an event of their own, `FNISDefault`.
+use behavior_table::fnis::BehaviorEntry;
 use hkx_patch::{Edit, hkx_value};
 
 use crate::{
-    generated_behaviors::{BehaviorEntry, CREATURES, SKELETONS},
     havok::{
         Patch, array_of,
         graph_data::new_push_events_seq_patch,
@@ -18,6 +18,7 @@ use crate::{
         transition::{WILDCARD_FLAGS, new_transition},
     },
     patches::BehaviorPatchesMap,
+    template_key::TemplateKey,
 };
 
 const TRANSITIONS: (&str, &str) = ("hkbStateMachineTransitionInfoArray", "transitions");
@@ -79,8 +80,8 @@ const WITH_FNIS_DEFAULT: [(&str, &str, &str); 2] = [("chaurus", "#0171", "#0174"
 /// Of the lowest priority: what a mod sets there itself stays.
 pub(crate) fn add_ways_back(patches: &mut BehaviorPatchesMap<'_>) {
     let mut add = |behavior_object: &str, new: &dyn Fn(&'static BehaviorEntry) -> Vec<Patch<'static>>| {
-        let Some(entry) = entry_of(behavior_object) else { return };
-        if let Some(maps) = patches.0.get_mut(&entry.to_master_behavior_template_key()) {
+        let Some(entry) = BehaviorEntry::get(behavior_object) else { return };
+        if let Some(maps) = patches.0.get_mut(&TemplateKey::of(entry.master)) {
             maps.extend(new(entry));
         }
     };
@@ -94,17 +95,13 @@ pub(crate) fn add_ways_back(patches: &mut BehaviorPatchesMap<'_>) {
             let mut new = vec![new_seq_push(array_of(wildcards, class, field), 0, vec![transition].into())];
             new.extend(new_push_events_seq_patch(
                 vec![FNIS_DEFAULT.into()],
-                entry.master_string_data_index,
-                entry.master_behavior_graph_index,
+                entry.master.string_data,
+                entry.master.graph_data,
                 0,
             ));
             new
         });
     }
-}
-
-fn entry_of(behavior_object: &str) -> Option<&'static BehaviorEntry> {
-    CREATURES.get(behavior_object).or_else(|| SKELETONS.get(behavior_object))
 }
 
 fn new_flags(wildcards: &'static str, position: usize, flags: &'static str) -> Patch<'static> {
@@ -124,7 +121,7 @@ mod tests {
     fn all_creatures_are_known() {
         let names = WAYS_BACK.iter().map(|way| way.behavior_object);
         for name in names.chain(WITH_FNIS_DEFAULT.map(|(name, ..)| name)) {
-            assert!(entry_of(name).is_some(), "{name}");
+            assert!(BehaviorEntry::get(name).is_some(), "{name}");
         }
     }
 }

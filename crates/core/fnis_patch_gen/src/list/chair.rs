@@ -1,6 +1,7 @@
 //! Chairs: `ch` of a list, into `mt_behavior.xml`.
 //!
 //! From `mt_behavior_TEMPLATE.txt` of FNIS. How to read it: see [`crate::list`].
+use behavior_table::MT_BEHAVIOR;
 use fnis_list::patterns::chair::FNISChairAnimation;
 use hkx_patch::hkx_value;
 
@@ -69,14 +70,14 @@ fn new_chair_patches<'a>(
         let mut events = Vec::with_capacity(chair.start.flag_set.triggers.len().saturating_add(1));
         events.push(start_event.into());
         events.extend(chair.start.flag_set.triggers.iter().map(|trigger| trigger.event.into()));
-        new_push_events_seq_patch(events, "#0083", "#0085", priority)
+        new_push_events_seq_patch(events, MT_BEHAVIOR.string_data, MT_BEHAVIOR.graph_data, priority)
     });
     if !start_animation.flag_set.anim_vars.is_empty() {
         seq_patches.extend(new_push_values_seq_patch(
             &start_animation.flag_set.anim_vars,
-            "#0083",
-            "#0084",
-            "#0085",
+            MT_BEHAVIOR.string_data,
+            MT_BEHAVIOR.value_set,
+            MT_BEHAVIOR.graph_data,
             priority,
         ));
     }

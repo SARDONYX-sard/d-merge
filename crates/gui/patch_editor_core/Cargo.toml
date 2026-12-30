@@ -15,14 +15,13 @@ rust-version.workspace = true
 [dependencies]
 egui      = { workspace = true }
 hashbrown = { workspace = true }
-phf       = { workspace = true }
 rayon     = { workspace = true }
 serde     = { workspace = true }
 sonic-rs  = { workspace = true }
 stdx      = { workspace = true }
 
 # workspace members
-behavior_merge_types = { workspace = true }
+behavior_table       = { workspace = true }
 egui_code_editor     = { workspace = true }
 egui_tree            = { workspace = true }
 egui_widgets         = { workspace = true }

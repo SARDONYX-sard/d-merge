@@ -1,6 +1,7 @@
 //! The classes of one animation of a group. See [`super`].
 use std::borrow::Cow;
 
+use behavior_table::MT_BEHAVIOR;
 use fnis_list::line::{Trigger, flags::FNISAnimFlags, fnis_animation::FNISAnimation};
 use hkx_patch::{Literal, hkx_value};
 
@@ -83,14 +84,14 @@ pub(super) fn new_furniture_one_anim_patches<'a>(
         // FNIS adds them to `eventNames` too (`$aae$` of `mt_behavior_TEMPLATE.txt`).
         events.extend(animation.flag_set.triggers.iter().map(|trigger| Cow::Borrowed(trigger.event)));
 
-        new_push_events_seq_patch(events, "#0083", "#0085", priority)
+        new_push_events_seq_patch(events, MT_BEHAVIOR.string_data, MT_BEHAVIOR.graph_data, priority)
     });
     if !animation.flag_set.anim_vars.is_empty() {
         seq_patches.extend(new_push_values_seq_patch(
             &animation.flag_set.anim_vars,
-            "#0083",
-            "#0084",
-            "#0085",
+            MT_BEHAVIOR.string_data,
+            MT_BEHAVIOR.value_set,
+            MT_BEHAVIOR.graph_data,
             priority,
         ));
     }

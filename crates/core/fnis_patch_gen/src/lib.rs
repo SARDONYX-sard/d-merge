@@ -16,7 +16,6 @@ mod alternate;
 pub mod collect;
 pub mod errors;
 mod generate;
-mod generated_behaviors;
 mod global;
 mod havok;
 mod list;

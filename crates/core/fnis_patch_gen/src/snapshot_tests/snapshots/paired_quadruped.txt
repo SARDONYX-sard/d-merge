@@ -1,4 +1,4 @@
-# template meshes/actors/bear/behaviors/bearbehavior.bin
+# template meshes/actors/bear/behaviors/bearbehavior.hkx
 one #Sample$15
   priority=7 hkbBehaviorReferenceGenerator {
     variableBindingSet: null
@@ -33,7 +33,7 @@ seq #0151/hkbStateMachine/states
   priority=7 push [
     #Sample$16
   ]
-# template meshes/actors/bear/behaviors/quadrupedbehavior.bin
+# template meshes/actors/bear/behaviors/quadrupedbehavior.hkx
 one #Sample$1
   priority=7 hkbStateMachineStateInfo {
     variableBindingSet: null
@@ -199,12 +199,12 @@ seq #0511/hkbStateMachine/states
   priority=7 push [
     #Sample$5
   ]
-# template meshes/actors/bear/characters/bearcharacter.bin
+# template meshes/actors/bear/characters/bearcharacter.hkx
 seq #0029/hkbCharacterStringData/animationNames
   priority=7 push [
     Animations\Sample\sample_pair.hkx
   ]
-# index meshes/actors/bear/behaviors/bearbehavior.bin BehaviorIndexes { string_data: "#0078", behavior_graph: Some("#0080") }
-# index meshes/actors/bear/behaviors/quadrupedbehavior.bin BehaviorIndexes { string_data: "#0078", behavior_graph: Some("#0080") }
+# index meshes/actors/bear/behaviors/bearbehavior.hkx BehaviorIndexes { string_data: "#0078", behavior_graph: Some("#0080") }
+# index meshes/actors/bear/behaviors/quadrupedbehavior.hkx BehaviorIndexes { string_data: "#0078", behavior_graph: Some("#0080") }
 # anim_set AnimSetPatch { target: "BearProjectData~BearProject", id: "Sample", priority: 7, patch: EditSet { file_name: "FullCharacter.txt", patch: SetPatch { triggers: ListPatch { fields: [], entries: [] }, conditions: ListPatch { fields: [], entries: [] }, attacks: ListPatch { fields: [], entries: [] }, clip_names: {}, anim_infos: ListPatch { fields: [], entries: [Ranked { priority: 7, value: Push { values: [AnimInfo { hashed_path: 379306173, hashed_file_name: 3739979208, ascii_extension: 7891816 }] } }] } } } }
 # next class #Sample$17

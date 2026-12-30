@@ -30,10 +30,10 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
 };
 
+use behavior_table::fnis::BehaviorEntry;
 use stdx::arena::StrArena;
-use tokio::fs;
 
-use crate::{errors::FnisError, generated_behaviors::BehaviorEntry};
+use crate::errors::FnisError;
 
 /// The necessary information for creating a single FNIS mod as a d_merge patch for hkx.
 /// # Note
@@ -155,6 +155,34 @@ impl OwnedFnisInjection {
         }
     }
 
+    /// The mod of a list that was read. `animations_mod_dir`: see [`Self::animations_mod_dir`].
+    pub(super) fn of_list(
+        animations_mod_dir: PathBuf,
+        behavior_entry: &'static BehaviorEntry,
+        namespace: &str,
+        priority: usize,
+        list_content: String,
+    ) -> Self {
+        // NOTE: This relative path uses `\` as the path separator for the game to read it.
+        // e.g. `behaviors wolf\FNIS_FNISZoo_wolf_Behavior.hkx`
+        let behavior_path =
+            format!("{}\\{}", behavior_entry.behaviors_dir(), behavior_file_name(behavior_entry, namespace));
+        let new =
+            Self::new(animations_mod_dir, behavior_entry, namespace.to_owned(), priority, list_content, behavior_path);
+
+        #[cfg(feature = "tracing")]
+        if let Ok((path, _)) = new.to_behavior_path()
+            && !path.exists()
+        {
+            tracing::warn!(
+                "FNIS behavior file not found: {}. \
+                Note: MO2 virtual filesystem may cause false negatives in fs::exists().",
+                path.display()
+            );
+        }
+        new
+    }
+
     /// What comes later wins. The path and the creature make it unique: two directories can have one
     /// namespace (so one priority), and one directory can have the lists of two creatures.
     pub(crate) fn load_order(&self) -> (usize, &Path, &str) {
@@ -165,15 +193,10 @@ impl OwnedFnisInjection {
     /// - Humanoid: `meshes/{base_dir}/animations/{namespace}/FNIS_{namespace}_List.txt`
     /// - Creature: `meshes/{base_dir}/animations/{namespace}/FNIS_{namespace}_{behavior_object}_List.txt`
     pub(crate) fn to_list_path(&self) -> PathBuf {
-        let base_dir = self.behavior_entry.base_dir;
-        let namespace = &self.namespace;
-        if self.behavior_entry.is_humanoid() {
-            format!("meshes/{base_dir}/animations/{namespace}/FNIS_{namespace}_List.txt")
-        } else {
-            let behavior_object = self.behavior_entry.behavior_object;
-            format!("meshes/{base_dir}/animations/{namespace}/FNIS_{namespace}_{behavior_object}_List.txt")
-        }
-        .into()
+        let Self { behavior_entry, namespace, .. } = self;
+        let mut path = stdx::path::joined(Path::new("meshes"), &[behavior_entry.base_dir, "animations", namespace]);
+        path.push(list_file_name(behavior_entry, namespace));
+        path
     }
 
     /// Return information for conversion
@@ -183,24 +206,7 @@ impl OwnedFnisInjection {
     ///  inner path for output: `meshes/actors/character/behavior/FNIS_<namespace>_Behavior.hkx`
     /// )
     pub(crate) fn to_behavior_path(&self) -> Result<(PathBuf, PathBuf), FnisError> {
-        let animations_mod_dir = &self.animations_mod_dir;
-        let behavior_entry = self.behavior_entry;
-        let master_path = Path::new(behavior_entry.master_behavior);
-        let namespace = &self.namespace;
-
-        // e.g. `behaviors wolf/`
-        let master_behavior_dir = master_path
-            .parent()
-            .and_then(|p| p.file_name())
-            .ok_or_else(|| FnisError::BehaviorNotFoundSubDirParent { sub_dir: master_path.to_path_buf() })?;
-
-        let file_name = if behavior_entry.is_humanoid() {
-            format!("FNIS_{namespace}_Behavior.hkx")
-        } else {
-            // e.g. wolf
-            let creature_object_name = behavior_entry.behavior_object;
-            format!("FNIS_{namespace}_{creature_object_name}_Behavior.hkx",)
-        };
+        let Self { animations_mod_dir, behavior_entry, namespace, .. } = self;
 
         // e.g. ../meshes/actors/canine
         let parent_dir = animations_mod_dir
@@ -208,10 +214,10 @@ impl OwnedFnisInjection {
             .and_then(|p| p.parent())
             .ok_or_else(|| FnisError::BehaviorParentMissing { animations_mod_dir: animations_mod_dir.clone() })?;
 
-        // e.g., `behavior/FNIS_{namespace}_Behavior.hkx`
-        let behavior_path = Path::new(master_behavior_dir).join(&file_name);
-
-        let inner_path = Path::new("meshes").join(behavior_entry.base_dir).join(&behavior_path);
+        // e.g., `behaviors/FNIS_{namespace}_Behavior.hkx`
+        let behavior_path =
+            Path::new(behavior_entry.behaviors_dir()).join(behavior_file_name(behavior_entry, namespace));
+        let inner_path = stdx::path::joined(Path::new("meshes"), &[behavior_entry.base_dir]).join(&behavior_path);
 
         Ok((parent_dir.join(behavior_path), inner_path))
     }
@@ -254,62 +260,6 @@ impl OwnedFnisInjection {
     }
 }
 
-/// Collects FNIS injection data from a Skyrim FNIS mod directory.
-///
-/// This function scans a given FNIS mod dir for animation files,
-/// reads the corresponding List file, and resolves the path to the
-/// Behavior `.hkx` file.
-///
-/// * `animations_mod_dir` - The root directory of the FNIS mod to process.
-///   Must point to:
-///
-/// ```txt
-/// <skyrim data dir>/
-/// └── meshes/
-///     └── actors/
-///         └── character/
-///             ├── animations/
-///             │   └── <fnis_mod_namespace>/           <- this is `animations_mod_dir`
-///             │       ├── *.hkx                 <- HKX animation files collected by `animation_paths`
-///             │       └── FNIS_<fnis_mod_namespace>_List.txt  <- List file read into `list_content`
-///             └── behaviors/
-///                 └── FNIS_<fnis_mod_namespace>_Behavior.hkx  <- Behavior file path returned as `behavior_path`
-/// ```
-///
-/// # Returns
-///
-/// Returns an `OwnedFnisInjection` struct with:
-///
-/// # Errors
-///
-/// Returns `FnisError` if:
-/// - The animation directory is empty (`MissingNameSpace`)
-/// - The List file is missing (`ListMissing`)
-/// - The Behavior file is missing (`BehaviorMissing`)
-pub(crate) async fn collect_fnis_injection<P>(
-    animations_mod_dir: P,
-    behavior_entry: &'static BehaviorEntry,
-    namespace: &str,
-    priority: usize,
-) -> Result<OwnedFnisInjection, FnisError>
-where
-    P: Into<PathBuf>,
-{
-    let animations_mod_dir = animations_mod_dir.into();
-
-    let list_content = load_fnis_list_file(&animations_mod_dir, behavior_entry, namespace).await?;
-    let behavior_path = find_behavior_file(&animations_mod_dir, behavior_entry, namespace)?;
-
-    Ok(OwnedFnisInjection::new(
-        animations_mod_dir,
-        behavior_entry,
-        namespace.to_string(),
-        priority,
-        list_content,
-        behavior_path,
-    ))
-}
-
 /// The list of a mod for one behavior: `FNIS_<namespace>_List.txt`, or `FNIS_<namespace>_<creature>_List.txt`.
 ///
 /// e.g. `FNIS_FNISZoo_wolf_List.txt` in `meshes/actors/canine/animations/FNISZoo`.
@@ -320,102 +270,29 @@ pub(crate) fn list_file_name(behavior_entry: &BehaviorEntry, namespace: &str) ->
     }
 }
 
-/// Load all FNIS list files for a given namespace using glob.
+/// The behavior of a mod: `FNIS_<namespace>_Behavior.hkx`, or `FNIS_<namespace>_<creature>_Behavior.hkx`.
+fn behavior_file_name(behavior_entry: &BehaviorEntry, namespace: &str) -> String {
+    match behavior_entry.is_humanoid() {
+        true => format!("FNIS_{namespace}_Behavior.hkx"),
+        false => format!("FNIS_{namespace}_{}_Behavior.hkx", behavior_entry.behavior_object),
+    }
+}
+
+/// Reads the list of a mod: see [`list_file_name`].
 ///
-/// Supports:
-/// - `FNIS_<namespace>_List.txt`
-/// - `FNIS_<namespace>_<suffix>_List.txt`
-///
-/// Returns a vector of the contents of all matched list files.
+/// `animations_mod_dir`: e.g. `<skyrim data dir>/meshes/actors/character/animations/FNISFlyer`
 ///
 /// # Errors
-/// Returns an error if no file is found.
-async fn load_fnis_list_file(
+/// There is no such file, or it cannot be read.
+pub(super) fn read_list(
     animations_mod_dir: &Path,
-    behavior_entry: &'static BehaviorEntry,
+    behavior_entry: &BehaviorEntry,
     namespace: &str,
 ) -> Result<String, FnisError> {
-    let list_path_string = format!("{}/{}", animations_mod_dir.display(), list_file_name(behavior_entry, namespace));
+    let path = animations_mod_dir.join(list_file_name(behavior_entry, namespace));
 
     // NOTE: Since there are mod files that are not UTF-8, we need to support them.
-    let content = fs::read(&list_path_string)
-        .await
+    std::fs::read(&path)
         .and_then(auto_charset::decode_to_utf8)
-        .map_err(|e| FnisError::FailedReadingListFile { expected: list_path_string.clone(), source: e })?;
-
-    Ok(content)
-}
-
-/// Find a FNIS behavior file for a given namespace, supporting optional suffix.
-///
-/// Looks for:
-/// - `FNIS_<namespace>_Behavior.hkx`
-/// - `FNIS_<namespace>_<suffix>_Behavior.hkx`
-///
-/// Returns the relative path to the behavior file (with `\` separators)
-///
-/// # Errors
-/// An error if not found.
-fn find_behavior_file(
-    animations_mod_dir: &Path,
-    behavior_entry: &'static BehaviorEntry,
-    namespace: &str,
-) -> Result<String, FnisError> {
-    // e.g. ../meshes/actors/canine
-    let parent_dir = animations_mod_dir
-        .parent()
-        .and_then(|p| p.parent())
-        .ok_or_else(|| FnisError::BehaviorParentMissing { animations_mod_dir: animations_mod_dir.to_path_buf() })?;
-
-    let master_path = Path::new(behavior_entry.master_behavior);
-
-    // e.g. `behaviors wolf`
-    let master_behavior_dir = master_path
-        .parent()
-        .and_then(|p| p.file_name())
-        .ok_or_else(|| FnisError::BehaviorNotFoundSubDirParent { sub_dir: master_path.to_path_buf() })?;
-
-    let file_name = if behavior_entry.is_humanoid() {
-        format!("FNIS_{namespace}_Behavior.hkx")
-    } else {
-        // e.g. wolf
-        let creature_object_name = behavior_entry.behavior_object;
-        format!("FNIS_{namespace}_{creature_object_name}_Behavior.hkx",)
-    };
-
-    #[cfg(feature = "tracing")]
-    {
-        let mut behaviors_file = parent_dir.join(master_behavior_dir);
-        behaviors_file.push(&file_name);
-        if !behaviors_file.exists() {
-            tracing::warn!(
-                "FNIS behavior file not found: {}. \
-                Note: MO2 virtual filesystem may cause false negatives in fs::exists().",
-                behaviors_file.display()
-            );
-        };
-    }
-
-    // NOTE: This relative path uses `\` as the path separator for the game to read it.
-    // e.g. `behaviors wolf\FNIS_FNISZoo_wolf_Behavior.hkx`
-    let behavior_relative_path =
-        format!("{}\\{file_name}", master_behavior_dir.display().to_string().replace("/", "\\"));
-    Ok(behavior_relative_path)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    #[ignore = "local only"]
-    async fn test_collect_fnis_injection() {
-        use crate::generated_behaviors::HUMANOID;
-
-        let input = std::path::Path::new(test_data::FNIS_MODS)
-            .join("FNIS Flyer SE 7.0/Meshes/actors/character/animations/FNISFlyer");
-        let behavior_entry = HUMANOID.get("character").unwrap();
-        let res = collect_fnis_injection(input, behavior_entry, "FNISFlyer", 0).await.unwrap_or_else(|e| panic!("{e}"));
-        dbg!(res);
-    }
+        .map_err(|source| FnisError::FailedReadingListFile { expected: path.display().to_string(), source })
 }

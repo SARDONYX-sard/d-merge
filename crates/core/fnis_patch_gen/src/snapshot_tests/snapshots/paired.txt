@@ -1,4 +1,4 @@
-# template meshes/actors/character/behaviors/0_master.bin
+# template meshes/actors/character/behaviors/0_master.hkx
 one #FNIS_aa_global_auto_gen2526
   priority=0 hkbStateMachineEventPropertyArray {
     events: [{id: 366, payload: null}]
@@ -353,7 +353,7 @@ seq #0725/hkbStateMachineTransitionInfoArray/transitions
     {triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #0111, condition: null, eventId: $eventID[sample_hug]$, toStateId: 1648102757, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION}
     {triggerInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, initiateInterval: {enterEventId: -1, exitEventId: -1, enterTime: 0.000000, exitTime: 0.000000}, transition: #0111, condition: null, eventId: $eventID[pa_sample_hug]$, toStateId: 707841629, fromNestedStateId: 0, toNestedStateId: 0, priority: 0, flags: FLAG_IS_LOCAL_WILDCARD|FLAG_IS_GLOBAL_WILDCARD|FLAG_DISABLE_CONDITION}
   ]
-# template meshes/actors/character/behaviors/mt_behavior.bin
+# template meshes/actors/character/behaviors/mt_behavior.hkx
 one #FNIS_aa_global_auto_gen5218
   priority=0 hkbStateMachineEventPropertyArray {
     events: [{id: 18, payload: null}]
@@ -561,18 +561,18 @@ seq #5195/hkbStateMachine/states
   priority=0 push [
     #FNIS_fu_global_auto_gen5200
   ]
-# template meshes/actors/character/characters female/defaultfemale.bin
+# template meshes/actors/character/characters female/defaultfemale.hkx
 seq #0029/hkbCharacterStringData/animationNames
   priority=7 push [
     Animations\Sample\sample_hug.hkx
   ]
-# template meshes/actors/character/characters/defaultmale.bin
+# template meshes/actors/character/characters/defaultmale.hkx
 seq #0029/hkbCharacterStringData/animationNames
   priority=7 push [
     Animations\Sample\sample_hug.hkx
   ]
-# index meshes/actors/character/behaviors/0_master.bin BehaviorIndexes { string_data: "#0106", behavior_graph: Some("#0108") }
-# index meshes/actors/character/behaviors/mt_behavior.bin BehaviorIndexes { string_data: "#0083", behavior_graph: Some("#0085") }
+# index meshes/actors/character/behaviors/0_master.hkx BehaviorIndexes { string_data: "#0106", behavior_graph: Some("#0108") }
+# index meshes/actors/character/behaviors/mt_behavior.hkx BehaviorIndexes { string_data: "#0083", behavior_graph: Some("#0085") }
 # anim_set AnimSetPatch { target: "DefaultFemaleData~DefaultFemale", id: "Sample", priority: 7, patch: AddSet { file_name: "NPCFNIS_Sample_1Start.txt", set: AnimSet { triggers: ["sample_hug"], conditions: [], attacks: [], anim_infos: [AnimInfo { hashed_path: 1697945044, hashed_file_name: 2335180037, ascii_extension: 7891816 }] }, replaces: true } }
 # anim_set AnimSetPatch { target: "DefaultFemaleData~DefaultFemale", id: "Sample", priority: 7, patch: AddSet { file_name: "PlayerFNIS_Sample_1Start.txt", set: AnimSet { triggers: ["pa_sample_hug"], conditions: [], attacks: [], anim_infos: [AnimInfo { hashed_path: 1697945044, hashed_file_name: 2335180037, ascii_extension: 7891816 }] }, replaces: true } }
 # anim_set AnimSetPatch { target: "DefaultMaleData~DefaultMale", id: "Sample", priority: 7, patch: AddSet { file_name: "NPCFNIS_Sample_1Start.txt", set: AnimSet { triggers: ["sample_hug"], conditions: [], attacks: [], anim_infos: [AnimInfo { hashed_path: 1697945044, hashed_file_name: 2335180037, ascii_extension: 7891816 }] }, replaces: true } }

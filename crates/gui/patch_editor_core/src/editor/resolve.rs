@@ -54,7 +54,7 @@ pub fn object_of(workspace: &mut Workspace, template_root: &Path, request: &Reso
         workspace.anim_behavior(stem, template_root).ok()?;
         (workspace.behaviors.iter().position(|behavior| behavior.name == stem)?, id)
     } else {
-        let at = workspace.open_behavior(&template_root.join(&request.target), &request.target).ok()?;
+        let at = workspace.open_target(template_root, &request.target).ok()?;
         (at, request.path.split('/').next()?.to_owned())
     };
     workspace.behaviors[behavior].text(&id)?;
@@ -107,7 +107,7 @@ fn apply_event_arrays(
         return Err(format!("{}: fewer than two mods have an array of events here", request.path));
     }
 
-    let at = workspace.open_behavior(&template_root.join(&request.target), &request.target)?;
+    let at = workspace.open_target(template_root, &request.target)?;
     let behavior = &mut workspace.behaviors[at];
     let current = behavior.text(id).ok_or_else(|| format!("{id}: not in the template"))?.to_owned();
     // The array made the last time, if the field still points to it.
@@ -244,14 +244,21 @@ fn apply_anim(
 
 /// The patch file of object `id` of a behavior in the mod at `mod_dir`.
 ///
-/// e.g. `D:/mods/a/Nemesis_Engine/mod/a/0_master/#2489.txt`
+/// e.g. `D:/mods/a/Nemesis_Engine/mod/a/0_master/#2489.txt`, or
+/// `D:/mods/a/Nemesis_EngineExt/mod/a/meshes/actors/x/behaviors/x.bin/#0100.txt` if Nemesis does not know the template
 fn patch_file(mod_dir: &str, target: &str, id: &str) -> PathBuf {
-    let folder = match nemesis_folder(target) {
-        Some((name, true)) => Path::new("_1stperson").join(name),
-        Some((name, false)) => Path::new(&name).to_path_buf(),
-        None => Path::new(target).to_path_buf(),
-    };
-    Path::new(mod_dir).join(folder).join(format!("{id}.txt"))
+    let mod_dir = Path::new(mod_dir);
+    let file = format!("{id}.txt");
+    match nemesis_folder(target) {
+        Some((name, true)) => mod_dir.join("_1stperson").join(name).join(file),
+        Some((name, false)) => mod_dir.join(name).join(file),
+        None => {
+            // `target` is a `.hkx`. The directories of patches are named `.bin`, but the merge reads both.
+            let of_hkx = mod_dir.join(target);
+            let of_bin = of_hkx.with_extension("bin").join(&file);
+            if of_bin.is_file() { of_bin } else { of_hkx.join(file) }
+        }
+    }
 }
 
 /// What a mod has at a conflict. See [`MergeValues`].
@@ -370,7 +377,7 @@ fn apply_behavior(
     template_root: &Path,
     request: &ResolveRequest,
 ) -> Result<Resolved, String> {
-    let at = workspace.open_behavior(&template_root.join(&request.target), &request.target)?;
+    let at = workspace.open_target(template_root, &request.target)?;
     let behavior = &mut workspace.behaviors[at];
     let id = request.path.split('/').next().unwrap_or_default();
 
@@ -431,7 +438,7 @@ mod tests {
         let impact = side("neymar", "#neymar$1019");
         let gone = ResolveSide { name: "gone".to_owned(), mod_dir: dir.join("gone").display().to_string() };
         let request = |sides| ResolveRequest {
-            target: "meshes/actors/character/behaviors/0_master.bin".to_owned(),
+            target: "meshes/actors/character/behaviors/0_master.hkx".to_owned(),
             path: PATH.to_owned(),
             mod_dir: String::new(),
             edit: true,
@@ -492,5 +499,18 @@ mod tests {
         assert_eq!(anim_file_of("D~1/50/duration").as_deref(), Some("D~1/50.txt"));
         assert_eq!(anim_file_of("D~D/_MTSolo.txt/x").as_deref(), Some("D~D/_MTSolo.txt"));
         assert_eq!(anim_file_of("nothing"), None);
+    }
+
+    #[test]
+    fn a_patch_is_found_in_a_directory_of_either_extension() {
+        let dir = std::env::temp_dir().join(format!("d_merge_patch_file_{}", std::process::id()));
+        for folder in ["old/meshes/x.bin", "new/meshes/x.hkx"] {
+            std::fs::create_dir_all(dir.join(folder)).unwrap();
+            std::fs::write(dir.join(folder).join("#0100.txt"), "").unwrap();
+        }
+        let found = ["old", "new"]
+            .map(|mod_dir| patch_file(&dir.join(mod_dir).display().to_string(), "meshes/x.hkx", "#0100").is_file());
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(found, [true, true]);
     }
 }

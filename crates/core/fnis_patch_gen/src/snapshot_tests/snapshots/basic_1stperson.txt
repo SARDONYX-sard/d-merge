@@ -1,4 +1,4 @@
-# template meshes/actors/character/_1stperson/behaviors/0_master.bin
+# template meshes/actors/character/_1stperson/behaviors/0_master.hkx
 one #Sample$1
   priority=7 hkbBehaviorReferenceGenerator {
     variableBindingSet: null
@@ -31,10 +31,10 @@ seq #0167/hkbStateMachine/states
   priority=7 push [
     #Sample$2
   ]
-# template meshes/actors/character/_1stperson/characters/firstperson.bin
+# template meshes/actors/character/_1stperson/characters/firstperson.hkx
 seq #0029/hkbCharacterStringData/animationNames
   priority=7 push [
     Animations\Sample\sample_idle.hkx
   ]
-# index meshes/actors/character/_1stperson/behaviors/0_master.bin BehaviorIndexes { string_data: "#0095", behavior_graph: Some("#0097") }
+# index meshes/actors/character/_1stperson/behaviors/0_master.hkx BehaviorIndexes { string_data: "#0095", behavior_graph: Some("#0097") }
 # next class #Sample$3

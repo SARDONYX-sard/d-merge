@@ -67,27 +67,11 @@ pub(super) fn new_anim_data_patch<'a>(
         PatchKind::AddMotion(Motion { clip_id, duration, translations: motions, rotations })
     };
 
-    let anim_data_target = owned_data.behavior_entry.anim_data_key;
-    if owned_data.behavior_entry.is_3rd_person_character() {
-        vec![
-            AnimDataPatch { target: anim_data_target, id: namespace, priority, patch: anim_block.clone() },
-            AnimDataPatch { target: anim_data_target, id: namespace, priority, patch: motion_block.clone() },
-            AnimDataPatch { target: "DefaultFemale~1", id: namespace, priority, patch: anim_block },
-            AnimDataPatch { target: "DefaultFemale~1", id: namespace, priority, patch: motion_block },
-        ]
-    } else if owned_data.behavior_entry.is_draugr() {
-        // The draugr synchronizes its skeleton and animation.
-        // It also synchronizes events and anim data. (It's unclear if this is actually correct)
-        vec![
-            AnimDataPatch { target: anim_data_target, id: namespace, priority, patch: anim_block.clone() },
-            AnimDataPatch { target: anim_data_target, id: namespace, priority, patch: motion_block.clone() },
-            AnimDataPatch { target: "DraugrSkeletonProject~1", id: namespace, priority, patch: anim_block },
-            AnimDataPatch { target: "DraugrSkeletonProject~1", id: namespace, priority, patch: motion_block },
-        ]
-    } else {
-        vec![
-            AnimDataPatch { target: anim_data_target, id: namespace, priority, patch: anim_block },
-            AnimDataPatch { target: anim_data_target, id: namespace, priority, patch: motion_block },
-        ]
-    }
+    // Male and female, or the draugr and its skeleton, have the same animations.
+    // (For the draugr, it's unclear if this is actually correct)
+    let characters = owned_data.behavior_entry.characters.iter();
+    characters
+        .flat_map(|character| [&anim_block, &motion_block].map(|block| (character.anim_data_key, block.clone())))
+        .map(|(target, patch)| AnimDataPatch { target, id: namespace, priority, patch })
+        .collect()
 }

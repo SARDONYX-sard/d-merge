@@ -206,11 +206,8 @@ fn parse_one_patch<'a, 'c>(
     let nemesis_path = parse_nemesis_path(path)?;
     let key = nemesis_path.to_template_key().with_context(|| FailedToCastNemesisPathToTemplateKeySnafu { path })?;
 
-    let indexes = match nemesis_path.get_master_index() {
-        Some(index) => Some(BehaviorIndexes {
-            string_data: Cow::Borrowed(index.master_string_data_index),
-            behavior_graph: Some(Cow::Borrowed(index.master_behavior_graph_index)),
-        }),
+    let indexes = match nemesis_path.known_behavior() {
+        Some(behavior) => Some(BehaviorIndexes::from(behavior)),
         // `hkbBehaviorGraphData` is unknown from the patch xml.
         None => (class.name == "hkbBehaviorGraphStringData")
             .then(|| BehaviorIndexes { string_data: Cow::Owned(object.to_string()), behavior_graph: None }),
