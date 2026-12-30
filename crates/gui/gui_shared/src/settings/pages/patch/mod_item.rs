@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use mod_info::ModInfo;
 pub use mod_info::ModType;
 use rayon::{iter::Either, prelude::*};
@@ -28,7 +30,7 @@ impl ModItem {
     ///
     /// e.g. the id `tudm` (VFS) or `D:/mods/a/Nemesis_Engine/mod/tudm` (manual) with `tudm` -> `true`
     pub fn is_of_code(&self, code: &str) -> bool {
-        let last = std::path::Path::new(&self.id).file_name();
+        let last = Path::new(&self.id).file_name();
         self.mod_type != ModType::Fnis && last.is_some_and(|last| last.eq_ignore_ascii_case(code))
     }
 
@@ -57,7 +59,15 @@ pub fn is_code_on(list: &[ModItem], code: &str) -> bool {
 /// Final priorities are always normalized.
 ///
 /// # FNIS
-/// In manual mode, the id of a FNIS mod was its namespace up to 3.0.0-beta.1: all mods of it take over what that had.
+/// In manual mode, the id is the path of the first creature the mod has a list of. It is another one after an update of
+/// the mod adds a creature: the same namespace in the same data directory is the same mod.
+///
+/// ```text
+/// old: D:/mods/Zoo/meshes/actors/bear/animations/FNISZoo (on, 5)
+/// new: D:/mods/Zoo/meshes/actors/ambient/chicken/animations/FNISZoo (on, 5)
+/// ```
+///
+/// Up to 3.0.0-beta.1, the id was the namespace: all mods of it take over what that had.
 ///
 /// ```text
 /// old: XPMSE (on, 36)    new: D:/mods/A/meshes/actors/character/animations/XPMSE (on, 36)
@@ -66,13 +76,17 @@ pub fn is_code_on(list: &[ModItem], code: &str) -> bool {
 pub fn inherit_reorder_cast(old: &[ModItem], new: Vec<ModInfo>) -> Vec<ModItem> {
     let old_map: fast_hash::HashMap<&str, (bool, usize)> =
         old.par_iter().map(|m| (m.id.as_str(), (m.enabled, m.priority))).collect();
+    let old_fnis: fast_hash::HashMap<(&Path, &str), (bool, usize)> = {
+        let fnis = old.par_iter().filter(|m| m.mod_type == ModType::Fnis);
+        fnis.filter_map(|m| Some((fnis_place(&m.id)?, (m.enabled, m.priority)))).collect()
+    };
 
     let old_of = |info: &ModInfo| {
-        let of_namespace = || {
-            let namespace = std::path::Path::new(&info.id).file_name()?.to_str()?;
-            old_map.get(namespace).filter(|_| info.mod_type == ModType::Fnis)
+        let of_fnis = || {
+            let (data_dir, namespace) = fnis_place(&info.id).filter(|_| info.mod_type == ModType::Fnis)?;
+            old_fnis.get(&(data_dir, namespace)).or_else(|| old_map.get(namespace))
         };
-        old_map.get(info.id.as_str()).or_else(of_namespace).copied()
+        old_map.get(info.id.as_str()).or_else(of_fnis).copied()
     };
 
     let (mut with_old, mut without_old): (Vec<ModItem>, Vec<ModItem>) = new.into_par_iter().partition_map(|info| {
@@ -109,6 +123,15 @@ pub fn inherit_reorder_cast(old: &[ModItem], new: Vec<ModInfo>) -> Vec<ModItem> 
     with_old.par_iter_mut().enumerate().for_each(|(index, item)| item.priority = index);
 
     with_old
+}
+
+/// The data directory and the namespace of a FNIS mod in manual mode: the same whichever creature its id is of.
+/// `None`: the id is no path.
+///
+/// e.g. `D:/mods/Zoo/meshes/actors/bear/animations/FNISZoo` -> `(D:/mods/Zoo, FNISZoo)`
+fn fnis_place(id: &str) -> Option<(&Path, &str)> {
+    let path = Path::new(id);
+    Some((stdx::path::dir_with(path, "meshes")?, path.file_name()?.to_str()?))
 }
 
 /// Reorder priorities:
@@ -241,6 +264,26 @@ mod tests {
         let result: Vec<_> = result.iter().map(|item| (item.id.as_str(), item.enabled)).collect();
         let expected = [(ids[1].0, true), (ids[0].0, true), (ids[4].0, true), (ids[2].0, false), (ids[3].0, false)];
         assert_eq!(result, expected);
+    }
+
+    /// An update of `Zoo` added a chicken, which is found before the bear. `Other` has the namespace too: it is new.
+    #[test]
+    fn a_fnis_mod_is_the_same_whichever_creature_its_id_is_of() {
+        const BEAR: &str = "D:/mods/Zoo/meshes/actors/bear/animations/FNISZoo";
+        const CHICKEN: &str = "D:/mods/Zoo/meshes/actors/ambient/chicken/animations/FNISZoo";
+        const OTHER: &str = "D:/mods/Other/meshes/actors/bear/animations/FNISZoo";
+        let old = ["a", BEAR, "b"].map(|id| {
+            let mod_type = if id == BEAR { ModType::Fnis } else { ModType::Nemesis };
+            ModItem { id: id.into(), enabled: true, mod_type, ..Default::default() }
+        });
+        let old: Vec<_> = old.into_iter().enumerate().map(|(priority, item)| ModItem { priority, ..item }).collect();
+        let new = [("b", ModType::Nemesis), (OTHER, ModType::Fnis), (CHICKEN, ModType::Fnis), ("a", ModType::Nemesis)];
+        let new = new.map(|(id, mod_type)| ModInfo { id: id.into(), mod_type, ..Default::default() });
+
+        let result = inherit_reorder_cast(&old, new.into());
+
+        let result: Vec<_> = result.iter().map(|item| (item.id.as_str(), item.enabled)).collect();
+        assert_eq!(result, [("a", true), (CHICKEN, true), ("b", true), (OTHER, false)]);
     }
 
     #[test]
