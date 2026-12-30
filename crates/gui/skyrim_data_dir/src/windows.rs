@@ -164,12 +164,30 @@ mod bindings {
 mod tests {
     use super::*;
 
-    #[ignore = "Local only"]
+    /// `text` as UTF-16 with a null at the end, as the keys of [`get_skyrim_dir`] are.
+    fn wide(text: &str) -> Vec<u16> {
+        text.encode_utf16().chain([0]).collect()
+    }
+
+    /// The games are not installed on each computer, but Windows itself always is.
     #[test]
-    fn test_get_game_dirs() {
+    fn a_path_is_read_from_the_registry() {
+        let read = |value: &str| {
+            let key = wide(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
+            get_registry_path(bindings::HKEY_LOCAL_MACHINE, &key, &wide(value), bindings::RRF_RT_REG_SZ)
+        };
+        let windows = read("SystemRoot").unwrap();
+        assert!(windows.join("System32").is_dir(), "{}", windows.display());
+        assert_eq!(read("d_merge_no_such_value").unwrap_err().kind(), io::ErrorKind::NotFound);
+    }
+
+    #[test]
+    fn a_game_is_found_or_is_not_installed() {
         for runtime in [Runtime::Le, Runtime::Se, Runtime::Vr, Runtime::Enderal, Runtime::EnderalSe] {
-            let result = get_skyrim_data_dir(runtime);
-            let _ = dbg!(runtime, result);
+            match get_skyrim_data_dir(runtime) {
+                Ok(path) => assert!(path.ends_with("Data"), "{}", path.display()),
+                Err(error) => assert_eq!(error.kind(), io::ErrorKind::NotFound, "{error}"),
+            }
         }
     }
 }

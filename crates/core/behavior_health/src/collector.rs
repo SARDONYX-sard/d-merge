@@ -326,9 +326,8 @@ mod tests {
 
     /// What the game itself has must not be told as a problem.
     #[test]
-    #[ignore = "local only: needs the templates of the game"]
     fn the_objects_of_the_game_are_right() {
-        let template_dir = test_data::template("meshes");
+        let template_dir = test_data::xml_template("meshes");
         let paths: Vec<_> = jwalk_glob::walk_files(template_dir).collect();
         let found: Vec<String> = paths
             .par_iter()
@@ -344,9 +343,8 @@ mod tests {
 
     /// The templates of the game, without mods. `cargo test -p behavior_health -- --ignored --nocapture`
     #[test]
-    #[ignore = "local only: needs the templates of the game"]
     fn the_game_is_far_from_the_limits() {
-        let template_dir = test_data::TEMPLATES.into();
+        let template_dir = test_data::XML_TEMPLATES.into();
         let report = Collector::default().finish(&Sources {
             template_dir,
             data_dir: String::new(),

@@ -1,4 +1,5 @@
 pub(crate) mod patches_builder;
+mod small_mods;
 mod status;
 
 use crate::tests::patches_builder::{PatchMapsConfig, build_patch_maps};

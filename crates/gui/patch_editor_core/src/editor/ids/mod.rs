@@ -328,33 +328,34 @@ pub(in crate::editor) mod tests {
         assert_eq!(start[0].severity, Severity::Warning, "mods leave it at `0`, and work");
     }
 
-    /// The templates are right: nothing of them is told. Reads every template behavior, so slow.
+    /// The templates are right: nothing of them is told. Reads every template behavior.
     #[test]
-    #[ignore = "reads every template"]
     fn the_templates_have_no_problem() {
+        use rayon::prelude::*;
+
         fn files(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
             for path in std::fs::read_dir(dir).into_iter().flatten().flatten().map(|entry| entry.path()) {
                 if path.is_dir() { files(&path, out) } else { out.push(path) }
             }
         }
 
-        let root = test_data::template("meshes");
+        let root = test_data::xml_template("meshes");
         let mut paths = Vec::new();
         files(&root, &mut paths);
-        let mut checked = 0;
-        for path in paths {
-            let is_behavior = path.extension().is_some_and(|ext| ext == "hkx")
+        // They are many: one after the other takes ten seconds.
+        let checked = paths.par_iter().filter(|path| {
+            let is_behavior = path.extension().is_some_and(|ext| ext == "xml")
                 && path.parent().is_some_and(|dir| dir.ends_with("behaviors") || dir.ends_with("characters"));
-            let Some(behavior) = is_behavior.then(|| Behavior::open(&path).ok()).flatten() else { continue };
+            let Some(behavior) = is_behavior.then(|| Behavior::open(path).ok()).flatten() else { return false };
 
             let index = IdIndex::new(&behavior);
             for object in behavior.texts() {
                 let problems = id_diagnostics(object.text, object.id, &index);
                 assert!(problems.is_empty(), "{} {}: {problems:?}", path.display(), object.id);
             }
-            checked += 1;
-        }
-        assert!(checked > 0);
+            true
+        });
+        assert!(checked.count() > 0);
     }
 
     #[test]

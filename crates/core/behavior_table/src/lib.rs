@@ -13,11 +13,7 @@
 //! A crate of its own, as it is only data: it is compiled once for all that use it, and seldom again.
 //!
 //! # To add a behavior
-//! Add its row to [`BEHAVIORS`], and then to `nemesis` or `fnis`. This compares all with the game:
-//! ```text
-//! cargo xtask gen templates
-//! cargo test -p behavior_table -- --ignored
-//! ```
+//! Add its row to [`BEHAVIORS`], and then to `nemesis` or `fnis`. `tests/as_the_game.rs` compares all with the game.
 pub mod behaviors;
 pub mod fnis;
 pub mod nemesis;

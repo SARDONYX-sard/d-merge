@@ -16,8 +16,6 @@ rust-version.workspace = true
 phf = { workspace = true, features = ["macros"] }
 
 [dev-dependencies]
-hkxcmd_ids = { workspace = true }
-
 # workspace members
 hkx_io    = { workspace = true }
 test_data = { workspace = true }

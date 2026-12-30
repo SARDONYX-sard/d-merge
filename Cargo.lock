@@ -483,6 +483,7 @@ dependencies = [
  "fnis_patch_gen",
  "havok_document",
  "hkx",
+ "hkx_io",
  "hkx_patch",
  "hkxcmd_ids",
  "indexmap",
@@ -524,7 +525,6 @@ name = "behavior_table"
 version = "0.0.0"
 dependencies = [
  "hkx_io",
- "hkxcmd_ids",
  "phf 0.14.0",
  "test_data",
 ]
@@ -1606,7 +1606,6 @@ dependencies = [
  "snafu",
  "sonic-rs",
  "stdx",
- "test_data",
  "tracing",
  "winnow_ext",
 ]

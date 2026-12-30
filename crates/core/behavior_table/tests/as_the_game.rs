@@ -1,48 +1,44 @@
 //! The tables must be as the files of the game are: a wrong id compiles, and is only seen in the game.
-#![expect(clippy::unwrap_used, reason = "a test")]
 use behavior_table::{BEHAVIORS, fnis::ENTRIES};
-use hkx_io::Document;
 // A dependency of the library, that a test has too.
 use phf as _;
 
-/// Reads a template with the ids of hkxcmd.
-fn read<T>(path: &str, f: impl FnOnce(&Document<'_>) -> T) -> T {
-    let file = test_data::template(path);
-    let bytes = std::fs::read(&file).unwrap_or_else(|e| panic!("{path}: {e}"));
-    hkx_io::with_document(&bytes, &file, |mut document| {
-        hkxcmd_ids::assign_ids(&mut document).unwrap();
-        f(&document)
-    })
-    .unwrap()
+/// The ids of all objects of a class, in a template as XML. e.g. `["#0106"]`
+fn ids<'a>(xml: &'a str, class: &str) -> Vec<&'a str> {
+    let objects = xml.lines().filter_map(|line| line.trim_start().strip_prefix("<hkobject name=\"")?.split_once('"'));
+    let class = format!(" class=\"{class}\"");
+    objects.filter(|(_, rest)| rest.starts_with(&class)).map(|(id, _)| id).collect()
 }
 
-/// The ids of all objects of a class. e.g. `["#0106"]`
-fn ids(document: &Document<'_>, class: &str) -> Vec<String> {
-    let objects = document.objects().filter(|(_, object)| object.class.name == class);
-    objects.map(|(id, _)| document.name(id).to_string()).collect()
-}
-
-#[test]
-#[ignore = "needs the templates of the game"]
-fn the_ids_of_behaviors() {
+/// `read`: the XML of a template. e.g. `meshes/actors/bear/behaviors/bearbehavior.hkx`
+fn assert_tables_are_as(read: impl Fn(&str) -> String) {
     for behavior in BEHAVIORS {
-        let classes = ["hkbBehaviorGraphStringData", "hkbVariableValueSet", "hkbBehaviorGraphData"];
-        let found = read(behavior.path, |document| classes.map(|class| ids(document, class)));
+        let xml = read(behavior.path);
+        let found = ["hkbBehaviorGraphStringData", "hkbVariableValueSet", "hkbBehaviorGraphData"];
         let expected = [behavior.string_data, behavior.value_set, behavior.graph_data];
-        assert_eq!(found, expected.map(|id| vec![id.to_owned()]), "{}", behavior.path);
+        assert_eq!(found.map(|class| ids(&xml, class)), expected.map(|id| vec![id]), "{}", behavior.path);
     }
-}
 
-#[test]
-#[ignore = "needs the templates of the game"]
-fn the_ids_of_what_fnis_knows() {
     for entry in ENTRIES {
-        let machines = read(entry.master.path, |document| ids(document, "hkbStateMachine"));
-        assert!(machines.iter().any(|id| id == entry.master_root), "{}", entry.behavior_object);
-
+        let xml = read(entry.master.path);
+        assert!(ids(&xml, "hkbStateMachine").contains(&entry.master_root), "{}", entry.behavior_object);
         for character in entry.characters {
-            let found = read(character.path, |document| ids(document, "hkbCharacterStringData"));
-            assert_eq!(found, [character.string_data], "{}", character.path);
+            let xml = read(character.path);
+            assert_eq!(ids(&xml, "hkbCharacterStringData"), [character.string_data], "{}", character.path);
         }
     }
+}
+
+#[test]
+fn the_ids_are_those_of_the_xml_templates() {
+    assert_tables_are_as(|path| std::fs::read_to_string(test_data::xml_template(path).with_extension("xml")).unwrap());
+}
+
+#[test]
+#[ignore = "needs the templates of the game: `cargo xtask gen templates`"]
+fn the_ids_are_those_of_the_game() {
+    assert_tables_are_as(|path| {
+        let file = test_data::template(path);
+        hkx_io::template_xml(&std::fs::read(&file).unwrap(), &file).unwrap()
+    });
 }

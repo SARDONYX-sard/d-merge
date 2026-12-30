@@ -320,14 +320,42 @@ mod tests {
 
     use super::*;
 
-    #[ignore = "Requires actual Skyrim Data directory with Nemesis mods"]
+    /// `mods/*` with a mod of each kind. The first two have the same code, as two versions of a mod do.
     #[test]
-    fn get_mod_info() {
-        let pattern = "D:/GAME/ModOrganizer Skyrim SE/mods/*";
-        let info = get_all(pattern, false).unwrap();
+    fn mods_of_all_kinds_are_found() {
+        const FILES: [(&str, &str); 5] = [
+            ("A/Nemesis_Engine/mod/amco/info.ini", "name=Combo\nauthor=b\nsite=www.a.com\nauto=null\n"),
+            ("B/Nemesis_Engine/mod/amco/info.ini", "name=Combo 2\nauthor=null\n"),
+            ("B/Nemesis_Engine/mod/none/#0001.txt", ""), // It has no `info.ini`.
+            ("C/Nemesis_EngineExt/mod/ext/info.ini", "name=Ext\ndeps=amco\n"),
+            ("D/meshes/actors/bear/animations/Zoo/FNIS_Zoo_bear_List.txt", ""),
+        ];
+        let root = std::env::temp_dir().join(format!("mod_info_all_{}", std::process::id()));
+        for (file, text) in FILES {
+            let path = root.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
 
-        dbg!(info.len());
-        test_data::write_output("get_all_mods_info.log", format!("{info:#?}")).unwrap();
+        let mut manual = get_all(&format!("{}/*", root.display()), false).unwrap();
+        let vfs = get_all(&root.join("C").display().to_string(), true).unwrap();
+        fs::remove_dir_all(&root).unwrap();
+
+        manual.sort_unstable_by(|a, b| a.id.cmp(&b.id));
+        let found: Vec<_> = manual
+            .iter()
+            .map(|info| (info.name.as_str(), info.mod_type, Path::new(&info.id).strip_prefix(&root).unwrap()))
+            .collect();
+        let expected = [
+            ("Combo", ModType::Nemesis, Path::new("A/Nemesis_Engine/mod/amco")),
+            ("Combo 2", ModType::Nemesis, Path::new("B/Nemesis_Engine/mod/amco")),
+            ("Ext", ModType::NemesisExt, Path::new("C/Nemesis_EngineExt/mod/ext")),
+            ("D", ModType::Fnis, Path::new("D/meshes/actors/bear/animations/Zoo")),
+        ];
+        assert_eq!(found, expected);
+        assert_eq!((manual[0].author.as_str(), manual[0].site.as_str()), ("b", "https://www.a.com"));
+        assert_eq!((manual[1].author.as_str(), manual[2].deps.as_slice()), ("", ["amco".to_owned()].as_slice()));
+        assert_eq!(vfs.iter().map(|info| info.id.as_str()).collect::<Vec<_>>(), ["ext"]);
     }
 
     #[test]

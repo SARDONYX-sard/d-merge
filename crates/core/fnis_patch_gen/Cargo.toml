@@ -37,9 +37,6 @@ skyrim_crc           = { workspace = true }
 skyrim_esp           = { workspace = true }
 stdx                 = { workspace = true }
 
-[dev-dependencies]
-test_data = { workspace = true }
-
 [lints]
 workspace = true
 

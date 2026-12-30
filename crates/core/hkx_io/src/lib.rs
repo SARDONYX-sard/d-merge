@@ -236,7 +236,6 @@ mod tests {
 
     /// Patches of Nemesis are made by comparing lines with its templates. So the same objects have the same text.
     #[test]
-    #[ignore = "needs the template files of the repository"]
     fn a_template_has_the_text_of_nemesis() {
         /// Objects by id.
         fn objects(xml: &str) -> BTreeMap<&str, Vec<&str>> {
@@ -256,11 +255,13 @@ mod tests {
             objects
         }
 
-        // Not each template: the XML are of LE, and some values of SE are others (e.g. of the draugr).
-        let file = "meshes/actors/character/behaviors/idlebehavior";
-        let path = test_data::template(file).with_extension("hkx");
-        let from_hkx = template_xml(&fs::read(&path).unwrap(), &path).unwrap();
-        let xml = fs::read_to_string(test_data::xml_template(file).with_extension("xml")).unwrap();
+        // As the game has it: the ids are no part of a hkx, so they are given again when it is read.
+        let path = test_data::xml_template("meshes/actors/character/behaviors/idlebehavior.xml");
+        let xml = fs::read_to_string(&path).unwrap();
+        let hkx =
+            with_document(xml.as_bytes(), &path, |mut document| to_bytes(&mut document, Format::Amd64, &path).unwrap());
+        let from_hkx = template_xml(&hkx.unwrap(), Path::new("idlebehavior.hkx")).unwrap();
+
         let (actual, expected) = (objects(&from_hkx), objects(&xml));
         assert!(actual.keys().eq(expected.keys()));
         for (id, lines) in expected {

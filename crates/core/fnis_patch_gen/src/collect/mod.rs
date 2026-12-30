@@ -244,22 +244,4 @@ mod tests {
             "{errors:?}"
         );
     }
-
-    #[test]
-    #[ignore = "local only"]
-    fn test_parse_relative_path() {
-        let paths = |namespace| {
-            jwalk_glob::glob_dirs(&format!("{}/meshes/**/animations/{namespace}", test_data::FNIS_MODS_GLOB))
-        };
-        let fnis_entries = ["BiS_WashMe", "FNISFlyer", "FNISZoo", "XPMSE", "TKDodge"]
-            .into_iter()
-            .enumerate()
-            .flat_map(|(idx, namespace)| {
-                paths(namespace).into_iter().map(move |path| (path.display().to_string(), idx))
-            })
-            .collect();
-        let res = collect_all_fnis_injections(&fnis_entries);
-
-        test_data::write_output("collect_all_fnis_injections.log", format!("{res:#?}")).unwrap();
-    }
 }

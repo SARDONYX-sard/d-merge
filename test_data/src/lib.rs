@@ -3,7 +3,7 @@
 //! ```text
 //! test_data/
 //! ├── game/              git submodule
-//! │   └── xml/templates/     the templates of Pandora (.xml), and the animation data of the game (.txt)
+//! │   └── xml/templates/     behaviors and characters (.xml), and the animation data of the game (.txt)
 //! └── local/             only on the computer of a developer: the one directory that git ignores
 //!     ├── templates/         the templates of the game (.hkx, .bin): `cargo xtask gen templates`
 //!     ├── mods/fnis/         mods with animations for FNIS, one directory each
@@ -29,8 +29,14 @@ macro_rules! path {
 /// The templates of the game (`.hkx`, `.bin`). The settings of an app under development can point here too, so that there
 /// is only one copy. See [`template`] for a file of it.
 ///
-/// They are not there on CI: a test that needs them is ignored, or does nothing without them.
+/// They are not there on CI, so a test that needs them is ignored: prefer [`XML_TEMPLATES`].
 pub const TEMPLATES: &str = path!("local/templates");
+
+/// Behaviors and characters as XML, with the object ids of hkxcmd: those of SOBA, of Nemesis Creature Behaviour
+/// Compatibility, and what neither has of Pandora. See `readme.md` there. Only what tests read is there.
+///
+/// They are there on CI. See [`xml_template`] for a file of it.
+pub const XML_TEMPLATES: &str = path!("game/xml/templates");
 
 /// A glob of the mods for FNIS, as MO2's `mods/*`.
 pub const FNIS_MODS_GLOB: &str = path!("local/mods/fnis/*");
@@ -51,12 +57,12 @@ pub fn template(name: &str) -> PathBuf {
     Path::new(TEMPLATES).join(name)
 }
 
-/// A template of Pandora, or the animation data of the game as text.
+/// A template as XML, or the animation data of the game as text.
 ///
 /// e.g. `meshes/actors/character/behaviors/0_master.xml`, `meshes/animationdatasinglefile.txt`
 #[must_use]
 pub fn xml_template(name: &str) -> PathBuf {
-    Path::new(path!("game/xml/templates")).join(name)
+    Path::new(XML_TEMPLATES).join(name)
 }
 
 /// Writes a file to [`OUTPUT`], to look at after a test. e.g. `mods_info.log`

@@ -147,9 +147,8 @@ mod tests {
 
     /// Added with the panel or typed into the object: the list has it.
     #[test]
-    #[ignore = "needs the template files of the repository"]
     fn an_added_event_is_listed() {
-        let path = test_data::template("meshes/actors/character/behaviors/0_master.hkx");
+        let path = test_data::xml_template("meshes/actors/character/behaviors/0_master.xml");
         let mut behavior = Behavior::open(&path).unwrap();
         let mut names = Names::new(&behavior);
         let before = names.events.len();
