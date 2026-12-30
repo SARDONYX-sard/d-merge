@@ -6,6 +6,17 @@
 //! AnimVar <Name> [ BOOL | INT32 | REAL ] <numeric_value>
 //! ```
 //!
+//! # What becomes of it
+//!
+//! | Who                | What it does with the line                                                              |
+//! |--------------------|-----------------------------------------------------------------------------------------|
+//! | FNIS for modders   | Writes the variable into the behavior of the mod itself, `FNIS_<mod>_Behavior.hkx`       |
+//! | FNIS for users 7.6 | Skips the line, without a check. Neither `0_master` nor `mt_behavior` gets the variable |
+//! | d-merge            | Reads it to find errors, but makes no patch of it                                       |
+//!
+//! `-AVMyVar` of furniture is something else: see [`flags::AnimVar`](super::flags::AnimVar).
+//!
+//! # Values
 //! The value is checked here only: FNIS for modders writes any text into the behavior of the mod.
 //!
 //! - **Name**: Identifier of the variable.

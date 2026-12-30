@@ -29,10 +29,10 @@ pub(crate) fn new_push_events_seq_patch<'a>(
     ]
 }
 
-/// This variable likely needs to be registered below.
+/// Registers the variables of `-AV`, each as `BOOL 0`, at the same position of these arrays:
 /// - `hkbBehaviorGraphStringData.variableNames`
 /// - `hkbVariableValueSet.wordVariableValues`
-/// - `hkbBehaviorGraphData.variableInfos`(as [i32])
+/// - `hkbBehaviorGraphData.variableInfos`
 pub(crate) fn new_push_values_seq_patch<'a>(
     values: &[AnimVar<'a>],
     string_data_index: &'static str,

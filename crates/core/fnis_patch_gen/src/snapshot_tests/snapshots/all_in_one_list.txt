@@ -625,18 +625,6 @@ seq #0106/hkbBehaviorGraphStringData/eventNames
     sample_last
     sample_trigger
   ]
-seq #0106/hkbBehaviorGraphStringData/variableNames
-  priority=7 push [
-    SampleBool
-  ]
-seq #0107/hkbVariableValueSet/wordVariableValues
-  priority=7 push [
-    {value: 1}
-  ]
-seq #0108/hkbBehaviorGraphData/variableInfos
-  priority=7 push [
-    {role: {role: ROLE_DEFAULT, flags: 0}, type: VARIABLE_TYPE_BOOL}
-  ]
 seq #0108/hkbBehaviorGraphData/eventInfos
   priority=7 push [
     {flags: 0}

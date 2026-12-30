@@ -30,7 +30,6 @@
 //! The conditions are the options of a list, and marks that FNIS adds itself, e.g. those in `furniture`.
 mod anim_data;
 mod anim_set;
-mod anim_var;
 mod basic;
 mod chair;
 mod furniture;
@@ -47,13 +46,8 @@ use fnis_list::{
 };
 
 use crate::{
-    anim_data::AnimDataPatch,
-    anim_set::AnimSetPatch,
-    collect::owned::OwnedFnisInjection,
-    errors::FnisPatchGenerationError,
-    havok::Patches,
-    list::{anim_var::new_push_anim_vars_patch, paired::creature::NestedBehavior},
-    output::AnimIoJob,
+    anim_data::AnimDataPatch, anim_set::AnimSetPatch, collect::owned::OwnedFnisInjection,
+    errors::FnisPatchGenerationError, havok::Patches, list::paired::creature::NestedBehavior, output::AnimIoJob,
 };
 
 /// A patch with borrowed references to a single FNIS_*_List.txt file.
@@ -145,9 +139,10 @@ pub(super) fn generate_patch<'a>(
 ) -> Result<OneListPatch<'a>, FnisPatchGenerationError> {
     let mut out = OneListPatch::default();
 
-    if !list.anim_vars.is_empty() {
-        out.seq_master_patches.extend(new_push_anim_vars_patch(&list.anim_vars, owned_data));
-    }
+    // `list.anim_vars` makes no patch: `fnis_list` reads them only to find errors. `GenerateFNISforUsers.exe` 7.6 skips
+    // the `AnimVar` lines too. The behavior of the mod itself (`FNIS_<mod>_Behavior.hkx`, from FNIS for
+    // modders) has these variables already.
+    // `-AVMyVar` of furniture is something else: see `furniture`.
 
     for alt_anim in list.alternate_animations {
         let (jobs, errors) = crate::alternate::alt_anim_to_oar(owned_data, alt_anim, config);

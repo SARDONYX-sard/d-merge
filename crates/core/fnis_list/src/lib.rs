@@ -81,7 +81,9 @@ pub enum SyntaxPattern<'a> {
 pub struct FNISList<'a> {
     /// Mod version, without the `V`. Of more than one, the last. e.g. `1.0`
     pub version: Option<&'a str>,
-    /// All `AnimVar`, wherever they are
+    /// All `AnimVar`, wherever they are. Not the variables of `-AV`: these are in the flags of each animation.
+    ///
+    /// Read to find errors: no patch is made of them. See [`line::anim_var`].
     pub anim_vars: Vec<AnimVar<'a>>,
     /// All `AAprefix`, each with its `AAset` and `T`
     pub alternate_animations: Vec<AlternateAnimation<'a>>,

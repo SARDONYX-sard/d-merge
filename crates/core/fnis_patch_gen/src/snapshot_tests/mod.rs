@@ -248,15 +248,6 @@ fn snapshot_anim_object() {
 }
 
 #[test]
-fn snapshot_anim_var() {
-    check(
-        "anim_var",
-        "AnimVar SampleBool BOOL 1\nAnimVar SampleInt INT32 42\nAnimVar SampleReal REAL 1.5\n",
-        "character",
-    );
-}
-
-#[test]
 fn snapshot_sequenced() {
     check(
         "sequenced",
@@ -529,10 +520,36 @@ mod as_fnis {
         assert_eq!(duration("MD 1.5 0 30 0\nRD 2.5 90\n"), "\"1.5\"");
     }
 
+    /// Only the behavior of the mod itself has them, from FNIS for modders. `-AV` does not take the type and the value
+    /// of such a line either: a variable that `mt_behavior.xml` does not know is `BOOL 0`.
     #[test]
-    fn a_real_variable_is_its_bits() {
-        let dump = generated("AnimVar Sample REAL 1.5\n", "character");
-        assert_eq!(value(&dump, &["/wordVariableValues"], "value: "), "1069547520"); // 0x3FC00000
+    fn a_declared_variable_changes_nothing() {
+        let declared = "AnimVar SampleBool BOOL 1\nAnimVar SampleInt INT32 42\nAnimVar SampleReal REAL 1.5\n";
+        let furniture = "fu -a sample_enter sample_enter.hkx\n+ -AVSampleInt sample_loop sample_loop.hkx\n\
++ -a sample_exit sample_exit.hkx\n";
+
+        for list in ["", "b sample sample.hkx\n", furniture] {
+            for behavior_object in ["character", "character/_1stperson", "bear"] {
+                assert_eq!(
+                    generated(&format!("{declared}{list}"), behavior_object),
+                    generated(list, behavior_object),
+                    "{behavior_object}: {list}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_variable_of_furniture_is_a_bool_of_mt_behavior() {
+        let list = "AnimVar Sample INT32 7\nfu -a sample_enter sample_enter.hkx\n+ -AVSample sample_loop sample_loop.hkx\n\
++ -a sample_exit sample_exit.hkx\n";
+        let dump = generated(list, "character");
+        let (master, mt_behavior) = dump.split_once("behaviors/mt_behavior.bin").unwrap();
+
+        assert!(!master.contains("/variableNames"), "{master}");
+        assert!(mt_behavior.contains("/variableNames\n  priority=7 push [\n    Sample\n  ]"), "{mt_behavior}");
+        assert_eq!(value(mt_behavior, &["/wordVariableValues"], "value: "), "0");
+        assert_eq!(value(mt_behavior, &["/variableInfos"], "type: "), "VARIABLE_TYPE_BOOL");
     }
 }
 

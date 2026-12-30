@@ -44,10 +44,11 @@ pub(crate) struct BehaviorEntry {
     pub master_behavior_graph_index: &'static str,
     /// `hkbVariableValueSet` index.
     ///
-    /// Used for pushing FNIS AnimVar.
+    /// To add a variable to the master, push to all of:
     /// - hkbBehaviorGraphStringData.variableNames
     /// - hkbVariableValueSet.wordVariableValues
     /// - hkbBehaviorGraphData.variableInfos
+    #[expect(dead_code, reason = "`AnimVar` of a list is not pushed to the master, as in FNIS. Kept for later use")]
     pub master_value_set_index: &'static str,
 
     /// `animationdatasinglefile.txt` map key.
