@@ -23,8 +23,9 @@ fn write(path: PathBuf, content: impl AsRef<[u8]>) {
     fs::write(path, content).unwrap();
 }
 
+/// With `\n` only: git on Windows can check the templates out with `\r\n`, as it does on CI.
 fn xml_template(name: &str) -> String {
-    fs::read_to_string(test_data::xml_template(name)).unwrap()
+    fs::read_to_string(test_data::xml_template(name)).unwrap().replace("\r\n", "\n")
 }
 
 /// Only what is needed: a merge of FNIS looks at no other template.
